@@ -283,6 +283,13 @@ pub fn open_or_reuse(o: OpenArgs, rune: &RuneArgs, args: &[String]) -> i32 {
     } else {
         o
     };
+    let o = match crate::github::resolve(o) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return 1;
+        }
+    };
     if !rune.headless {
         let session = build_launch(&o).session;
         if let Ok(lock) = crate::sessions::live_lock(&SessionFile::dir(), &session) {

@@ -4,6 +4,7 @@ pub mod args;
 pub mod background;
 pub mod client;
 pub mod exit_log;
+pub mod github;
 pub mod launch;
 pub mod passthrough;
 pub mod sessions;

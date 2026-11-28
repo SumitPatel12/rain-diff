@@ -7,7 +7,7 @@ use std::rc::Rc;
 use rain_core::{
     Anchor, AnchorState, AnswerStatus, CodeSnapshot, DismissReason, Disposition, Side, Thread, ThreadKind, ThreadState, short_sha,
 };
-use rune::{Color, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, row, text};
+use rune::{Color, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Kit, Markdown, TextArea};
 
 use crate::export::suggestions;
@@ -334,6 +334,11 @@ impl CardLook {
 /// fold button; the messages; then Reply · Ask · Resolve and, quieter, the dispositions.
 /// Collapsed (in hosts without a gutter): one line, `● issue · Claude · first sentence`. Orphans
 /// keep their last-seen code in view either way.
+const AVATAR: f32 = 22.0;
+const INSET: f32 = 12.0 + AVATAR + 8.0;
+
+type Pictures<'t> = &'t dyn Fn(Option<&str>) -> Option<Image>;
+
 pub struct ThreadCard<'t, S> {
     thread: &'t Thread,
     collapsed: bool,
@@ -347,6 +352,7 @@ pub struct ThreadCard<'t, S> {
     look: Option<CardLook>,
     reply: Option<(TextEdit, EditAccess<S>)>,
     on_action: Option<ActionFn<S>>,
+    avatars: Option<Pictures<'t>>,
 }
 
 impl<'t, S: 'static> ThreadCard<'t, S> {
@@ -364,6 +370,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             look: None,
             reply: None,
             on_action: None,
+            avatars: None,
         }
     }
 
@@ -411,6 +418,17 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
     pub fn look(mut self, l: CardLook) -> Self {
         self.look = Some(l);
         self
+    }
+
+    /// Each message author's picture (their raw `author`, `None` for the user's own), drawn
+    /// in place of the initial once it has one.
+    pub fn avatars(mut self, f: Pictures<'t>) -> Self {
+        self.avatars = Some(f);
+        self
+    }
+
+    fn picture(&self, author: Option<&str>) -> Option<Image> {
+        self.avatars.and_then(|f| f(author))
     }
 
     /// Shows the inline reply composer bound to `edit`; its Ctrl+Enter sends
@@ -569,7 +587,11 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             .pb(2.0)
             .gap(8.0)
             .center_y()
-            .child(avatar(&author, &look))
+            .child(avatar(
+                &author,
+                &look,
+                self.picture(t.messages.first().and_then(|m| m.author.as_deref())),
+            ))
             .child(text(author.clone()).key("author").font(STRONG_SMALL).color(k.c.text_base))
             .child(text(tag).key("tag").font(k.ty.small).color(ink));
         if blocking {
@@ -663,7 +685,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                         .key(format!("m-{}", m.id))
                         .role("listitem")
                         .w_full()
-                        .pl(38.0)
+                        .pl(INSET)
                         .pr(12.0)
                         .pt(2.0)
                         .pb(8.0)
@@ -675,7 +697,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 .key("meta")
                 .gap(8.0)
                 .center_y()
-                .child(avatar(&who, &look))
+                .child(avatar(&who, &look, self.picture(m.author.as_deref())))
                 .child(text(who).font(STRONG_SMALL).color(k.c.text_base))
                 .child(
                     text(clock(&m.created_at))
@@ -701,7 +723,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 );
             }
             let line = rune::el()
-                .pin(Some(38.0), Some(0.0), Some(12.0), None)
+                .pin(Some(INSET), Some(0.0), Some(12.0), None)
                 .h(1.0)
                 .fill(look.hairline)
                 .a11y_hidden();
@@ -710,7 +732,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                     .key(format!("m-{}", m.id))
                     .role("listitem")
                     .w_full()
-                    .pl(38.0)
+                    .pl(INSET)
                     .pr(12.0)
                     .py(6.0)
                     .gap(2.0)
@@ -725,7 +747,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             card = card.child(
                 row()
                     .key("answer")
-                    .ml(38.0)
+                    .ml(INSET)
                     .mr(12.0)
                     .mb(8.0)
                     .px(10.0)
@@ -789,14 +811,14 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                     }
                 })
                 .build(k);
-            return card.child(col().w_full().pl(38.0).pr(12.0).pb(10.0).child(composer));
+            return card.child(col().w_full().pl(INSET).pr(12.0).pb(10.0).child(composer));
         }
         let mut actions = row()
             .key("actions")
             .role("toolbar")
             .label("Thread actions")
             .w_full()
-            .pl(38.0)
+            .pl(INSET)
             .pr(12.0)
             .pt(6.0)
             .pb(10.0)
@@ -990,18 +1012,37 @@ fn clock(iso: &str) -> String {
     iso.get(11..16).map_or_else(|| short_time(iso), str::to_owned)
 }
 
-/// An 18 point round avatar with the author's initial.
-fn avatar(who: &str, look: &CardLook) -> El {
+fn avatar(who: &str, look: &CardLook, picture: Option<Image>) -> El {
+    avatar_sized(who, look, picture, AVATAR)
+}
+
+/// A round avatar `size` points across: `picture`, else `who`'s initial (`you` takes your tint).
+pub fn avatar_sized(who: &str, look: &CardLook, picture: Option<Image>, size: f32) -> El {
     let (bg, fg) = if who == "you" { look.you } else { look.agent };
-    let letter = who.chars().next().map_or_else(String::new, |c| c.to_uppercase().collect());
+    if let Some(p) = picture {
+        return el()
+            .key("avatar")
+            .size(size, size)
+            .radius(size / 2.0)
+            .clip_rounded(size / 2.0)
+            .fill(bg)
+            .pixels_fit(p.pixels(), SurfaceFit::Fill)
+            .a11y_hidden();
+    }
+    let letter = who
+        .trim_start_matches('@')
+        .chars()
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().collect());
+    let font = (size * 0.55).round();
     row()
         .key("avatar")
-        .size(18.0, 18.0)
+        .size(size, size)
         .center()
-        .radius(9.0)
+        .radius(size / 2.0)
         .fill(bg)
         .a11y_hidden()
-        .child(text(letter).font(TextStyle::new(10.0, 700.0).lh(12.0)).color(fg))
+        .child(text(letter).font(TextStyle::new(font, 700.0).lh(font + 2.0)).color(fg))
 }
 
 fn tone_chip(key: &str, label: &str, fg: Color, bg: Color) -> El {

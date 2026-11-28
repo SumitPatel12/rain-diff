@@ -450,7 +450,9 @@ pub(super) fn card(s: &App, t: &Thread, k: &Kit) -> El {
         None => anchor_label(&rain_core::paths::join(&t.repo, &t.file_path), &t.anchor),
     };
     let open = s.folds_to_gutter(t) || s.expanded.contains(&t.id);
+    let pictures = |author: Option<&str>| s.avatars.picture(author);
     let mut c = ThreadCard::new(t)
+        .avatars(&pictures)
         .collapsed(!open)
         .focused(s.focused_thread.as_deref() == Some(t.id.as_str()))
         .hovered(s.composer_ui.hovered.as_deref() == Some(t.id.as_str()))

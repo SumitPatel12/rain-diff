@@ -2,6 +2,7 @@
 //! viewed marks, comments, find and the palette. Each command lands in its feature's module.
 
 pub(crate) mod ask;
+pub(crate) mod avatars;
 pub(crate) mod board;
 mod brief;
 mod chapters;
@@ -207,6 +208,7 @@ pub struct App {
     hl_palette: Option<rain_syntax::Palette>,
     pub seen_scheme: Cell<Scheme>,
     pub file_icons: rain_tree::FileIcons,
+    pub avatars: avatars::Avatars,
     pending_goto: Option<String>,
     rx: Option<Receiver<Msg>>,
     texts_tx: Option<Sender<Msg>>,
@@ -363,6 +365,7 @@ impl App {
             hl_palette: None,
             seen_scheme: Cell::new(Scheme::Dark),
             file_icons: rain_tree::FileIcons::default(),
+            avatars: avatars::Avatars::default(),
             pending_goto: goto,
             rx: None,
             texts_tx: None,
@@ -516,7 +519,7 @@ impl App {
     /// Frame start: loader messages, session changes from other threads, the highlighter's
     /// theme, a pending jump, requests from the server. True when anything changed.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
-        let mut changed = false;
+        let mut changed = self.avatars.poll();
         // Taken before the loader messages, so an install is timed through the frame that drew it.
         if let Some(at) = self.timings.installed.take() {
             self.timings.data_to_frame_ms = at.elapsed().as_secs_f64() * 1000.0;

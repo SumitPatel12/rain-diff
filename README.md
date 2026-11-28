@@ -39,7 +39,15 @@ cargo run -p rain -- HEAD                              # the last commit
 cargo run -p rain -- .                                 # all uncommitted changes (also: working, staged)
 cargo run -p rain -- HEAD main --repo <dir> --repo <dir2>   # one window over several repositories
 cargo run -p rain -- --fixture fixtures/m.patch        # a .patch file instead of git
+cargo run -p rain -- https://github.com/<owner>/<repo>/pull/<n>   # a pull request, from inside a clone of it
 ```
+
+A pull request link fetches the PR's head and base into the clone you run it in (under `refs/rain/pr/<n>/`) and
+reviews the head against their merge base, in session `<repo>-pr-<n>`. With the GitHub CLI logged in (`gh auth
+login`), its review threads, replies, conversation and review summaries come in too; opening it again adds only what
+is new. Without `gh` the diff still opens, without the comments. Comment authors show their GitHub pictures (your
+own comments show yours, from `gh`), fetched in the background and cached; until one arrives, or offline, a card
+shows the author's initial.
 
 `<target>` is a commit-ish (or `.`, `working`, `staged`); `<base>` defaults to the target's parent. Useful flags:
 `--session <id>` (threads and viewed state persist per session; a window already serving it is reused),

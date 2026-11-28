@@ -279,7 +279,13 @@ fn kind_chip(t: &Thread, k: &Kit) -> El {
         .child(text(t.kind().label()).font(TYPE.micro).color(fg))
 }
 
-fn chain(t: &Thread, k: &Kit) -> El {
+fn face(s: &App, author: Option<&str>, size: f32, k: &Kit) -> El {
+    let mine = author.is_none_or(|a| a.trim().is_empty());
+    let who = if mine { "you".to_owned() } else { author_name(author) };
+    rain_comments::avatar_sized(&who, &super::diff::card_look(k), s.avatars.picture(author), size)
+}
+
+fn chain(s: &App, t: &Thread, k: &Kit) -> El {
     let md = |body: &str| {
         Markdown::new(body.trim().to_owned())
             .style(md_style(k).body_font(TYPE.small))
@@ -296,12 +302,14 @@ fn chain(t: &Thread, k: &Kit) -> El {
             .w_full()
             .gap(2.0)
             .child(
-                text(author_name(m.author.as_deref()))
-                    .font(rune::TextStyle {
-                        weight: 600.0,
-                        ..TYPE.micro
-                    })
-                    .color(k.c.text_muted),
+                row().gap(6.0).items_center().child(face(s, m.author.as_deref(), 16.0, k)).child(
+                    text(author_name(m.author.as_deref()))
+                        .font(rune::TextStyle {
+                            weight: 600.0,
+                            ..TYPE.micro
+                        })
+                        .color(k.c.text_muted),
+                ),
             )
             .child(md(&m.body));
         line.into_iter().chain(std::iter::once(msg))
@@ -353,6 +361,7 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
+        .child(face(s, t.messages.first().and_then(|m| m.author.as_deref()), 22.0, k))
         .child(text(who).font(TYPE.label).color(k.c.text_base))
         .child(kind_chip(t, k));
     if show_chip {
@@ -389,7 +398,7 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
         .on_press_tx(move |s: &mut App, tx: &mut Tx| s.show_thread(&id, tx))
         .child(top);
     c = if open {
-        c.child(col().key(format!("conv-full-{}", t.id)).w_full().child(chain(t, k)))
+        c.child(col().key(format!("conv-full-{}", t.id)).w_full().child(chain(s, t, k)))
     } else {
         c.child(text(said).font(TYPE.small).color(k.c.text_base).truncate())
     };
