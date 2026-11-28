@@ -356,3 +356,35 @@ fn moving_the_current_match_builds_the_row_it_leaves_and_the_row_it_reaches() {
         "fuzzy marks its own rows, {c:?}"
     );
 }
+
+#[test]
+fn author_pictures_cost_no_more_per_frame_than_initials() {
+    use rain_core::{Anchor, Side};
+    let moves = |pictures: bool| {
+        let mut a = app(story(), true);
+        let f = a.diff.files()[0].clone();
+        let lines: Vec<u32> = f.lines.iter().filter(|l| l.new > 0).map(|l| l.new).take(6).collect();
+        let (repo, path) = (a.repo_tag(0).to_owned(), f.path.clone());
+        a.mutate(|s| {
+            let at = |line| Anchor::Line { side: Side::New, line };
+            rain_comments::ops::add_thread(s, &repo, &path, at(lines[2]), "Mine.", None, None);
+            rain_comments::ops::add_thread(s, &repo, &path, at(lines[4]), "Theirs.", Some("@octocat"), None);
+        });
+        if pictures {
+            a.avatars.ready_for_test("me", &["me", "octocat"]);
+        }
+        let mut rt = runtime(a);
+        typed(&mut rt, "jj");
+        key_counts(&mut rt, text("j"), Mods::default());
+        let total: u64 = (0..6).map(|_| key_counts(&mut rt, text("j"), Mods::default()).allocs).sum();
+        let shown = rt
+            .elements()
+            .iter()
+            .filter(|e| !e.exiting && e.key.as_deref() == Some("avatar"))
+            .count();
+        assert_eq!(shown, 2, "both threads' avatars are on screen");
+        total
+    };
+    let (initials, pictures) = (moves(false), moves(true));
+    assert!(pictures <= initials, "pictures {pictures} allocations, initials {initials}");
+}

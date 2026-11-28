@@ -120,6 +120,22 @@ impl Avatars {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn ready_for_test(&mut self, me: &str, logins: &[&str]) {
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
+            0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1,
+            0xff, 0x89, 0x99, 0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ];
+        self.on = true;
+        self.me = Some(me.to_owned());
+        let cache = self.cache.get_or_insert_with(|| ImageCache::new(std::sync::Arc::new(|| {})));
+        for l in logins {
+            let image = cache.load(PNG);
+            self.slots.get_mut().insert((*l).to_owned(), Slot::Ready(image));
+        }
+    }
+
     fn fetch(&self, login: String) {
         let (tx, dir, wake) = (self.tx.clone(), self.dir.clone(), self.wake.clone());
         let _ = std::thread::Builder::new().name("rain-avatar".into()).spawn(move || {
