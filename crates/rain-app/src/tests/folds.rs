@@ -235,3 +235,22 @@ fn fold_commands_answer_their_keys_and_show_them_in_the_menu_and_palette_per_pro
         }
     }
 }
+
+#[test]
+fn collapse_viewed_files_from_the_more_menu_folds_only_the_viewed() {
+    let mut rt = runtime(app(folds_patch(), false));
+    let pos = |rt: &Runtime<App>, name: &str| rt.state.keys.iter().position(|k| k.ends_with(name)).unwrap();
+    let (a, c, big) = (pos(&rt, "a.rs"), pos(&rt, "c.rs"), pos(&rt, "big.rs"));
+    rt.update(move |s, _| {
+        s.set_viewed(a, true);
+        s.set_viewed(c, true);
+    });
+    settle(&mut rt);
+    more_menu_item(&mut rt, "Collapse viewed files");
+    let mut want = vec![false; 4];
+    for f in [a, c, big] {
+        want[f] = true;
+    }
+    assert_eq!(collapsed(&rt), want, "the viewed ones, and the large file the load folded");
+    assert_eq!(rt.state.status, "2 viewed files collapsed");
+}

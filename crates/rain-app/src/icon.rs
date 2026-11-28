@@ -1,5 +1,5 @@
-//! The window's title-bar and taskbar icon: the exe's embedded icon (resource 1), which winit
-//! does not pick up by itself. A no-op where the running exe has no icon (tests, examples).
+//! The app's icon: on Windows the exe's embedded one (resource 1) for the title bar and taskbar,
+//! which winit does not pick up by itself; on macOS the Dock's, which a bare binary lacks.
 
 #[cfg(windows)]
 pub fn apply(window: &rune::WindowHandle) {
@@ -38,3 +38,11 @@ pub fn apply(window: &rune::WindowHandle) {
 
 #[cfg(not(windows))]
 pub fn apply(_: &rune::WindowHandle) {}
+
+#[cfg(target_os = "macos")]
+pub fn dock() {
+    let _ = rune::set_app_icon(include_bytes!("../../../assets/icon/rain-mac.png").as_slice());
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn dock() {}

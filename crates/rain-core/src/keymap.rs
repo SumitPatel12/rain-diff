@@ -168,6 +168,11 @@ impl Chord {
     /// shifted character after Ctrl or Alt as its key: `Ctrl+Shift+-`.
     pub fn display(&self) -> String {
         let mut out = String::new();
+        self.write_display(&mut out);
+        out
+    }
+
+    pub fn write_display(&self, out: &mut String) {
         if self.ctrl {
             out.push_str("Ctrl+");
         }
@@ -184,18 +189,17 @@ impl Chord {
         }
         if let Some(b) = base {
             out.push(b);
-            return out;
+            return;
         }
         match self.key {
             ChordKey::Char(c) if letter && (self.shift || self.ctrl || self.alt) => out.extend(c.to_uppercase()),
             ChordKey::Char(c) => out.push(c),
             ChordKey::F(n) => {
-                out.push('F');
-                out.push_str(&n.to_string());
+                use std::fmt::Write;
+                let _ = write!(out, "F{n}");
             }
             k => out.push_str(k.name().unwrap_or("?")),
         }
-        out
     }
 
     /// What this chord does in every profile, when it is one of the keys no profile or
@@ -267,9 +271,16 @@ impl Shortcut {
 
     /// As every hint shows it: the chord, or both with a space between (`g d`).
     pub fn display(&self) -> String {
-        match self.then {
-            Some(then) => format!("{} {}", self.first.display(), then.display()),
-            None => self.first.display(),
+        let mut out = String::new();
+        self.write_display(&mut out);
+        out
+    }
+
+    pub fn write_display(&self, out: &mut String) {
+        self.first.write_display(out);
+        if let Some(then) = self.then {
+            out.push(' ');
+            then.write_display(out);
         }
     }
 }

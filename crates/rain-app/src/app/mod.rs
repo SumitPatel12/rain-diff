@@ -990,6 +990,7 @@ impl App {
             Command::ExpandAllContext => self.expand_all_context(tx),
             Command::CollapseAllContext => self.collapse_all_context(tx),
             Command::CollapseAllFiles => self.collapse_all_files(),
+            Command::CollapseViewedFiles => self.collapse_viewed_files(),
             Command::ExpandAllFiles => self.expand_all_files(),
             Command::FilterFiles | Command::FocusTree => self.focus_list_filter(tx),
             Command::ClearFilter => {

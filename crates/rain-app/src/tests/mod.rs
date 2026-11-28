@@ -144,6 +144,7 @@ pub(crate) fn sized_runtime(a: App, size: (f32, f32)) -> Runtime<App> {
     );
     rt.on_key = Some(on_key);
     rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
+    rt.set_font_smoothing(rune::FontSmoothing::Off);
     rt.frame(0.0);
     settle(&mut rt);
     rt

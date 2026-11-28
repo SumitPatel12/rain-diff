@@ -1,6 +1,6 @@
 //! `cargo xtask icon [--svg <big.svg>] [--small <small.svg>]`: copies the given sources to
-//! `assets/icon/rain.svg` and `rain-small.svg`, then renders `assets/icon/rain.ico`. The small
-//! variant draws the 16 and 24 px images; without one the big source draws every size.
+//! `assets/icon/rain.svg` and `rain-small.svg`, then renders `rain.ico` (the small variant draws
+//! 16 and 24 px) and `rain-mac.png`, the Dock's 1024 px canvas with the art on its 824 px grid.
 
 use std::fs;
 use std::io::Cursor;
@@ -10,6 +10,8 @@ use resvg::{tiny_skia, usvg};
 
 const SMALL_SIZES: [u32; 2] = [16, 24];
 const BIG_SIZES: [u32; 5] = [32, 48, 64, 128, 256];
+const MAC_CANVAS: u32 = 1024;
+const MAC_ART: u32 = 824;
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut svg = None;
@@ -47,7 +49,14 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let out = dir.join("rain.ico");
     let file = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     icon.write(file).map_err(|e| e.to_string())?;
-    println!("wrote {} ({} sizes); rebuild Rain to embed it", out.display(), icon.entries().len());
+    let mac = dir.join("rain-mac.png");
+    fs::write(&mac, render_in(&big, MAC_CANVAS, MAC_ART)?).map_err(|e| format!("{}: {e}", mac.display()))?;
+    println!(
+        "wrote {} ({} sizes) and {}; rebuild Rain to embed them",
+        out.display(),
+        icon.entries().len(),
+        mac.display()
+    );
     Ok(())
 }
 
@@ -66,9 +75,13 @@ fn load(path: &Path) -> Result<usvg::Tree, String> {
 }
 
 fn render(tree: &usvg::Tree, size: u32) -> Result<Vec<u8>, String> {
+    render_in(tree, size, size)
+}
+
+fn render_in(tree: &usvg::Tree, size: u32, art: u32) -> Result<Vec<u8>, String> {
     let mut pixmap = tiny_skia::Pixmap::new(size, size).ok_or("empty icon size")?;
     let view = tree.size();
-    let scale = size as f32 / view.width().max(view.height());
+    let scale = art as f32 / view.width().max(view.height());
     let (dx, dy) = (
         (size as f32 - view.width() * scale) / 2.0,
         (size as f32 - view.height() * scale) / 2.0,

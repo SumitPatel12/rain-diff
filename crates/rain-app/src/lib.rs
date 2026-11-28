@@ -648,6 +648,7 @@ pub fn run(launch: Launch, shared: Arc<Shared>) -> bool {
         launch
     };
     let _ = START.set((launch, shared, Instant::now()));
+    icon::dock();
     let on_focus = |s: &mut App, focused: bool, _: &mut Tx| s.window_focus(focused);
     let mut app = rune::App::new(spec())
         .modifier_keys()
@@ -656,6 +657,7 @@ pub fn run(launch: Launch, shared: Arc<Shared>) -> bool {
         .on_focus(on_focus)
         .on_window(|w| {
             icon::apply(w);
+            icon::dock();
             title_bar::remember(w);
         });
     peek_window::register(&mut app);

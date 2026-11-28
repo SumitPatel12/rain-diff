@@ -85,6 +85,20 @@ fn note_button(key: String, icon: &'static rune::Icon, label: Option<&str>, help
 /// title, then the Markdown body; long bodies clip with a "Show all" toggle. Popped out, it
 /// collapses to "Open in a window · Bring back".
 pub(super) fn note_view(s: &App, n: &Note, k: &Kit) -> El {
+    let version = (
+        note_label(n),
+        note_meta(n),
+        &n.title,
+        &n.body,
+        n.anchor.is_some(),
+        s.note_popped(&n.id),
+        s.note_expanded(&n.id),
+        s.seen_scheme.get(),
+    );
+    rune::memo(format!("note-{}", n.id), version, || build_note(s, n, k))
+}
+
+fn build_note(s: &App, n: &Note, k: &Kit) -> El {
     let (_, r) = sr(k);
     let label = note_label(n);
     let id = n.id.clone();

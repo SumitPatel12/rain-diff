@@ -81,10 +81,12 @@ pub fn command_of(ev: &KeyEvent) -> Option<Command> {
 
 /// `text  key` for a tooltip; just `text` when the command has no key in the active keymap.
 pub fn tip(text: &str, cmd: Command) -> String {
-    match cmd.chord() {
-        Some(c) => format!("{text}  {}", c.display()),
-        None => text.to_owned(),
-    }
+    let Some(c) = cmd.chord() else { return text.to_owned() };
+    let mut out = String::with_capacity(text.len() + 24);
+    out.push_str(text);
+    out.push_str("  ");
+    c.write_display(&mut out);
+    out
 }
 
 /// `key what` for each command that has a key, joined with ` · `: `c comment · ? question`.
@@ -95,7 +97,7 @@ pub fn hints(parts: &[(Command, &str)]) -> String {
             if !out.is_empty() {
                 out.push_str(" · ");
             }
-            out.push_str(&c.display());
+            c.write_display(&mut out);
             out.push(' ');
             out.push_str(what);
         }

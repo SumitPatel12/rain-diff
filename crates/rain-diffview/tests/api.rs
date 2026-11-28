@@ -276,7 +276,7 @@ fn row_y_adds_the_taller_rows_above() {
     assert_eq!(s.row_y(0), 0.0);
     assert_eq!(s.row_y(1), 38.0);
     assert_eq!(s.row_y(3), 38.0 + 40.0);
-    assert_eq!(s.rows_height(), 9.0 * 20.0 + 3.0 * 18.0);
+    assert_eq!(s.rows_height(), 9.0 * 20.0 + 3.0 * 18.0 + 2.0 * rain_diffview::FILE_GAP);
 }
 
 // ---- scroll hooks ----

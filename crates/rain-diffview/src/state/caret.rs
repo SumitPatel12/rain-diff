@@ -6,7 +6,7 @@
 use rain_core::diff::Side;
 use rune::Tx;
 
-use super::vim::{FileLines, norm};
+use super::vim::{FileLines, Visual, norm};
 use super::{DiffState, LineRange, LineRef};
 use crate::motion::{self, Lines};
 
@@ -32,8 +32,8 @@ const PAGE: f32 = 0.9;
 
 impl DiffState {
     /// One cursor key; `extend` (Shift) grows the selection from where the cursor was. A plain
-    /// key drops a selection Shift made, and moves on in a visual mode `v` started. With no
-    /// cursor on screen the key only puts it there.
+    /// key holds a Shift selection until Esc or a click, and moves on in a visual mode `v`
+    /// started. With no cursor on screen the key only puts it there.
     pub fn caret(&mut self, key: Caret, extend: bool, tx: &mut Tx) -> bool {
         self.pending = super::Pending::default();
         if !self.ensure_cursor(tx) {
@@ -43,9 +43,18 @@ impl DiffState {
             return self.cursor.is_some();
         }
         if extend {
+            if self.visual.is_some_and(|v| v.end.is_some()) {
+                self.end_visual();
+            }
             self.start_caret_visual();
-        } else if self.caret_visual && self.visual.is_some() {
-            self.end_visual();
+        } else if self.caret_visual
+            && let (Some(v), Some((_, at))) = (self.visual, self.cursor)
+            && v.end.is_none()
+        {
+            self.visual = Some(Visual {
+                end: Some((at, self.col)),
+                ..v
+            });
         }
         match key {
             Caret::Left => self.step_chars(false, 1, tx),
@@ -198,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn shift_extends_a_selection_that_copies_and_a_plain_key_drops() {
+    fn shift_extends_a_selection_that_copies_and_a_plain_key_leaves() {
         use Caret::*;
         let mut st = added(TEXT);
         go(&mut st, &[WordRight], false);
@@ -208,8 +217,10 @@ mod tests {
         go(&mut st, &[Down], true);
         assert_eq!(st.copy_text().as_deref(), Some("alpha(beta, gamma) {\n    let "));
         go(&mut st, &[Left], false);
-        assert!(st.visual().is_none(), "a plain arrow ends a Shift selection");
-        assert_eq!(st.copy_text().as_deref(), Some("    let x = 1;"), "nothing selected: the line");
+        assert!(st.visual().is_some(), "a plain arrow leaves a Shift selection");
+        assert_eq!(st.copy_text().as_deref(), Some("alpha(beta, gamma) {\n    let "), "where it was");
+        st.end_visual();
+        assert_eq!(st.copy_text().as_deref(), Some("    let x = 1;"), "Esc drops it: the line");
         st.vim(crate::VimKey::Char('v'), &mut Tx::default());
         go(&mut st, &[Right], false);
         assert!(st.visual().is_some(), "an arrow moves on in Vim's own visual mode");

@@ -74,7 +74,7 @@ pub enum Vim {
     Ask,
 }
 
-/// Visual mode's fixed end; the cursor is the other.
+/// Visual mode's fixed end; the cursor is the other, unless `end` holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Visual {
     /// `V`: whole lines.
@@ -82,6 +82,7 @@ pub struct Visual {
     pub file: usize,
     pub at: LineRef,
     pub byte: usize,
+    pub end: Option<(LineRef, usize)>,
 }
 
 /// The column `j` and `k` aim for: the cursor's own until a vertical move asks (`Here`).
@@ -330,6 +331,9 @@ impl DiffState {
     /// cursor leaves its file or the diff.
     pub(crate) fn sync_visual(&mut self) {
         let Some(v) = self.visual else { return };
+        if v.end.is_some() {
+            return;
+        }
         match self.cursor {
             Some((f, at)) if f == v.file && self.cursor_row().is_some() => {
                 if v.line {
@@ -351,7 +355,7 @@ impl DiffState {
                 if v.line {
                     self.selection = None;
                 }
-                self.visual = Some(Visual { line, ..v });
+                self.visual = Some(Visual { line, end: None, ..v });
                 self.sync_visual();
             }
             None => {
@@ -361,7 +365,13 @@ impl DiffState {
                 self.span = None;
                 self.selection = None;
                 self.caret_visual = false;
-                self.visual = Some(Visual { line, file, at, byte });
+                self.visual = Some(Visual {
+                    line,
+                    file,
+                    at,
+                    byte,
+                    end: None,
+                });
                 self.sync_visual();
             }
         }
@@ -372,9 +382,18 @@ impl DiffState {
         let v = self.visual?;
         let ra = self.row_of(v.file, v.at.side, v.at.line)?;
         let ta = self.row_text(ra, v.at.side)?;
-        let (rc, _, tc) = self.cursor_line()?;
+        let (rc, tc, col) = match v.end {
+            Some((at, byte)) => {
+                let r = self.row_of(v.file, at.side, at.line)?;
+                (r, self.row_text(r, at.side)?, byte)
+            }
+            None => {
+                let (r, _, t) = self.cursor_line()?;
+                (r, t, self.col)
+            }
+        };
         let a = (ra, norm(ta, v.byte), ta);
-        let c = (rc, norm(tc, self.col), tc);
+        let c = (rc, norm(tc, col), tc);
         let (first, last) = if (a.0, a.1) <= (c.0, c.1) { (a, c) } else { (c, a) };
         Some(VisualSpan {
             line: v.line,
@@ -429,7 +448,8 @@ impl DiffState {
             self.visual = None;
             return;
         }
-        let (Some(s), Some(text), Some((f, cur))) = (self.visual_span(), self.visual_text(), self.cursor) else {
+        let far = v.end.map(|(at, _)| (v.file, at)).or(self.cursor);
+        let (Some(s), Some(text), Some((f, cur))) = (self.visual_span(), self.visual_text(), far) else {
             self.end_visual();
             return;
         };

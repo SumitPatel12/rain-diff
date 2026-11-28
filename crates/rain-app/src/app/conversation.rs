@@ -64,6 +64,16 @@ fn is_agent(author: Option<&str>) -> bool {
     author.map(str::trim).is_some_and(|a| !a.is_empty() && !a.eq_ignore_ascii_case(ME))
 }
 
+pub fn author_name(author: Option<&str>) -> String {
+    match author.map(str::trim) {
+        Some(a) if is_agent(Some(a)) => {
+            let mut c = a.chars();
+            c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+        }
+        _ => "You".to_owned(),
+    }
+}
+
 pub fn by_agent(t: &Thread) -> bool {
     t.messages.first().is_some_and(|m| is_agent(m.author.as_deref()))
 }
@@ -160,8 +170,10 @@ struct Seen {
 #[derive(Default)]
 pub struct ConversationState {
     pub filter: ConvFilter,
-    /// Settled starts folded.
+    /// Settled starts folded; the other sections and the rounds start open.
     pub settled_open: bool,
+    pub folded: BTreeSet<Section>,
+    pub rounds_folded: bool,
     /// The orphan whose `Close…` reasons are showing.
     pub closing: Option<String>,
     /// Threads whose latest comment shows whole rather than as one line.

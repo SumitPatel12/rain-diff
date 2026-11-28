@@ -24,6 +24,7 @@ pub(super) fn colors(k: &Kit) -> DiffColors {
         filler: r.filler,
         gap: s.well,
         header: s.card_head,
+        between: s.bar,
         hairline: s.hairline,
         cursor: r.accent,
         cursor_line: r.cursor_line,
@@ -52,6 +53,7 @@ pub(super) fn diff_view(s: &App, k: &Kit) -> El {
         .annotation(move |s: &App, a: &Annotation| annotation(s, a, &ka))
         .gutter_mark(move |s: &App, here: &[&Annotation]| gutter_mark(s, here, &km))
         .header_lead(move |s: &App, local: usize| header_lead(s, local, &kl))
+        .header_version(header_version)
         .header_actions(move |s: &App, local: usize| header_actions(s, local, &kh))
         .header_annotation(move |s: &App, local: usize| why_line(s, local, &kw))
         .on_comment(|s: &mut App, lines, tx: &mut Tx| s.comment_on(lines, tx))
@@ -113,6 +115,25 @@ fn viewed_toggle(g: usize, on: bool, k: &Kit) -> El {
             s.mark_viewed(g, on, tx);
         }
     })
+}
+
+fn header_version(s: &App, local: usize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let g = s.global(local);
+    let mut h = std::hash::DefaultHasher::new();
+    (g, s.keys.get(g), s.group_of(g), g < s.keys.len() && s.is_viewed(g)).hash(&mut h);
+    (s.reloader.changed.get(&g).map(Vec::len), s.menus.file == Some(g)).hash(&mut h);
+    (s.has_repo(g), s.whole_blocker(g), s.active().needs_texts(local), s.is_whole(g)).hash(&mut h);
+    [
+        Command::OpenInEditor,
+        Command::CopyLocation,
+        Command::ToggleWholeFile,
+        Command::ToggleViewed,
+        Command::ViewedAndNext,
+    ]
+    .map(|c| c.chord())
+    .hash(&mut h);
+    h.finish()
 }
 
 /// Right after the name: the copy-path button, then the file's group as its letter tag.

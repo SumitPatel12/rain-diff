@@ -35,6 +35,11 @@ assert!(c.line_rows <= 3 && c.layouts == 0, "{c:?}");
 
 Do the action once before you count it, so one-time set-up is not in the number.
 
+The test runtime draws text with font smoothing off on every OS. macOS turns it on by default,
+and its outline dilation allocates for every glyph drawn for the first time (in Rune's
+rasteriser, not Rain's code), which roughly doubled some counts on a Mac and failed the bounds
+there. With it off, a count is the same on Windows, Linux and macOS.
+
 ## Budgets
 
 The bounds are the constants above the tests in `counts.rs`: what was counted in a debug test

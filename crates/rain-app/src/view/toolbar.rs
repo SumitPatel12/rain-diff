@@ -265,6 +265,11 @@ fn more_items(s: &App, menu: Menu) -> Menu {
         .item(command_item("Expand all context", &icons::EXPAND, Command::ExpandAllContext))
         .item(command_item("Collapse all context", &icons::FOLD_ALL, Command::CollapseAllContext))
         .item(command_item("Collapse all files", &icons::FOLD_ALL, Command::CollapseAllFiles))
+        .item(command_item(
+            "Collapse viewed files",
+            &icons::FOLD_ALL,
+            Command::CollapseViewedFiles,
+        ))
         .item(command_item("Expand all files", &icons::UNFOLD_ALL, Command::ExpandAllFiles))
         .separator()
         .item(sub("Appearance", MoreSub::Appearance, open, appearance))

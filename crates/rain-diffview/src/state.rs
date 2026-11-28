@@ -217,6 +217,12 @@ impl Default for Metrics {
     }
 }
 
+pub const FILE_GAP: f32 = 10.0;
+
+fn header_h(m: &Metrics, f: usize) -> f32 {
+    if f > 0 { m.header + FILE_GAP } else { m.header }
+}
+
 /// Word changes are skipped for lines longer than this (the cap `myers::words` applies too), and
 /// for blocks pairing more lines.
 const WORD_MAX_BYTES: usize = 1000;
@@ -875,9 +881,13 @@ impl DiffState {
     /// Collapse (or open) every file `pick` chooses, with one rebuild: e.g. generated files on
     /// load, so a huge snapshot costs no rows until it is opened.
     pub fn set_collapsed_where(&mut self, collapsed: bool, pick: impl Fn(&FileDiff) -> bool) {
+        self.set_collapsed_each(collapsed, |_, f| pick(f));
+    }
+
+    pub fn set_collapsed_each(&mut self, collapsed: bool, pick: impl Fn(usize, &FileDiff) -> bool) {
         let mut changed = false;
-        for (f, u) in self.files.iter().zip(&mut self.ui) {
-            if u.collapsed != collapsed && pick(f) {
+        for (i, (f, u)) in self.files.iter().zip(&mut self.ui).enumerate() {
+            if u.collapsed != collapsed && pick(i, f) {
                 u.collapsed = collapsed;
                 changed = true;
             }
@@ -1341,6 +1351,18 @@ impl DiffState {
             self.hovered.retain(|(_, c)| c != cell);
         }
         self.copy_side != was
+    }
+
+    pub(crate) fn held_side(&self, i: usize) -> Option<Side> {
+        let s = self.span.as_ref()?;
+        let (a, b) = (self.row_of(s.file, s.side, s.start_line)?, self.row_of(s.file, s.side, s.end_line)?);
+        (a.min(b) as usize..=a.max(b) as usize).contains(&i).then_some(s.side)
+    }
+
+    pub(crate) fn in_span(&self, f: usize, side: Side, n: u32) -> bool {
+        self.span
+            .as_ref()
+            .is_some_and(|s| s.file == f && s.side == side && (s.start_line..=s.end_line).contains(&n))
     }
 
     /// The pointer entered a line (a split half): true when that moved the mounted `+` and `?`.
@@ -2008,7 +2030,7 @@ impl DiffState {
 
     fn estimate(&self, r: usize) -> f32 {
         match self.rows[r] {
-            Row::File(_) => self.m.header,
+            Row::File(f) => header_h(&self.m, f as usize),
             Row::Note(_) => self.m.note,
             Row::Gap { .. } => self.m.gap,
             _ => self.m.line,
@@ -2407,7 +2429,7 @@ impl DiffState {
             let ix = &self.idx[f];
             self.file_rows.push(rows.n as u32);
             rows.push(Row::File(fu));
-            tall(&rows, m.header);
+            tall(&rows, header_h(&m, f));
             if self.ui[f].collapsed {
                 self.gap_rows.extend(std::iter::repeat_n(NONE, file.hunks.len() + 1));
                 self.hunk_line_rows.extend(std::iter::repeat_n(NONE, file.hunks.len()));

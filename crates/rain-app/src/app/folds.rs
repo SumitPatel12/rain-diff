@@ -22,6 +22,22 @@ impl App {
         self.status = "All files collapsed".into();
     }
 
+    pub fn collapse_viewed_files(&mut self) {
+        let viewed: Vec<bool> = (0..self.active().files().len())
+            .map(|local| {
+                let g = self.global(local);
+                g < self.keys.len() && self.is_viewed(g)
+            })
+            .collect();
+        let n = viewed.iter().filter(|&&v| v).count();
+        self.active_mut().set_collapsed_each(true, |f, _| viewed[f]);
+        self.status = match n {
+            0 => "No viewed files to collapse".into(),
+            1 => "1 viewed file collapsed".into(),
+            n => format!("{n} viewed files collapsed"),
+        };
+    }
+
     /// Opens every file of the diff on screen, with one rebuild; the large ones a load folds
     /// stay folded (each opens from its header).
     pub fn expand_all_files(&mut self) {

@@ -83,7 +83,7 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         .on_layout(|s: &mut App, r: [f32; 4]| s.set_window_size((r[2], r[3])))
         .fill(look.s.bar)
         .child(top)
-        .child(islands(s, &look, cx))
+        .child(islands(s, &look, cx, &mut layer))
         .child(status::status_bar(s, &look, &mut layer));
     // Over the whole window, so it can be dragged anywhere; under the overlays.
     if s.phase == Phase::Ready
@@ -123,16 +123,13 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     root.children(layer)
 }
 
-/// A rounded panel on the ground: clipped to its 10 point corners, with a faint edge.
-pub(crate) fn island(e: El, fill: Color, look: &Look) -> El {
-    e.radius(radius::ISLAND)
-        .fill(fill)
-        .clip_rounded(radius::ISLAND)
-        .border(1.0, look.kit.alpha(Color::BLACK, 0.25))
+/// A rounded panel on the ground: clipped to its 10 point corners; its fill alone sets it off.
+pub(crate) fn island(e: El, fill: Color, _look: &Look) -> El {
+    e.radius(radius::ISLAND).fill(fill).clip_rounded(radius::ISLAND)
 }
 
 /// The list island, the gap that resizes it, and the reader island.
-fn islands(s: &App, look: &Look, cx: &mut Cx<App>) -> El {
+fn islands(s: &App, look: &Look, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let mut body = row().key("body").w_full().grow(1.0).min_h(0.0).px(space::GAP);
     if s.sidebar.is_open() {
         body = body
@@ -142,7 +139,7 @@ fn islands(s: &App, look: &Look, cx: &mut Cx<App>) -> El {
     body = body.child(island(reader(s, look, cx), look.s.reader, look).grow(1.0).min_w(0.0).h_full());
     if s.phase == Phase::Ready
         && s.layout.is_open(Overlay::Conversation)
-        && let Some(c) = conversation::conversation(s, &look.kit)
+        && let Some(c) = conversation::conversation(s, &look.kit, layer)
     {
         body = body
             .child(el().w(space::GAP).a11y_hidden())

@@ -6,15 +6,16 @@ use rain_comments::label::first_sentence;
 use rain_core::command::Command;
 use rain_core::{AnchorState, AnswerStatus, PresenceState, TargetKind, Thread, ThreadKind, ThreadState, Verdict};
 use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, Kit, Markdown};
+use rune_kit::{ButtonVariant, Kit, Markdown, Menu, MenuItem, Placement};
 
 use super::ui::{Activate, Ghost, md_style, outline, sr};
 use super::{icons, muted};
-use crate::app::conversation::{Section, by_agent, short_name};
+use crate::app::conversation::{Section, author_name, short_name};
 use crate::app::{App, Overlay};
 use crate::theme::{TYPE, radius};
 
 const WIDTH: f32 = 380.0;
+const GHOST_PAD: f32 = 6.0;
 /// A card's text width: the panel less the list's and the card's padding.
 const SAID_WIDTH: f32 = WIDTH - 2.0 * 10.0 - 2.0 * 12.0;
 const CLOSE_REASONS: [&str; 3] = ["fixed elsewhere", "no longer applies", "duplicate"];
@@ -200,17 +201,6 @@ fn chip(t: &Thread) -> String {
     }
 }
 
-fn glyph(t: &Thread) -> &'static str {
-    match t.kind() {
-        ThreadKind::Issue => "●",
-        ThreadKind::Question => "?",
-        ThreadKind::Suggestion => "◆",
-        ThreadKind::Nit => "·",
-        ThreadKind::Praise => "★",
-        ThreadKind::Comment => "○",
-    }
-}
-
 fn small_button(key: String, label: &str, variant: ButtonVariant, f: impl Fn(&mut App, &mut Tx) + 'static, k: &Kit) -> El {
     let b = if variant == ButtonVariant::Ghost {
         k.interactive(
@@ -272,13 +262,71 @@ fn short_place(s: &App, t: &Thread) -> String {
     }
 }
 
-fn kind_ink(t: &Thread, k: &Kit) -> Color {
-    match t.kind() {
-        ThreadKind::Issue => k.c.danger.fg,
-        ThreadKind::Question => k.c.info.fg,
-        ThreadKind::Suggestion | ThreadKind::Praise => k.c.success.fg,
-        _ => k.c.text_muted,
+fn kind_chip(t: &Thread, k: &Kit) -> El {
+    let (fg, bg) = match t.kind() {
+        ThreadKind::Issue => (k.c.danger.fg, k.c.danger.bg),
+        ThreadKind::Question => (k.c.info.fg, k.c.info.bg),
+        ThreadKind::Suggestion | ThreadKind::Praise => (k.c.success.fg, k.c.success.bg),
+        _ => (k.c.text_muted, k.c.layer_02),
+    };
+    row()
+        .key("kind")
+        .h(18.0)
+        .px(6.0)
+        .items_center()
+        .radius(radius::CHIP)
+        .fill(bg)
+        .child(text(t.kind().label()).font(TYPE.micro).color(fg))
+}
+
+fn chain(t: &Thread, k: &Kit) -> El {
+    let md = |body: &str| {
+        Markdown::new(body.trim().to_owned())
+            .style(md_style(k).body_font(TYPE.small))
+            .build(k)
+    };
+    if t.messages.len() < 2 {
+        return col().w_full().children(t.messages.first().map(|m| md(&m.body)));
     }
+    let (surf, _) = sr(k);
+    col().w_full().gap(8.0).children(t.messages.iter().enumerate().flat_map(|(i, m)| {
+        let line = (i > 0).then(|| el().key(format!("rule-{}", m.id)).w_full().h(1.0).fill(surf.hairline).a11y_hidden());
+        let msg = col()
+            .key(format!("msg-{}", m.id))
+            .w_full()
+            .gap(2.0)
+            .child(
+                text(author_name(m.author.as_deref()))
+                    .font(rune::TextStyle {
+                        weight: 600.0,
+                        ..TYPE.micro
+                    })
+                    .color(k.c.text_muted),
+            )
+            .child(md(&m.body));
+        line.into_iter().chain(std::iter::once(msg))
+    }))
+}
+
+fn more_toggle(t: &Thread, open: bool, k: &Kit) -> El {
+    let id = t.id.clone();
+    Ghost::new(format!("conv-more-{}", t.id))
+        .label(if open { "Show less" } else { "Show more" })
+        .child(icons::draw(
+            if open { &icons::CHEV_U } else { &icons::CHEV_D },
+            14.0,
+            k.c.text_muted,
+        ))
+        .height(24.0)
+        .build(k)
+        .label(if open {
+            "Show less of this comment"
+        } else {
+            "Show the whole comment"
+        })
+        .expanded(open)
+        .ml(-GHOST_PAD)
+        .on_activate(move |s: &mut App| s.toggle_comment_expanded(&id))
 }
 
 fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
@@ -286,11 +334,11 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
     let id = t.id.clone();
     let focused = s.focused_thread.as_deref() == Some(t.id.as_str());
     let in_reader = !t.is_artifact() && s.file_of_thread(t).is_some_and(|g| s.current() == Some(g));
-    let who = if by_agent(t) { "claude" } else { "you" };
-    let head = format!("{} {} · {} · {who}", glyph(t), short_name(t), t.kind().label());
+    let who = author_name(t.messages.first().and_then(|m| m.author.as_deref()));
+    let head = format!("{} · {} · {who}", short_name(t), t.kind().label());
     let body = t.messages.last().map_or("", |m| m.body.trim());
     let said = first_sentence(body, 90);
-    let clipped = clipped(body, &said);
+    let clipped = t.messages.len() > 1 || clipped(body, &said);
     let open = clipped && s.conversation.expanded.contains(&t.id);
     let chip_text = chip(t);
     let (chip_fg, chip_bg) = match section {
@@ -305,9 +353,8 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(text(glyph(t)).font(TYPE.small).color(kind_ink(t, k)))
         .child(text(who).font(TYPE.label).color(k.c.text_base))
-        .child(text(t.kind().label()).font(TYPE.small).color(kind_ink(t, k)));
+        .child(kind_chip(t, k));
     if show_chip {
         top = top.child(
             row()
@@ -342,34 +389,12 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
         .on_press_tx(move |s: &mut App, tx: &mut Tx| s.show_thread(&id, tx))
         .child(top);
     c = if open {
-        c.child(
-            col()
-                .key(format!("conv-full-{}", t.id))
-                .w_full()
-                .child(Markdown::new(body.to_owned()).style(md_style(k).body_font(TYPE.small)).build(k)),
-        )
+        c.child(col().key(format!("conv-full-{}", t.id)).w_full().child(chain(t, k)))
     } else {
         c.child(text(said).font(TYPE.small).color(k.c.text_base).truncate())
     };
     if clipped {
-        let id = t.id.clone();
-        let more = Ghost::new(format!("conv-more-{}", t.id))
-            .label(if open { "Show less" } else { "Show more" })
-            .child(icons::draw(
-                if open { &icons::CHEV_U } else { &icons::CHEV_D },
-                14.0,
-                k.c.text_muted,
-            ))
-            .height(24.0)
-            .build(k)
-            .label(if open {
-                "Show less of this comment"
-            } else {
-                "Show the whole comment"
-            })
-            .expanded(open)
-            .on_activate(move |s: &mut App| s.toggle_comment_expanded(&id));
-        c = c.child(row().child(more));
+        c = c.child(row().child(more_toggle(t, open, k)));
     }
     c = if focused { c.fill(k.c.pressed) } else { k.interactive(c) };
     if section == Section::Orphaned {
@@ -457,7 +482,7 @@ fn sentence(t: &str) -> String {
 }
 
 fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
-    let folded = section == Section::Settled && !s.conversation.settled_open;
+    let folded = section_folded(s, section);
     let ink = if section == Section::Orphaned {
         k.c.danger.fg
     } else {
@@ -478,15 +503,28 @@ fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
         ))
         .child(text(sentence(section.title())).font(TYPE.label).color(ink))
         .child(text(count.to_string()).font(TYPE.small).color(k.c.text_faint));
+    let title = sentence(section.title());
+    r = r
+        .role("button")
+        .label(if folded { format!("Show {title}") } else { format!("Fold {title}") })
+        .expanded(!folded)
+        .cursor(rune::Cursor::Pointer)
+        .on_press(move |s: &mut App| {
+            if section == Section::Settled {
+                s.conversation.settled_open = !s.conversation.settled_open;
+            } else if !s.conversation.folded.remove(&section) {
+                s.conversation.folded.insert(section);
+            }
+        });
+    k.interactive(r.radius(radius::SMALL))
+}
+
+fn section_folded(s: &App, section: Section) -> bool {
     if section == Section::Settled {
-        let open = s.conversation.settled_open;
-        r = r
-            .role("button")
-            .label(if open { "Fold settled" } else { "Show settled" })
-            .cursor(rune::Cursor::Pointer)
-            .on_press(|s: &mut App| s.conversation.settled_open = !s.conversation.settled_open);
+        !s.conversation.settled_open
+    } else {
+        s.conversation.folded.contains(&section)
     }
-    r
 }
 
 fn verdict_colors(v: Verdict, k: &Kit) -> (Color, Color) {
@@ -575,6 +613,65 @@ fn filter_chip(key: &'static str, label: String, on: bool, k: &Kit) -> El {
     k.interactive(c)
 }
 
+fn state_menu(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let (surf, _) = sr(k);
+    let chosen = s.conversation.filter.state;
+    let on = chosen.is_some();
+    let open = s.menus.conv_state;
+    let mut menu = Menu::new("conv-state-menu").placement(Placement::BottomStart).min_width(160.0);
+    let states = [
+        None,
+        Some(ThreadState::Open),
+        Some(ThreadState::Addressed),
+        Some(ThreadState::Resolved),
+        Some(ThreadState::Dismissed),
+    ];
+    for st in states {
+        let name = st.map_or("Any state", |st| match st {
+            ThreadState::Open => "Open",
+            ThreadState::Addressed => "Addressed",
+            ThreadState::Resolved => "Resolved",
+            ThreadState::Dismissed => "Dismissed",
+        });
+        menu = menu.item(MenuItem::new(name).checked(chosen == st).on_select(move |s: &mut App| {
+            s.menus.close();
+            s.conversation.filter.state = st;
+        }));
+    }
+    let label = chosen.map_or_else(|| "State".to_owned(), |st| format!("State: {}", st.label()));
+    let ink = if on { k.c.text_base } else { k.c.text_muted };
+    let mut trigger = row()
+        .key("conv-filter-state")
+        .role("button")
+        .label(label.clone())
+        .expanded(open)
+        .focusable(true)
+        .h(24.0)
+        .pl(10.0)
+        .pr(6.0)
+        .gap(4.0)
+        .items_center()
+        .radius(12.0)
+        .border(1.0, if on { surf.strong_line } else { surf.card_border })
+        .cursor(rune::Cursor::Pointer)
+        .child(text(label).font(TYPE.small).color(ink).a11y_hidden())
+        .child(icons::draw(&icons::CHEV_D, 14.0, ink));
+    if on {
+        trigger = trigger.fill(k.c.pressed);
+    }
+    let trigger = k.interactive(trigger).on_activate(|s: &mut App| {
+        let open = !s.menus.conv_state;
+        s.menus.close();
+        s.menus.conv_state = open;
+    });
+    menu.trigger(trigger)
+        .open(open)
+        .on_close(|s: &mut App| {
+            s.menus.close();
+        })
+        .build(k, layer)
+}
+
 fn body(s: &App, k: &Kit) -> El {
     let mut list = col().w_full().px(10.0).pb(12.0).gap(8.0);
     let mut shown = 0;
@@ -587,7 +684,7 @@ fn body(s: &App, k: &Kit) -> El {
         if section == Section::Waiting && threads.is_empty() {
             list = list.child(muted("No thread is your turn.", k).px(10.0));
         }
-        if section == Section::Settled && !s.conversation.settled_open {
+        if section_folded(s, section) {
             continue;
         }
         shown += threads.len();
@@ -597,21 +694,32 @@ fn body(s: &App, k: &Kit) -> El {
     }
     let rounds = rounds(s, k);
     if !rounds.is_empty() {
-        list = list
-            .child(
-                row()
-                    .key("conv-section-rounds")
-                    .w_full()
-                    .h(30.0)
-                    .px(8.0)
-                    .pt(4.0)
-                    .gap(6.0)
-                    .items_center()
-                    .child(icons::draw(&icons::CHEV_D, 14.0, k.c.text_muted))
-                    .child(text("Rounds").font(TYPE.label).color(k.c.text_base))
-                    .child(text(rounds.len().to_string()).font(TYPE.small).color(k.c.text_faint)),
-            )
-            .children(rounds);
+        let folded = s.conversation.rounds_folded;
+        let header = row()
+            .key("conv-section-rounds")
+            .role("button")
+            .label(if folded { "Show rounds" } else { "Fold rounds" })
+            .expanded(!folded)
+            .cursor(rune::Cursor::Pointer)
+            .w_full()
+            .h(30.0)
+            .px(8.0)
+            .pt(4.0)
+            .gap(6.0)
+            .items_center()
+            .radius(radius::SMALL)
+            .child(icons::draw(
+                if folded { &icons::CHEV_R } else { &icons::CHEV_D },
+                14.0,
+                k.c.text_muted,
+            ))
+            .child(text("Rounds").font(TYPE.label).color(k.c.text_base))
+            .child(text(rounds.len().to_string()).font(TYPE.small).color(k.c.text_faint))
+            .on_press(|s: &mut App| s.conversation.rounds_folded = !s.conversation.rounds_folded);
+        list = list.child(k.interactive(header));
+        if !folded {
+            list = list.children(rounds);
+        }
     }
     if shown == 0 && !s.conversation.filter.is_empty() {
         list = list.child(muted("No threads match the filters.", k).px(10.0).pt(8.0));
@@ -627,13 +735,10 @@ fn body(s: &App, k: &Kit) -> El {
 
 /// The Conversation island at the window's right: its title and waiting count, the agent's
 /// presence, the filters, then every thread by section and the rounds.
-pub(super) fn conversation(s: &App, k: &Kit) -> Option<El> {
+pub(super) fn conversation(s: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let (surf, _) = sr(k);
     let state = s.presence_state();
     let f = &s.conversation.filter;
-    let state_label = f
-        .state
-        .map_or_else(|| "State ▾".to_owned(), |st| format!("State: {} ▾", st.label()));
     let waiting = s.waiting_count();
     let mut header = row()
         .key("conv-header")
@@ -707,7 +812,7 @@ pub(super) fn conversation(s: &App, k: &Kit) -> Option<El> {
         .child(filter_chip("waiting", "Waiting".into(), f.waiting, k))
         .child(filter_chip("agent", "Agent".into(), f.agent, k))
         .child(filter_chip("mine", "Mine".into(), f.mine, k))
-        .child(filter_chip("state", state_label, f.state.is_some(), k));
+        .child(state_menu(s, k, layer));
     Some(
         col()
             .key("overlay-conversation")

@@ -117,3 +117,71 @@ fn a_one_sentence_comment_too_wide_for_the_card_is_clipped() {
     let rt = runtime(a);
     assert!(rt.find(&format!("conv-more-{id}")).is_some());
 }
+
+#[test]
+fn the_state_filter_is_a_menu_that_picks_one_state() {
+    let (mut rt, _, _) = two_comments();
+    tap(&mut rt, "conv-filter-state");
+    assert!(rt.state.menus.conv_state, "the press opens the menu");
+    assert_eq!(rt.state.conversation.filter.state, None, "and picks nothing yet");
+    let item = |rt: &Runtime<App>, label: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.role.starts_with("menuitem") && e.label.as_deref() == Some(label))
+            .and_then(|e| e.key)
+            .unwrap_or_else(|| panic!("no menu item {label}"))
+    };
+    let k = item(&rt, "Resolved");
+    tap(&mut rt, &k);
+    assert_eq!(rt.state.conversation.filter.state, Some(rain_core::ThreadState::Resolved));
+    assert!(!rt.state.menus.conv_state, "picking closes it");
+    tap(&mut rt, "conv-filter-state");
+    let k = item(&rt, "Any state");
+    tap(&mut rt, &k);
+    assert_eq!(rt.state.conversation.filter.state, None);
+}
+
+#[test]
+fn a_reply_chain_shows_whole_under_each_author_and_the_card_lines_up() {
+    let (mut rt, _, short) = two_comments();
+    let id = short.clone();
+    rt.update(move |s, _| {
+        s.mutate(|ss| ops::reply(ss, &id, "Fixed in the next commit.", Some("claude")));
+    });
+    settle(&mut rt);
+    let more = format!("conv-more-{short}");
+    assert!(rt.find(&more).is_some(), "a reply puts the control on a one-line comment");
+    tap(&mut rt, &more);
+    let texts: Vec<String> = rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect();
+    for want in ["You", "Claude", "Nice.", "Fixed in the next commit."] {
+        assert!(texts.iter().any(|t| t == want), "{want} shows: {texts:?}");
+    }
+    let card = format!("conv-{short}");
+    let left = rt
+        .elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.path.contains(&card) && e.text.as_deref() == Some("Show less"))
+        .unwrap()
+        .rect[0];
+    let body = rt
+        .elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.path.contains(&card) && e.text.as_deref() == Some("Nice."))
+        .unwrap()
+        .rect[0];
+    assert_eq!(left, body, "Show less starts where the text does");
+}
+
+#[test]
+fn every_section_header_folds_its_threads() {
+    let (mut rt, long, _) = two_comments();
+    let section = rt.state.conversation_section(crate::app::conversation::Section::Yours);
+    assert!(section.iter().any(|t| t.id == long), "the comment is the user's");
+    let header = "conv-section-yours".to_owned();
+    assert_eq!(info(&rt, &header).role, "button");
+    assert!(rt.find(&format!("conv-{long}")).is_some());
+    tap(&mut rt, &header);
+    assert!(rt.find(&format!("conv-{long}")).is_none(), "{header} folds");
+    tap(&mut rt, &header);
+    assert!(rt.find(&format!("conv-{long}")).is_some(), "and opens again");
+}

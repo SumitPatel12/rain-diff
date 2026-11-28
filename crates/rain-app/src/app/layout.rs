@@ -42,6 +42,7 @@ pub struct Menus {
     pub file: Option<usize>,
     /// The status bar's diff layout menu.
     pub layout: bool,
+    pub conv_state: bool,
 }
 
 impl Menus {

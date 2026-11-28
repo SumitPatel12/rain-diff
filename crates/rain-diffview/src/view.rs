@@ -20,7 +20,9 @@ use rune_kit::syntax::SyntaxTheme;
 
 use crate::model;
 use crate::state::vim::{SCROLLOFF, VisualSpan};
-use crate::state::{Annotation, DiffState, Draw, EXPAND_STEP, Expand, LineRange, LineRef, Metrics, Moved, Row, SpanSelection, drawn_part};
+use crate::state::{
+    Annotation, DiffState, Draw, EXPAND_STEP, Expand, FILE_GAP, LineRange, LineRef, Metrics, Moved, Row, SpanSelection, drawn_part,
+};
 
 static EXPAND_UP: Icon = Icon {
     name: "kit-diff-expand-up",
@@ -140,6 +142,7 @@ pub struct DiffColors {
     pub filler: Color,
     pub gap: Color,
     pub header: Color,
+    pub between: Color,
     pub hairline: Color,
     pub cursor: Color,
     /// An unchanged line under the cursor.
@@ -194,6 +197,7 @@ pub struct DiffView<S> {
     gutter_mark: Option<Rc<dyn Fn(&S, &[&Annotation]) -> Option<El>>>,
     header: Option<Rc<dyn Fn(&S, usize) -> El>>,
     header_lead: Option<Rc<dyn Fn(&S, usize) -> Option<El>>>,
+    header_version: Option<Rc<dyn Fn(&S, usize) -> u64>>,
     header_annotation: Option<Rc<dyn Fn(&S, usize) -> Option<El>>>,
     on_select: Option<Rc<dyn Fn(&mut S, Option<LineRange>, &mut Tx)>>,
     on_comment: Option<LinesFn<S>>,
@@ -221,6 +225,7 @@ impl<S: 'static> DiffView<S> {
             gutter_mark: None,
             header: None,
             header_lead: None,
+            header_version: None,
             header_annotation: None,
             on_select: None,
             on_comment: None,
@@ -324,6 +329,11 @@ impl<S: 'static> DiffView<S> {
     /// Controls right after a file's name (a copy-path button, its group's tag), by file.
     pub fn header_lead(mut self, f: impl Fn(&S, usize) -> Option<El> + 'static) -> Self {
         self.header_lead = Some(Rc::new(f));
+        self
+    }
+
+    pub fn header_version(mut self, f: impl Fn(&S, usize) -> u64 + 'static) -> Self {
+        self.header_version = Some(Rc::new(f));
         self
     }
 
@@ -469,7 +479,10 @@ impl<S: 'static> DiffView<S> {
             root = root.child(spot);
         }
         if let Some(f) = st.sticky() {
-            let header = v.file_header(s, st, f, true);
+            let header = match v.d.header_version {
+                Some(_) => col().w_full().child(v.header_built(s, st, f, true, &format!("bar{f}"))),
+                None => v.file_header(s, st, f, true),
+            };
             root = root.child(header.key("sticky").absolute(0.0, 0.0).w_full());
         }
         root
@@ -524,6 +537,7 @@ struct Look {
     faint: Color,
     border: Color,
     header_bg: Color,
+    between_bg: Color,
     hover: Color,
     add: Tints,
     del: Tints,
@@ -634,6 +648,7 @@ impl Look {
             faint: c.text_faint,
             border: colors.map_or(c.border_weak, |d| d.hairline),
             header_bg: colors.map_or(c.layer_01, |d| d.header),
+            between_bg: colors.map_or(bg, |d| d.between),
             hover: k.alpha(c.text_base, if dark { 0.06 } else { 0.035 }),
             add: tints(c.success.icon, c.success.fg, add_fill, colors.map(|d| d.add_word)),
             del: tints(c.danger.icon, c.danger.fg, del_fill, colors.map(|d| d.del_word)),
@@ -669,6 +684,7 @@ impl Look {
             look.selection,
             look.accent,
             look.header_bg,
+            look.between_bg,
             look.range_bar,
             look.empty_bg,
             look.gap_bg,
@@ -935,7 +951,11 @@ impl<S: 'static> View<S> {
             self.look.version,
             st.rows_rev(),
             self.row_selected(st, i),
-            st.copy_side(),
+            (
+                st.copy_side(),
+                st.held_side(i),
+                [Side::Old, Side::New].map(|side| st.row_line(r, side).is_some_and(|n| st.in_span(r.file(), side, n))),
+            ),
             st.selection().map(|s| (s.start.side, s.end.side)),
             self.marks(st, i, r),
             self.d.calm,
@@ -1280,10 +1300,11 @@ impl<S: 'static> View<S> {
         let fill = l.line_fill(c.kind, selected, calm || c.quiet, marks.cursor, c.moved_whole());
         let chip = self.moved_chip(st, f, &c, true);
         let digits = st.digits(f);
+        let side_now = st.held_side(i).unwrap_or(st.copy_side());
         let copy = match c.kind {
             LineKind::Context => true,
-            LineKind::Added => st.copy_side() == Side::New,
-            LineKind::Removed => st.copy_side() == Side::Old,
+            LineKind::Added => side_now == Side::New,
+            LineKind::Removed => side_now == Side::Old,
         };
         let hover_side = if c.kind == LineKind::Removed { Side::Old } else { Side::New };
         // The marks, numbers and sign hold to the viewport's left edge while the code scrolls
@@ -1375,7 +1396,7 @@ impl<S: 'static> View<S> {
             {
                 (cell.text, cell.more) = cut(line);
             }
-            let copy = st.copy_side() == side;
+            let copy = st.copy_side() == side || n.is_some_and(|n| st.in_span(f, side, n));
             let label = cell.label();
             let at = n.map(|n| LineRef::new(side, n));
             let show = marks.cursor || st.hovered_line(key) == Some(Some(side));
@@ -1878,16 +1899,48 @@ impl<S: 'static> View<S> {
     }
 
     /// A file's row: its header, and the file-level widget under it when the app gives one.
-    fn file_row(&self, s: &S, st: &DiffState, f: usize) -> El {
-        let header = self.file_header(s, st, f, false);
-        let Some(slot) = self.d.header_annotation.as_ref().and_then(|b| b(s, f)) else {
-            return header;
+    fn header_built(&self, s: &S, st: &DiffState, f: usize, sticky: bool, key: &str) -> El {
+        let Some(sig) = self.d.header_version.as_ref() else {
+            return self.file_header(s, st, f, sticky).key(key);
         };
-        let mut c = col().key("file-note").w_full();
-        if let Some(w) = self.view_w(st) {
-            c = c.w(w).sticky_left(0.0);
+        let version = (
+            self.look.version,
+            st.rows_rev(),
+            st.collapsed(f),
+            sticky,
+            self.view_w(st).map(f32::to_bits),
+            sig(s, f),
+        );
+        memo(key, version, || self.file_header(s, st, f, sticky))
+    }
+
+    fn file_row(&self, s: &S, st: &DiffState, f: usize) -> El {
+        let slot = self.d.header_annotation.as_ref().and_then(|b| b(s, f));
+        if f == 0 && slot.is_none() && self.d.header_version.is_none() {
+            return self.file_header(s, st, f, false);
         }
-        col().w_full().child(header.key("header")).child(c.child(slot))
+        let header = self.header_built(s, st, f, false, &format!("hdr{f}"));
+        if f == 0 && slot.is_none() {
+            return col().w_full().child(header);
+        }
+        let pin = |e: El| match self.view_w(st) {
+            Some(w) => e.w(w).sticky_left(0.0),
+            None => e,
+        };
+        let mut c = col().w_full();
+        if f > 0 {
+            c = c.child(pin(col()
+                .key("between")
+                .w_full()
+                .h(FILE_GAP)
+                .fill(self.look.between_bg)
+                .a11y_hidden()));
+        }
+        c = c.child(header);
+        match slot {
+            Some(slot) => c.child(pin(col().key("file-note").w_full()).child(slot)),
+            None => c,
+        }
     }
 
     /// `▾ server · src/Api/VouchersController.cs  +14 −6  [the app's actions]`, sticky while its

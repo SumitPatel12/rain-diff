@@ -30,6 +30,7 @@ pub enum Command {
     ExpandAllContext,
     CollapseAllContext,
     CollapseAllFiles,
+    CollapseViewedFiles,
     ExpandAllFiles,
     FilterFiles,
     ClearFilter,
@@ -71,7 +72,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 58] = [
+    pub const ALL: [Command; 59] = [
         Command::CursorDown,
         Command::CursorUp,
         Command::NextHunk,
@@ -98,6 +99,7 @@ impl Command {
         Command::ExpandAllContext,
         Command::CollapseAllContext,
         Command::CollapseAllFiles,
+        Command::CollapseViewedFiles,
         Command::ExpandAllFiles,
         Command::FilterFiles,
         Command::ClearFilter,
@@ -133,9 +135,10 @@ impl Command {
     ];
 
     /// No key in any profile until the user binds one.
-    pub const PALETTE_ONLY: [Command; 9] = [
+    pub const PALETTE_ONLY: [Command; 10] = [
         Command::OtherSideOfMove,
         Command::MarkAllViewed,
+        Command::CollapseViewedFiles,
         Command::LayoutAuto,
         Command::ToggleFindFuzzy,
         Command::CopyAll,
@@ -186,6 +189,7 @@ impl Command {
             Command::ExpandAllContext => "Expand all context",
             Command::CollapseAllContext => "Collapse all context",
             Command::CollapseAllFiles => "Collapse all files",
+            Command::CollapseViewedFiles => "Collapse viewed files",
             Command::ExpandAllFiles => "Expand all files",
             Command::FilterFiles => "Filter files",
             Command::ClearFilter => "Clear file filter",
@@ -266,6 +270,7 @@ impl Command {
             Command::ExpandAllContext => "expand-all-context",
             Command::CollapseAllContext => "collapse-all-context",
             Command::CollapseAllFiles => "collapse-all-files",
+            Command::CollapseViewedFiles => "collapse-viewed-files",
             Command::ExpandAllFiles => "expand-all-files",
             Command::FilterFiles => "filter-files",
             Command::ClearFilter => "clear-filter",

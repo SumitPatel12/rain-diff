@@ -173,7 +173,7 @@ fn space_reaches_and_marks_the_last_files_the_end_of_the_diff_stops_short_of_the
 
 #[test]
 fn a_jump_the_end_of_the_diff_stops_short_shows_the_files_own_header() {
-    let mut rt = walk_rt(30, 40, None);
+    let mut rt = walk_rt(30, 39, None);
     let near_end = rt.state.keys.len() - 2;
     rt.update(move |s, tx| s.goto_file(near_end, tx));
     settle(&mut rt);

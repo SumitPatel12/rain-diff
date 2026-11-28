@@ -399,3 +399,154 @@ fn the_gutter_question_mark_asks_about_its_line_in_both_layouts() {
         );
     }
 }
+
+#[test]
+fn a_text_selection_outlives_the_cursor_moving_over_the_other_side() {
+    let mut rt = runtime(app(story(), true));
+    rt.update(|s, _| {
+        s.set_layout(crate::settings::ViewLayout::Unified);
+        s.set_profile(rain_core::keymap::Profile::Vim);
+    });
+    settle(&mut rt);
+    let (g, i) = (0..rt.state.diff.files().len())
+        .find_map(|g| {
+            let f = &rt.state.diff.files()[g];
+            f.lines
+                .windows(3)
+                .position(|w| w[0].kind == LineKind::Removed && w[1].kind == LineKind::Added && w[2].kind == LineKind::Added)
+                .map(|i| (g, i))
+        })
+        .expect("a removed line over two added ones");
+    let f = rt.state.diff.files()[g].clone();
+    let (old, new) = (f.lines[i].old, f.lines[i + 1].new);
+    let local = (0..rt.state.active().files().len()).find(|&l| rt.state.global(l) == g).unwrap();
+    rt.update(move |s, tx| s.active_mut().scroll_to_line(local, LineRef::new(Side::Old, old), tx));
+    settle(&mut rt);
+    let text_rect = |rt: &Runtime<App>, side: Side, n: u32| {
+        let a = rt.state.active();
+        let row = a
+            .row_of_line(local, LineRef::new(side, n))
+            .and_then(|r| a.row_key(r as usize))
+            .unwrap();
+        let end = format!("/{row}/code/text");
+        el_at(rt, &end).rect
+    };
+    let (from, to) = (text_rect(&rt, Side::New, new + 1), text_rect(&rt, Side::Old, old));
+    let (x0, y0, x1, y1) = (from[0] + 120.0, from[1] + from[3] / 2.0, to[0] + 1.0, to[1] + to[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    tick(&mut rt);
+    rt.pointer_down(x0, y0);
+    tick(&mut rt);
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        tick(&mut rt);
+    }
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let held = |rt: &Runtime<App>| {
+        (
+            rt.state.active().span_selection().map(|s| (s.side, s.start_line, s.end_line)),
+            rt.selected_text(),
+        )
+    };
+    let want = held(&rt);
+    assert_eq!(want.0, Some((Side::New, new, new + 1)), "the two added lines");
+    for k in [Key::Up, Key::Up, Key::Down, Key::Down, Key::Down, Key::Text("k".into())] {
+        press(&mut rt, k.clone(), Mods::default());
+        assert_eq!(held(&rt), want, "after {k:?} the selection holds");
+    }
+}
+
+fn el_at(rt: &Runtime<App>, path_end: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.path.ends_with(path_end))
+        .unwrap_or_else(|| panic!("no element at {path_end}"))
+}
+
+#[test]
+fn a_text_selection_outlives_the_pointer_hovering_the_other_sides_lines_inside_it() {
+    let mut rt = runtime(app(story(), true));
+    rt.update(|s, _| s.set_layout(crate::settings::ViewLayout::Unified));
+    settle(&mut rt);
+    let (g, i, j) = (0..rt.state.diff.files().len())
+        .find_map(|g| {
+            let f = &rt.state.diff.files()[g];
+            let i = f
+                .lines
+                .windows(2)
+                .position(|w| w[0].kind == LineKind::Removed && w[1].kind == LineKind::Added)?;
+            let j = (i + 1..f.lines.len()).find(|&j| f.lines[j].kind == LineKind::Context)?;
+            Some((g, i, j))
+        })
+        .expect("a removed line, added lines, then context");
+    let f = rt.state.diff.files()[g].clone();
+    let (old, ctx) = (f.lines[i].old, f.lines[j].new);
+    let added: Vec<u32> = f.lines[i + 1..j]
+        .iter()
+        .filter(|l| l.kind == LineKind::Added)
+        .map(|l| l.new)
+        .collect();
+    let local = (0..rt.state.active().files().len()).find(|&l| rt.state.global(l) == g).unwrap();
+    rt.update(move |s, tx| s.active_mut().scroll_to_line(local, LineRef::new(Side::Old, old), tx));
+    settle(&mut rt);
+    let row = |rt: &Runtime<App>, side: Side, n: u32| {
+        let a = rt.state.active();
+        let key = a
+            .row_of_line(local, LineRef::new(side, n))
+            .and_then(|r| a.row_key(r as usize))
+            .unwrap();
+        el(rt, &key).rect
+    };
+    let (a, b) = (row(&rt, Side::Old, old), row(&rt, Side::New, ctx));
+    let (x0, y0, x1, y1) = (a[0] + 160.0, a[1] + a[3] / 2.0, b[0] + 300.0, b[1] + b[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    tick(&mut rt);
+    rt.pointer_down(x0, y0);
+    tick(&mut rt);
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        tick(&mut rt);
+    }
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let held = |rt: &Runtime<App>| {
+        (
+            rt.state.active().span_selection().map(|s| (s.side, s.start_line, s.end_line)),
+            rt.selected_text(),
+        )
+    };
+    let want = held(&rt);
+    assert!(want.1.is_some(), "the drag selected text");
+    for n in added {
+        let r = row(&rt, Side::New, n);
+        rt.pointer_move(r[0] + 300.0, r[1] + r[3] / 2.0);
+        settle(&mut rt);
+        assert_eq!(held(&rt), want, "hovering added line {n} keeps the selection");
+    }
+    press(&mut rt, Key::Down, Mods::default());
+    assert_eq!(held(&rt), want, "and so does a cursor key after");
+}
+
+#[test]
+fn a_file_header_redraws_when_its_viewed_mark_or_menu_changes_elsewhere() {
+    let mut rt = runtime(app(story(), true));
+    let g = rt.state.global(0);
+    let viewed = format!("viewed-{g}");
+    let off = el(&rt, &viewed).fill;
+    press(&mut rt, Key::Text("j".into()), Mods::default());
+    rt.update(move |s, _| s.set_viewed(g, true));
+    settle(&mut rt);
+    let on = el(&rt, &viewed).fill;
+    assert_ne!(on, off, "marked from outside the header, it shows the success tint");
+    rt.update(move |s, _| s.set_viewed(g, false));
+    settle(&mut rt);
+    assert_eq!(el(&rt, &viewed).fill, off, "and unmarked, it goes back");
+    let more = format!("file-more-{g}");
+    assert_eq!(el(&rt, &more).expanded, Some(false));
+    rt.update(move |s, _| s.menus.file = Some(g));
+    settle(&mut rt);
+    assert_eq!(el(&rt, &more).expanded, Some(true), "its menu shows open");
+}

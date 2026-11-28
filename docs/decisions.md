@@ -274,7 +274,7 @@ highlight to show.
 - `rain-diffview::a_cut_line_says_how_much_is_not_drawn_and_a_normal_line_says_nothing`
 - `rain-diffview::the_current_match_past_the_cut_is_named_in_the_note`
 - `rain-diffview::comments_anchor_to_a_cut_line_and_a_span_past_the_cut_draws_nothing`
-- `crates/rain-diffview/src/state.rs:237` has `pub const LINE_CAP`
+- `crates/rain-diffview/src/state.rs:243` has `pub const LINE_CAP`
 
 ## 15. Two highlighters; the slow one never runs on the key-handling thread
 

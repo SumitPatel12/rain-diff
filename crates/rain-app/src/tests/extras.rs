@@ -108,7 +108,7 @@ fn ctrl_o_opens_the_file_at_the_cursor_line_with_the_editor_setting() {
     let mut rt = runtime(a);
     put_cursor(&mut rt, g, Side::New, 40);
     press(&mut rt, Key::Text("o".into()), ctrl());
-    let path = dir.join("a.cs").to_string_lossy().into_owned();
+    let path = dir.canonicalize().unwrap().join("a.cs").to_string_lossy().into_owned();
     assert_eq!(calls.lock().unwrap().last().unwrap(), &["code", "--goto", &format!("{path}:40")]);
     assert_eq!(rt.state.status, "Opened in editor");
 

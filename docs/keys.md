@@ -66,6 +66,7 @@ in the palette and on its button, and you can give it one.
 | Expand all context (`expand-all-context`) | `E` | | |
 | Collapse all context (`collapse-all-context`) | `Z` | | |
 | Collapse all files (`collapse-all-files`) | Ctrl+Shift+- | Ctrl+Shift+[ | Ctrl+Shift+- |
+| Collapse viewed files (`collapse-viewed-files`) | | | |
 | Expand all files (`expand-all-files`) | Ctrl+Shift+= | Ctrl+Shift+] | Ctrl+Shift+= |
 | Filter files (`filter-files`) | Ctrl+L | Ctrl+Shift+E | Ctrl+L |
 | Clear file filter (`clear-filter`) | Ctrl+Shift+L | | |
