@@ -41,15 +41,17 @@ static CHEVRON_DOWN: Icon = Icon {
     view: 16.0,
     body: r#"<path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
 };
+// The 16 pt icon canvas also paints the button background. Keep the glyph
+// centered at its original 12 pt size inside that canvas.
 static PLUS: Icon = Icon {
     name: "kit-diff-plus",
     view: 16.0,
-    body: r#"<path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>"#,
+    body: r#"<g transform="translate(2 2) scale(.75)"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></g>"#,
 };
 static QUESTION: Icon = Icon {
     name: "kit-diff-question",
     view: 16.0,
-    body: r#"<path d="M5.6 5.9a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="8" cy="12.9" r="1.1" fill="currentColor"/>"#,
+    body: r#"<g transform="translate(2 2) scale(.75)"><path d="M5.6 5.9a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="8" cy="12.9" r="1.1" fill="currentColor"/></g>"#,
 };
 static MOVED_TO: Icon = Icon {
     name: "kit-diff-moved-to",
@@ -1269,14 +1271,12 @@ impl<S: 'static> View<S> {
             .label(label.to_owned())
             .help(label.to_owned())
             .child(
-                row()
-                    .size(18.0, 16.0)
-                    .center()
+                icon(glyph, 16.0)
+                    .w(18.0)
                     .radius(4.0)
-                    // Solid, so the code under the gutter never shows through.
                     .fill(fill.alpha(1.0))
-                    // A drawn glyph, centred in its box (text glyphs sit on a baseline, not the middle).
-                    .child(icon(glyph, 12.0).color(l.on_accent).a11y_hidden()),
+                    .color(l.on_accent)
+                    .a11y_hidden(),
             )
             .on_press(move |s: &mut S, tx: &mut Tx| {
                 let st = get(s);
