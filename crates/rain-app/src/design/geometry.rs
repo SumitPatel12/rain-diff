@@ -18,7 +18,8 @@ pub(super) fn offsets(a: Rect, b: Rect) -> [[f32; 3]; 2] {
 
 fn available(nodes: &[ElementInfo], i: usize) -> bool {
     let n = &nodes[i];
-    !n.exiting
+    !n.secure
+        && !n.exiting
         && !n.virtual_extent
         && n.opacity > 0.0
         && n.visible[2] > 0.0
@@ -54,7 +55,7 @@ pub(super) fn hit(n: &ElementInfo, contains: impl Fn(&str) -> bool) -> bool {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Identity {
-    path: String,
+    pub(super) path: String,
     role: &'static str,
     label: Option<String>,
     text: Option<String>,

@@ -27,9 +27,9 @@ rust-version = "1.99"
 
 [workspace.dependencies]
 # Rune fork with native Design Mode support.
-rune = { git = "https://github.com/SumitPatel12/rune", rev = "5d51dd88e6d8d82a4cb2ed0e4f598afb16cc574b" }
-rune-kit = { git = "https://github.com/SumitPatel12/rune", rev = "5d51dd88e6d8d82a4cb2ed0e4f598afb16cc574b", features = ["markdown"] }
-rune-mermaid = { git = "https://github.com/SumitPatel12/rune", rev = "5d51dd88e6d8d82a4cb2ed0e4f598afb16cc574b" }
+rune = { git = "https://github.com/SumitPatel12/rune", rev = "263a2c8afae8b569bd2df7274869fbb21a8fbe6c" }
+rune-kit = { git = "https://github.com/SumitPatel12/rune", rev = "263a2c8afae8b569bd2df7274869fbb21a8fbe6c", features = ["markdown"] }
+rune-mermaid = { git = "https://github.com/SumitPatel12/rune", rev = "263a2c8afae8b569bd2df7274869fbb21a8fbe6c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 clap = { version = "4.5", features = ["derive"] }

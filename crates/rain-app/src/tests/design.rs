@@ -204,3 +204,28 @@ fn small_inspector_offers_full_copy_when_style_rows_are_clipped() {
     let text = report.content().text();
     assert!(text.contains("list-grip") && text.contains("Padding LTRB") && text.contains("Margin LTRB"));
 }
+
+#[test]
+fn inspecting_a_scroll_does_not_copy_the_scene() {
+    let mut rt = runtime(app(workspace("fixtures/m.patch"), false));
+    let (x, y) = rt.find("diff-col").unwrap();
+    inspect(&mut rt, x, y);
+    let count = rt.elements().len();
+    assert!(count > 1000);
+    let mut calls = 0;
+    for _ in 0..12 {
+        rt.wheel(x, y, -60.);
+        rt.frame(1. / 60.);
+        let before = allocations();
+        let changed = observe(&rt);
+        calls += allocations() - before;
+        if changed {
+            rt.update_if(|s, _| reconcile(&mut s.design));
+        }
+    }
+    assert!(rt.state.ruler.live.get()[0] > 0.);
+    assert!(
+        calls < count as u64,
+        "{calls} observer allocations in 12 wheel frames, {count} elements"
+    );
+}

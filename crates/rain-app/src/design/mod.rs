@@ -65,6 +65,8 @@ struct Snapshot {
     size: [f32; 2],
     nodes: Vec<ElementInfo>,
     motion: Vec<MotionElement>,
+    previous: Vec<MotionElement>,
+    quiet: Option<(u64, u64)>,
     hover: Option<usize>,
     point: Option<[f32; 2]>,
     ids: Vec<rune::NodeId>,
@@ -72,13 +74,7 @@ struct Snapshot {
 
 impl Snapshot {
     // Keep only the target and the four ancestors used by the breadcrumb.
-    fn insert(
-        &mut self,
-        i: usize,
-        mut node: ElementInfo,
-        parent_info: &impl Fn(usize, &MotionElement) -> Option<ElementInfo>,
-        depth: usize,
-    ) -> usize {
+    fn insert<S: Inspectable>(&mut self, rt: &Runtime<S>, i: usize, mut node: ElementInfo, depth: usize) -> usize {
         let m = self.motion[i];
         if let Some(slot) = self.ids.iter().position(|id| *id == m.id) {
             return slot;
@@ -89,8 +85,8 @@ impl Snapshot {
             if let Some(slot) = self.ids.iter().position(|id| *id == parent.id) {
                 return Some(slot);
             }
-            let info = parent_info(p, &parent)?;
-            Some(self.insert(p, info, parent_info, depth + 1))
+            let info = rt.motion_element_info(&parent)?;
+            Some(self.insert(rt, p, info, depth + 1))
         });
         self.ids.push(m.id);
         self.nodes.push(node);
@@ -118,7 +114,7 @@ impl Snapshot {
             }
             let Some(n) = rt.motion_element_info(&m) else { continue };
             if geometry::hit(&n, |key| rt.contains(key, x, y)) {
-                return Some(self.insert(i, n, &|_, m| rt.motion_element_info(m), 0));
+                return Some(self.insert(rt, i, n, 0));
             }
         }
         None
@@ -126,6 +122,13 @@ impl Snapshot {
 
     fn refresh<S: Inspectable>(&mut self, rt: &Runtime<S>, d: &Design) {
         let pin = d.pin.as_ref().and_then(|id| id.resolve(&self.nodes)).map(|i| self.ids[i]);
+        let quiet = (!rt.animating()).then(|| (rune::commit_generation(), rt.live_only_events()));
+        let point = rt.pointer().map(|(x, y)| [x, y]);
+        let reuse = quiet.is_some() && self.quiet == quiet && self.point == point && (d.pin.is_none() || pin.is_some());
+        self.quiet = quiet;
+        if reuse {
+            std::mem::swap(&mut self.motion, &mut self.previous);
+        }
         rt.motion_elements(&mut self.motion);
         if let Some(end) = self
             .motion
@@ -134,14 +137,35 @@ impl Snapshot {
         {
             self.motion.truncate(end);
         }
+        if reuse
+            && self.motion.len() == self.previous.len()
+            && self.motion.iter().zip(&self.previous).all(|(a, b)| {
+                a.id == b.id
+                    && a.parent == b.parent
+                    && a.flags == b.flags
+                    && a.text_hash == b.text_hash
+                    && a.rect == b.rect
+                    && a.visible == b.visible
+                    && a.opacity == b.opacity
+                    && a.scale == b.scale
+            })
+        {
+            return;
+        }
         self.nodes.clear();
         self.ids.clear();
-        self.point = rt.pointer().map(|(x, y)| [x, y]);
-        if let Some(id) = pin
-            && let Some(i) = self.motion.iter().position(|m| m.id == id && !m.is(MotionElement::SECURE))
+        self.point = point;
+        if let Some(identity) = &d.pin
+            && let Some(i) = self.motion.iter().position(|m| {
+                !m.is(MotionElement::SECURE)
+                    && match pin {
+                        Some(id) => m.id == id,
+                        None => rt.element_path(m.id).is_some_and(|(path, _)| path == identity.path),
+                    }
+            })
             && let Some(node) = rt.motion_element_info(&self.motion[i])
         {
-            self.insert(i, node, &|_, m| rt.motion_element_info(m), 0);
+            self.insert(rt, i, node, 0);
         }
         self.hover = self.point.and_then(|point| self.hit(rt, point));
     }
@@ -197,8 +221,15 @@ impl Design {
     }
 
     fn select_from_tree(&mut self, nodes: &[ElementInfo], key: Option<&Key>) {
+        if !self.enabled || self.paused {
+            return;
+        }
         let f = self.frame.get_mut();
-        let nodes = &nodes[..nodes.len().min(f.motion.len())];
+        let end = nodes
+            .iter()
+            .position(|n| n.key.as_deref() == Some("rain-design") && n.parent == Some(0))
+            .unwrap_or(nodes.len());
+        let nodes = &nodes[..end];
         let pick = || self.point.and_then(|p| geometry::pick(nodes, p, |_| true));
         let index = if let Some(key) = key {
             let current = match &self.pin {
@@ -213,11 +244,7 @@ impl Design {
             self.history.clear();
             pick()
         };
-        let index = index.filter(|&i| !f.motion[i].is(MotionElement::SECURE));
-        self.pin = index.map(|i| {
-            f.insert(i, nodes[i].clone(), &|j, _| nodes.get(j).cloned(), 0);
-            Identity::new(nodes, i)
-        });
+        self.pin = index.map(|i| Identity::new(nodes, i));
     }
 
     fn selection(&self, f: &Snapshot) -> (Option<usize>, Option<usize>) {
@@ -278,8 +305,12 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     let resized = size != f.size;
     f.size = size;
     if d.paused {
+        f.quiet = None;
         f.point = rt.pointer().map(|(x, y)| [x, y]);
         return resized;
+    }
+    if resized {
+        f.quiet = None;
     }
     let measured = |f: &Snapshot| {
         let (a, b) = d.selection(f);
