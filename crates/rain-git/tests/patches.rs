@@ -224,3 +224,31 @@ fn check(files: &[FileDiff]) {
         }
     }
 }
+
+#[test]
+fn line_boundaries_survive_short_reads_interrupts_and_eof() {
+    use std::io::{self, BufReader, Read};
+
+    struct InterruptedOnce<'a>(&'a [u8], bool);
+    impl Read for InterruptedOnce<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if !self.1 {
+                self.1 = true;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.0.read(buf)
+        }
+    }
+
+    let bytes = b"--- a/x\r\n+++ b/x\r\n@@ -1 +1,2 @@\r\n-old\r\n+\xe7\x95\x8c\r\n+end\xff\r";
+    for capacity in 1..=bytes.len() + 1 {
+        let reader = BufReader::with_capacity(capacity, InterruptedOnce(bytes, false));
+        let patch = parse_reader(reader, 7).unwrap();
+        assert_eq!(patch.files.len(), 1);
+        let f = &patch.files[0];
+        assert_eq!((f.repo, f.additions, f.deletions), (7, 2, 1));
+        assert_eq!(f.line_text(0), "old");
+        assert_eq!(f.line_text(1), "界");
+        assert_eq!(f.line_text(2), "end�");
+    }
+}

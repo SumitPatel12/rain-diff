@@ -33,26 +33,45 @@ pub fn parse_str(patch: &str, repo: u16) -> Patch {
 /// Parses a patch as it streams; memory is the files' arenas plus one line buffer.
 pub fn parse_reader<R: BufRead>(mut r: R, repo: u16) -> std::io::Result<Patch> {
     let mut p = Parser::new(repo);
-    let mut buf = Vec::with_capacity(256);
+    // Borrow complete lines from the reader. Only a line split across buffers
+    // (including a final unterminated line) needs scratch space.
+    let mut spill = Vec::new();
     loop {
-        buf.clear();
-        if r.read_until(b'\n', &mut buf)? == 0 {
+        let bytes = match r.fill_buf() {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if bytes.is_empty() {
+            if !spill.is_empty() {
+                feed(&mut p, &spill);
+            }
             break;
         }
-        let mut end = buf.len();
-        if buf[end - 1] == b'\n' {
-            end -= 1;
+        if let Some(i) = memchr::memchr(b'\n', bytes) {
+            if spill.is_empty() {
+                feed(&mut p, &bytes[..i]);
+            } else {
+                spill.extend_from_slice(&bytes[..i]);
+                feed(&mut p, &spill);
+                spill.clear();
+            }
+            r.consume(i + 1);
+        } else {
+            spill.extend_from_slice(bytes);
+            let n = bytes.len();
+            r.consume(n);
         }
-        if end > 0 && buf[end - 1] == b'\r' {
-            end -= 1;
-        }
-        let line = match std::str::from_utf8(&buf[..end]) {
-            Ok(s) => Cow::Borrowed(s),
-            Err(_) => String::from_utf8_lossy(&buf[..end]),
-        };
-        p.line(&line);
     }
     Ok(p.finish())
+}
+
+fn feed(p: &mut Parser, bytes: &[u8]) {
+    let bytes = bytes.strip_suffix(b"\r").unwrap_or(bytes);
+    let line = match std::str::from_utf8(bytes) {
+        Ok(s) => Cow::Borrowed(s),
+        Err(_) => String::from_utf8_lossy(bytes),
+    };
+    p.line(&line);
 }
 
 struct Cur {

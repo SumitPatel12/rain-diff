@@ -877,6 +877,7 @@ dependencies = [
 name = "rain-git"
 version = "0.1.3"
 dependencies = [
+ "memchr",
  "notify",
  "rain-core",
  "regex",
