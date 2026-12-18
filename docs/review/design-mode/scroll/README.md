@@ -1,5 +1,7 @@
 # Scrolling and distant selection
 
+For the follow-up on the remaining selection gap, see the [runtime profile and reuse measurements](../runtime/README.md).
+
 [Reproduction](method.md) · [All CPU modes](final/cpu.md) · [Final raw timings](final) · [Distant selection](selection/README.md)
 
 ## Disabled Design Mode
