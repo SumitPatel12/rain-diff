@@ -1591,7 +1591,7 @@ impl<S: 'static> View<S> {
             block,
         };
         let wrap = st.wraps();
-        let (shown, spans, pads, mut lit) = drawn(c.text, spans, m, wrap, &paint);
+        let (shown, spans, pads, mut lit, has_tabs) = drawn(c.text, spans, m, wrap, &paint);
         let cell_w = l.adv;
         // Highlights have round corners and paint under later ones: the block is a square over
         // the text with its glyph drawn again inverted, on whichever wrapped line it sits.
@@ -1622,7 +1622,6 @@ impl<S: 'static> View<S> {
             })
         });
         // Keep tab bytes for copying without expanding already padded stops twice.
-        let has_tabs = shown.contains('\t');
         let mut t = rich(shown, spans).font(l.font).color(l.text).key("text");
         if has_tabs {
             t = t.mono_tab_columns(std::num::NonZeroU8::MIN);
@@ -2201,11 +2200,8 @@ fn wrap_starts(shown: &str, cols: u32, lines: usize) -> Vec<u32> {
     starts
 }
 
-/// A line as drawn: text, spans, inserted (uncopied) ranges and span marks, from `tabbed`.
-type Drawn = (String, Vec<Span>, Vec<Range<usize>>, Vec<Range<usize>>);
-
-/// A line as drawn with its marks lit: text, spans, uncopied ranges and highlights.
-type Lit = (String, Vec<Span>, Vec<Range<usize>>, Vec<TextHighlight>);
+/// Text, spans, uncopied ranges, marks and whether the text contains tabs.
+type Drawn<M> = (String, Vec<Span>, Vec<Range<usize>>, Vec<M>, bool);
 
 struct MarkPaint {
     span: Color,
@@ -2226,7 +2222,7 @@ struct LineMarks {
 /// `code` as drawn (see [`tabbed`]) with its marks as highlights, painted in that order so the
 /// block is on top: the text's colour behind the glyph, the glyph in the ground's. An empty
 /// line's block sits on a space nothing copies.
-fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) -> Lit {
+fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) -> Drawn<TextHighlight> {
     let n_spans = m.spans.len();
     let mut all: Vec<Range<usize>> = m.spans.into_iter().chain(m.found).collect();
     let n_found = all.len();
@@ -2234,7 +2230,7 @@ fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) 
     all.extend(m.vis);
     let block_at = m.block.is_some().then_some(all.len());
     all.extend(m.block);
-    let (mut shown, spans, mut pads, mut all) = tabbed(code, spans, all, wrap);
+    let (mut shown, spans, mut pads, mut all, has_tabs) = tabbed(code, spans, all, wrap);
     if code.is_empty()
         && let Some(b) = block_at.and_then(|i| all.get_mut(i))
     {
@@ -2252,7 +2248,7 @@ fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) 
             _ => TextHighlight::new(r, p.find),
         })
         .collect();
-    (shown, spans, pads, lit)
+    (shown, spans, pads, lit, has_tabs)
 }
 
 /// Spans for a line from its syntax colours and the byte ranges given `bg` (word changes): cut
@@ -2295,9 +2291,10 @@ fn layer(len: usize, syntax: &[(Range<usize>, Color)], words: &[Range<usize>], b
 /// to the next four-column stop; and when `wrap`, a zero-width space after `.`, `(`, `[` and `/`
 /// lets a long call chain or path break there. Returns the text, `spans` and `marks` moved to
 /// match, and the inserted ranges (drawn, never copied). `state::shown_to_col` inverts it.
-fn tabbed(code: &str, mut spans: Vec<Span>, mut marks: Vec<Range<usize>>, wrap: bool) -> Drawn {
-    if !(code.contains('\t') || wrap && code.contains(['.', '(', '[', '/'])) {
-        return (code.to_owned(), spans, Vec::new(), marks);
+fn tabbed(code: &str, mut spans: Vec<Span>, mut marks: Vec<Range<usize>>, wrap: bool) -> Drawn<Range<usize>> {
+    let has_tabs = code.contains('\t');
+    if !(has_tabs || wrap && code.contains(['.', '(', '[', '/'])) {
+        return (code.to_owned(), spans, Vec::new(), marks, false);
     }
     let mut shown = String::with_capacity(code.len() + 8);
     // (byte in `code` after the insertion, bytes added up to and including it)
@@ -2331,7 +2328,7 @@ fn tabbed(code: &str, mut spans: Vec<Span>, mut marks: Vec<Range<usize>>, wrap: 
     for m in &mut marks {
         *m = shift(m.start)..shift(m.end);
     }
-    (shown, spans, pads, marks)
+    (shown, spans, pads, marks, has_tabs)
 }
 
 #[cfg(test)]
@@ -2379,7 +2376,10 @@ mod tests {
     #[test]
     #[allow(clippy::single_range_in_vec_init)]
     fn tabs_pad_to_four_columns_without_copying_the_padding() {
-        let (shown, spans, pads, marks) = tabbed("a\tb\t\tc", vec![Span::new(2, 3)], vec![2..6], false);
+        let (shown, spans, pads, marks, has_tabs) = tabbed("a\tb\t\tc", vec![Span::new(2, 3)], vec![2..6], false);
+        assert!(has_tabs);
+        let (_, _, aligned_pads, _, aligned_tabs) = tabbed("abc\t", vec![], vec![], false);
+        assert!(aligned_tabs && aligned_pads.is_empty());
         assert_eq!(shown, "a\t  b\t  \t   c");
         assert_eq!(pads, vec![2..4, 6..8, 9..12]);
         assert_eq!(&shown[spans[0].start as usize..spans[0].end as usize], "b");
@@ -2413,17 +2413,17 @@ mod tests {
             vis,
             block: Some(b),
         };
-        let (shown, _, _, lit) = drawn("ab\tc", Vec::new(), marks(None, 2..3), false, &p);
+        let (shown, _, _, lit, _) = drawn("ab\tc", Vec::new(), marks(None, 2..3), false, &p);
         assert_eq!(shown, "ab\t c");
         assert_eq!(lit.last(), Some(&block(2..4)), "the tab and its padding: one cell as drawn");
-        let (_, _, _, lit) = drawn("xe\u{301}y", Vec::new(), marks(Some(0..4), 1..4), false, &p);
+        let (_, _, _, lit, _) = drawn("xe\u{301}y", Vec::new(), marks(Some(0..4), 1..4), false, &p);
         assert_eq!(lit[0], TextHighlight::new(0..1, p.find));
         assert_eq!(lit[1], TextHighlight::new(0..4, p.selection));
         assert_eq!(lit[2], block(1..4), "the whole grapheme, on top of the selection");
-        let (shown, _, pads, lit) = drawn("", Vec::new(), marks(None, 0..0), false, &p);
+        let (shown, _, pads, lit, _) = drawn("", Vec::new(), marks(None, 0..0), false, &p);
         assert_eq!((shown.as_str(), pads), (" ", vec![0..1]), "a space nothing copies");
         assert_eq!(lit.last(), Some(&block(0..1)));
-        let (shown, _, pads, lit) = drawn(
+        let (shown, _, pads, lit, _) = drawn(
             "",
             Vec::new(),
             LineMarks {
@@ -2470,7 +2470,8 @@ mod tests {
 
     #[test]
     fn wrapped_lines_can_break_inside_call_chains() {
-        let (shown, spans, pads, _) = tabbed("a.b(c) x/ y", vec![Span::new(2, 3)], Vec::new(), true);
+        let (shown, spans, pads, _, has_tabs) = tabbed("a.b(c) x/ y", vec![Span::new(2, 3)], Vec::new(), true);
+        assert!(!has_tabs);
         assert_eq!(shown, "a.\u{200B}b(\u{200B}c) x/ y");
         assert_eq!(&shown[spans[0].start as usize..spans[0].end as usize], "b");
         let copied: String = shown
