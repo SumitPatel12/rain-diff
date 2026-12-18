@@ -229,3 +229,24 @@ fn inspecting_a_scroll_does_not_copy_the_scene() {
         "{calls} observer allocations in 12 wheel frames, {count} elements"
     );
 }
+
+#[test]
+fn disabled_observer_stays_idle_across_hover_scroll_and_toggle() {
+    let mut rt = runtime(app(workspace("fixtures/m.patch"), false));
+    let (x, y) = rt.find("diff-col").unwrap();
+    for round in 0..2 {
+        if round == 1 {
+            inspect(&mut rt, x, y);
+            rt.update(|s, _| s.design.toggle());
+            settle(&mut rt);
+        }
+        for i in 0..12 {
+            rt.pointer_move(x, y + i as f32 * 20.);
+            rt.wheel(x, y, -60.);
+            rt.frame(1. / 60.);
+            let before = allocations();
+            assert!(!observe(&rt));
+            assert_eq!(allocations(), before);
+        }
+    }
+}

@@ -64,6 +64,7 @@ impl Default for Design {
 struct Snapshot {
     size: [f32; 2],
     nodes: Vec<ElementInfo>,
+    spare: Vec<ElementInfo>,
     motion: Vec<MotionElement>,
     previous: Vec<MotionElement>,
     quiet: Option<(u64, u64)>,
@@ -85,7 +86,7 @@ impl Snapshot {
             if let Some(slot) = self.ids.iter().position(|id| *id == parent.id) {
                 return Some(slot);
             }
-            let info = rt.motion_element_info(&parent)?;
+            let info = rt.motion_design_info(&parent, self.spare.pop())?;
             Some(self.insert(rt, p, info, depth + 1))
         });
         self.ids.push(m.id);
@@ -112,10 +113,13 @@ impl Snapshot {
                 }
                 continue;
             }
-            let Some(n) = rt.motion_element_info(&m) else { continue };
+            let Some(n) = rt.motion_design_info(&m, self.spare.pop()) else {
+                continue;
+            };
             if geometry::hit(&n, |key| rt.contains(key, x, y)) {
                 return Some(self.insert(rt, i, n, 0));
             }
+            self.spare.push(n);
         }
         None
     }
@@ -152,7 +156,12 @@ impl Snapshot {
         {
             return;
         }
-        self.nodes.clear();
+        // Recycle strings in the same order that we request details (leaf first).
+        // Parents precede children. Put the pin branch last so pop() visits it first.
+        std::mem::swap(&mut self.nodes, &mut self.spare);
+        if let Some(i) = pin.and_then(|id| self.ids.iter().position(|old| *old == id)) {
+            self.spare.rotate_left(i + 1);
+        }
         self.ids.clear();
         self.point = point;
         if let Some(identity) = &d.pin
@@ -163,11 +172,12 @@ impl Snapshot {
                         None => rt.element_path(m.id).is_some_and(|(path, _)| path == identity.path),
                     }
             })
-            && let Some(node) = rt.motion_element_info(&self.motion[i])
+            && let Some(node) = rt.motion_design_info(&self.motion[i], self.spare.pop())
         {
             self.insert(rt, i, node, 0);
         }
         self.hover = self.point.and_then(|point| self.hit(rt, point));
+        self.spare.clear();
     }
 }
 
