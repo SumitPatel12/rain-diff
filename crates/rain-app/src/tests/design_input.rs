@@ -91,3 +91,42 @@ fn palette_action_modes_and_modifier_release() {
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!rt.state.design.enabled);
 }
+
+#[test]
+fn paused_escape_goes_to_the_app_first_and_idle_modifiers_do_not_commit() {
+    let mut rt = runtime(app(story(), true));
+    let (x, y) = rt.find("finish-review").unwrap();
+    toggle(&mut rt);
+    settle(&mut rt);
+    let commits = rune::commit_generation();
+    for pressed in [true, false] {
+        let key = Key::Modifier {
+            modifier: Modifier::ShiftLeft,
+            pressed,
+        };
+        press(
+            &mut rt,
+            key,
+            Mods {
+                shift: pressed,
+                ..Mods::default()
+            },
+        );
+    }
+    assert_eq!(
+        rune::commit_generation(),
+        commits,
+        "a modifier that changes nothing leaves the view alone"
+    );
+    typed(&mut rt, " ");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert!(rt.state.layout.is_open(Overlay::Finish));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(
+        !rt.state.layout.is_open(Overlay::Finish),
+        "Esc closes the overlay under a paused inspector"
+    );
+    assert!(rt.state.design.enabled && rt.state.design.paused);
+}

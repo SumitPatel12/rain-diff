@@ -72,11 +72,22 @@ fn tokens<'a>(lang: &str, source: &'a str, end: usize) -> (Vec<Highlight>, Optio
 
 fn opener<'a>(lang: &str, code: &'a str, spans: &[Highlight], paint: Paint) -> Option<&'a str> {
     match paint {
-        Paint::Kind(Syntax::Comment) => Some(if matches!(lang, "html" | "htm" | "xml" | "svg") {
-            "<!--"
-        } else {
-            "/*"
-        }),
+        Paint::Kind(Syntax::Comment) => {
+            if !matches!(lang, "html" | "htm" | "xml" | "svg") {
+                return Some("/*");
+            }
+            let open = spans.iter().rev().filter(|(_, p)| *p == paint).find_map(|(range, _)| {
+                let t = code.get(range.clone())?.trim_start();
+                if t.starts_with("<!--") {
+                    return Some("<!--");
+                }
+                let before = &code[..range.start];
+                let style = before.rfind("<style").filter(|i| before.rfind("<script").is_none_or(|j| j < *i));
+                t.starts_with("/*")
+                    .then_some(if style.is_some() { "<style>/*" } else { "<script>/*" })
+            });
+            Some(open.unwrap_or("<!--"))
+        }
         Paint::Kind(Syntax::String) => {
             if matches!(
                 lang,
@@ -84,20 +95,41 @@ fn opener<'a>(lang: &str, code: &'a str, spans: &[Highlight], paint: Paint) -> O
             ) {
                 return Some("`");
             }
-            spans.iter().rev().filter(|(_, p)| *p == paint).find_map(|(range, _)| {
-                let t = code.get(range.clone())?;
+            let mut checks = 8;
+            for (range, _) in spans.iter().rev().filter(|(_, p)| *p == paint) {
+                let Some(t) = code.get(range.clone()) else { continue };
                 let b = t.as_bytes();
                 let lead = b
                     .iter()
                     .take_while(|c| c.is_ascii_alphabetic() || matches!(c, b'#' | b'$' | b'@'))
                     .count();
-                let &q @ (b'"' | b'\'' | b'`') = b.get(lead)? else { return None };
+                let Some(&q @ (b'"' | b'\'' | b'`')) = b.get(lead) else { continue };
+                if range.start > 0 && code.as_bytes()[range.start - 1] == b'\n' {
+                    if checks == 0 {
+                        return None;
+                    }
+                    checks -= 1;
+                    if inside_string(lang, &code[..range.start]) {
+                        continue;
+                    }
+                }
                 let triple = b.get(lead + 1) == Some(&q) && b.get(lead + 2) == Some(&q);
-                Some(&t[..lead + if triple { 3 } else { 1 }])
-            })
+                return Some(&t[..lead + if triple { 3 } else { 1 }]);
+            }
+            None
         }
         _ => None,
     }
+}
+
+fn inside_string(lang: &str, prefix: &str) -> bool {
+    let mut probe = String::with_capacity(prefix.len() + 1);
+    probe.push_str(prefix);
+    probe.push('0');
+    let spans = Highlighter::builtin().highlight(Some(lang), &probe);
+    spans
+        .last()
+        .is_some_and(|(range, paint)| range.end > prefix.len() && *paint == Paint::Kind(Syntax::String))
 }
 
 pub fn csharp(code: &str) -> Vec<Highlight> {

@@ -482,18 +482,12 @@ impl App {
     }
 
     /// Whether lines `(a, b)` of active file `l` have a row inside the viewport.
-    fn range_on_screen(&self, l: usize, side: Side, (a, b): (u32, u32)) -> bool {
+    pub(crate) fn range_on_screen(&self, l: usize, side: Side, (a, b): (u32, u32)) -> bool {
         let d = self.active();
-        let h = d.viewport_height();
-        if h <= 0.0 {
-            return false;
-        }
-        let top = d.scroll_offset();
+        let visible = d.visible_rows();
         (a..=b.min(a.saturating_add(400))).any(|n| {
-            d.row_of_line(l, LineRef::new(side, n)).is_some_and(|r| {
-                let y = d.row_y(r as usize);
-                y >= top && y < top + h
-            })
+            d.row_of_line(l, LineRef::new(side, n))
+                .is_some_and(|r| visible.contains(&(r as usize)))
         })
     }
 

@@ -294,10 +294,15 @@ impl App {
 }
 
 pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if (s.design.enabled || s.shortcuts.recording.is_none()) && s.design.key::<App>(ev, tx) {
+    let paused_escape = s.design.enabled && s.design.paused && ev.key == Key::Escape;
+    if !paused_escape && (s.design.enabled || s.shortcuts.recording.is_none()) && s.design.key::<App>(ev, tx) {
         s.key_wait.held = None;
         return true;
     }
+    app_key(s, ev, tx) || (paused_escape && s.design.key::<App>(ev, tx))
+}
+
+fn app_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // The rain holds every key: Enter took the break, Esc snoozes it.
     if s.raining() {
         s.key_wait.held = None;

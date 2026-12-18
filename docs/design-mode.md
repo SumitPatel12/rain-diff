@@ -18,7 +18,7 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | Left / Right | Previous or next visible sibling in tree order |
 | G / C | Toggle full-window edge guides / centre guides independently |
 | P / M | Toggle the parent outline / distance measurements independently |
-| D | Expand or collapse metadata |
+| D | Expand or collapse metadata, and shade padding green and margins orange |
 | B | Cycle through 4 pt, 8 pt and no grid |
 | Cmd+C / Ctrl+C | Copy the path, geometry and measurements. Expanded mode includes style fields even when the panel is clipped |
 | Wheel or trackpad | Scroll beneath the inspector without pausing |
@@ -66,6 +66,12 @@ Press **D** for resolved typography, padding, margins, borders and flex properti
 LTRB means left, top, right, bottom. The font family describes the first visible shaped
 run or the available fallback. Mixed text may use additional fonts. Border widths are
 pixel-snapped and only affect layout when the component opts into border layout.
+**Contrast** is the WCAG 2 ratio of the text colour over the fills behind it, truncated to two
+places, with the level it reaches. Large text is 24 pt, or 18.67 pt at weight 700, which are
+WCAG's 18 and 14 CSS points. It appears when the painted ancestors resolve to an opaque colour,
+and leaves out element opacity, images, gradients and system materials. **Off pixel** lists the
+edges of a filled or bordered box that fall between device pixels, in device pixels, since those
+are the edges that draw soft. Text and unpainted wrappers are not checked.
 Virtual list padding excludes space reserved for unmounted rows. When the window is
 too short to show every field, use Cmd+C or Ctrl+C to copy the expanded report.
 

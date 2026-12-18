@@ -49,8 +49,17 @@ pub(super) fn hit(n: &ElementInfo, contains: impl Fn(&str) -> bool) -> bool {
     if !n.path.contains('#') {
         return contains(&n.path);
     }
-    let selector = n.path.split('/').filter(|s| !s.starts_with('#')).collect::<Vec<_>>().join("/");
-    contains(&selector)
+    thread_local!(static SELECTOR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) });
+    SELECTOR.with_borrow_mut(|selector| {
+        selector.clear();
+        for part in n.path.split('/').filter(|s| !s.starts_with('#')) {
+            if !selector.is_empty() {
+                selector.push('/');
+            }
+            selector.push_str(part);
+        }
+        contains(selector)
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]

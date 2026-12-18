@@ -30,10 +30,13 @@ impl Design {
             return false;
         }
 
+        let mut changed = self.alt != ev.mods.alt;
         self.alt = ev.mods.alt;
         let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.logo && !ev.mods.alt;
         if plain && matches!(&ev.key, Key::Text(t) if t == " ") {
-            if !tx.key_repeat() {
+            if tx.key_repeat() {
+                tx.live_only();
+            } else {
                 self.paused = !self.paused;
             }
             return true;
@@ -48,27 +51,44 @@ impl Design {
             return true;
         }
         match &ev.key {
-            Key::Escape if !tx.key_repeat() => self.escape(),
+            Key::Escape if !tx.key_repeat() => {
+                self.escape();
+                changed = true;
+            }
             Key::Up | Key::Down | Key::Left | Key::Right => {
                 let key = ev.key.clone();
                 tx.read_elements(move |s: &mut S, nodes, _| s.design_mut().select_from_tree(nodes, Some(&key)));
+                changed = true;
             }
-            Key::Text(t) if plain && !tx.key_repeat() => match t.as_str() {
-                "g" | "G" => self.guides = !self.guides,
-                "c" | "C" => self.centers = !self.centers,
-                "p" | "P" => self.parents = !self.parents,
-                "m" | "M" => self.measure = !self.measure,
-                "d" | "D" => self.details = !self.details,
-                "b" | "B" => {
-                    self.grid = match self.grid {
-                        0 => 4,
-                        4 => 8,
-                        _ => 0,
+            Key::Text(t) if plain && !tx.key_repeat() => {
+                let option = match t.as_str() {
+                    "g" | "G" => &mut self.guides,
+                    "c" | "C" => &mut self.centers,
+                    "p" | "P" => &mut self.parents,
+                    "m" | "M" => &mut self.measure,
+                    "d" | "D" => &mut self.details,
+                    "b" | "B" => {
+                        self.grid = match self.grid {
+                            0 => 4,
+                            4 => 8,
+                            _ => 0,
+                        };
+                        return true;
                     }
-                }
-                _ => {}
-            },
+                    _ => {
+                        if !changed {
+                            tx.live_only();
+                        }
+                        return true;
+                    }
+                };
+                *option = !*option;
+                changed = true;
+            }
             _ => {}
+        }
+        if !changed {
+            tx.live_only();
         }
         true
     }

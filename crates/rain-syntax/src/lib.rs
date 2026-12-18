@@ -475,13 +475,22 @@ fn highlight_chunk(mode: Mode, palette: Palette, lang: Option<&str>, code: &str,
     };
     let n = from.map_or(0, |c| c.opener().len());
     out.retain_mut(|(r, p)| {
-        if let Paint::Kind(k) = *p
-            && let Some(t) = kind_token(k)
-        {
-            *p = Paint::Color(palette.color(t));
-        }
         *r = r.start.saturating_sub(n)..r.end.saturating_sub(n);
-        r.start < r.end
+        if r.start >= r.end {
+            return false;
+        }
+        if let Paint::Kind(k) = *p {
+            let first = code.as_bytes().get(r.start).copied();
+            let token = match k {
+                Syntax::Variable if !matches!(first, Some(b'$' | b'@')) => return false,
+                Syntax::Operator if !first.is_some_and(|b| b.is_ascii_alphabetic()) => Some(Token::Punctuation),
+                k => kind_token(k),
+            };
+            if let Some(t) = token {
+                *p = Paint::Color(palette.color(t));
+            }
+        }
+        true
     });
     (out, if whole { end } else { Carry::default() })
 }

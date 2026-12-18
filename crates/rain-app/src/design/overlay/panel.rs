@@ -95,7 +95,7 @@ fn offset_row(label: &'static str, values: [f32; 3]) -> El {
 
 const WHITE: &str = "#ffffff";
 
-pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usize, other: Option<&ElementInfo>) {
+pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usize, other: Option<&ElementInfo>, cx: Context) {
     let n = &nodes[i];
     let [x, y, w, h] = n.rect;
     let [sw, sh] = draw.size;
@@ -179,7 +179,7 @@ pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usi
             format!("{}    Opacity {}%", num(n.radius), num(n.opacity * 100.)),
             WHITE,
         ));
-        style_fields(n, |label, value| {
+        style_fields(n, cx, |label, value| {
             if fields.len() < limit {
                 fields.push(field(label, value(), WHITE));
             }

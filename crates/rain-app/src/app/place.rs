@@ -30,7 +30,8 @@ impl App {
         let (g, l, at) = self.place_line()?;
         let a = self.active();
         let scroll = a.scroll_offset();
-        let dy = at.and_then(|at| a.row_of_line(l, at)).map(|r| a.row_y(r as usize) - scroll);
+        let top = a.visible_rows().start;
+        let dy = at.and_then(|at| a.row_of_line(l, at)).map(|r| a.row_y(r as usize) - a.row_y(top));
         Some(Captured {
             place: ReadingPlace {
                 file: self.keys[g].clone(),

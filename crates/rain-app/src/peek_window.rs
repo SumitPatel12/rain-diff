@@ -62,7 +62,11 @@ pub(crate) fn register<S: 'static>(app: &mut rune::App<S>) {
         min_size: Some((420.0, 200.0)),
         ..AppSpec::new("Rain · Peek", (760.0, 480.0), PeekWindow::default, view)
     };
-    let spec = WindowSpec::from_app("peek", design::watch(rune::App::new(spec))).options(WindowOptions::default().visible(false));
+    let spec = WindowSpec::from_app(
+        "peek",
+        design::watch(rune::App::new(spec).on_close(|w: &mut PeekWindow, _| w.design = Design::default())),
+    )
+    .options(WindowOptions::default().visible(false));
     let handles = app.window(spec);
     let _ = HANDLES.set(handles);
 }

@@ -94,7 +94,8 @@ pub(crate) fn register(app: &mut rune::App<App>, main: AppHandle<App>) {
 }
 
 /// Esc, the close button or Bring back: the note shows inline again.
-fn on_close(_: &mut NoteWindow, _: &mut Tx) {
+fn on_close(w: &mut NoteWindow, _: &mut Tx) {
+    w.design = Design::default();
     if let Some(h) = HANDLES.get() {
         h.main.update(|s: &mut App, _| s.popped_note = None);
     }

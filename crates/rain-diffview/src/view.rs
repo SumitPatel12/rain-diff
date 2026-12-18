@@ -41,8 +41,7 @@ static CHEVRON_DOWN: Icon = Icon {
     view: 16.0,
     body: r#"<path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
 };
-// The 16 pt icon canvas also paints the button background. Keep the glyph
-// centered at its original 12 pt size inside that canvas.
+// The 16 pt icon canvas also paints the button background: the glyph keeps its 12 pt size, centred.
 static PLUS: Icon = Icon {
     name: "kit-diff-plus",
     view: 16.0,
@@ -247,8 +246,7 @@ impl<S: 'static> DiffView<S> {
         self
     }
 
-    /// Mount gutter actions with each row so pointer movement only changes their paint.
-    /// Leave this off for assistive technology to expose just the active pair.
+    /// Mount gutter actions with each row, so hover only repaints. Off, assistive tech meets one pair.
     pub fn eager_gutter_actions(mut self, on: bool) -> Self {
         self.eager_actions = on;
         self
@@ -428,8 +426,7 @@ impl<S: 'static> DiffView<S> {
             .virtual_row_index(row_index(v.d.get.clone()))
             // Deferred overscan adds a second commit per wheel step.
             .virtual_fill(rune::VirtualFill::Eager)
-            // Keep a quarter viewport between remounts. Remount at the boundary
-            // so the scroll pass carries fewer offscreen rows and gutter controls.
+            // A quarter viewport between remounts: the scroll pass carries fewer offscreen rows.
             .virtual_overscan(0.25, 0.0)
             .on_visible_rows(move |s: &mut S, rows| {
                 let (reported, sticky_changed) = vis_mut(s).set_visible_rows(rows);
@@ -947,7 +944,6 @@ impl<S: 'static> View<S> {
             ),
             _ if !st.annotations().is_empty() && self.d.annotation.is_some() && self.annotated(st, r) => lit(self.noted(s, st, i, r, dim)),
             _ => {
-                // Rune borrows the lookup key on memo hits and owns a copy on misses.
                 let mut key = self.row_key.take();
                 st.format_key(r, &mut key);
                 let version = self.line_version(st, i, r, &key, dim);

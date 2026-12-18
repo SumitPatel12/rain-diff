@@ -312,7 +312,6 @@ fn cursor_on_screen(rt: &Runtime<App>) -> f32 {
     let (f, l) = a.cursor().unwrap();
     let row = a.row_of_line(f, l).unwrap() as usize;
     let key = a.row_key(row).unwrap();
-    // Offscreen headers may still have estimated heights. Check the actual drawn row.
     let (rect, _) = rt.presented(&key).unwrap();
     rect[1]
 }
@@ -356,6 +355,21 @@ fn shift_e_without_a_window_lays_the_rows_out_once_and_keeps_the_place() {
     let (now, line) = (cursor_on_screen(&rt), rt.state.active().metrics().line);
     assert!((now - y).abs() <= line, "and within a line of its place on screen: {y} then {now}");
     assert!(!rt.state.diff.collapsed(20));
+}
+
+#[test]
+fn the_captured_place_and_the_tour_agree_with_the_drawn_row_after_a_far_jump() {
+    let dir = many_repo(MANY);
+    let mut rt = unified(&dir);
+    on_file(&mut rt, 20, 30);
+    let (top, _) = rt.presented("diff/scroll").unwrap();
+    let drawn = cursor_on_screen(&rt) - top[1];
+    let line = rt.state.active().metrics().line;
+    let dy = rt.state.capture_place().unwrap().dy.unwrap();
+    assert!((dy - drawn).abs() <= 2.0 * line, "captured {dy} pt below the top, drawn {drawn}");
+    let (f, at) = rt.state.active().cursor().unwrap();
+    assert!(rt.state.range_on_screen(f, at.side, (at.line, at.line)));
+    assert!(!rt.state.range_on_screen(f, at.side, (at.line + 400, at.line + 400)));
 }
 
 #[test]

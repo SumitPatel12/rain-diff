@@ -71,10 +71,20 @@ struct Snapshot {
     hover: Option<usize>,
     point: Option<[f32; 2]>,
     ids: Vec<rune::NodeId>,
+    at: Vec<u32>,
+    scale: f32,
+    backdrop: Option<rune::Color>,
+    backed: (bool, Option<rune::NodeId>),
 }
 
 impl Snapshot {
-    // Keep only the target and the four ancestors used by the breadcrumb.
+    fn context(&self) -> overlay::Context {
+        overlay::Context {
+            backdrop: self.backdrop,
+            scale: self.scale,
+        }
+    }
+
     fn insert<S: Inspectable>(&mut self, rt: &Runtime<S>, i: usize, mut node: ElementInfo, depth: usize) -> usize {
         let m = self.motion[i];
         if let Some(slot) = self.ids.iter().position(|id| *id == m.id) {
@@ -90,6 +100,7 @@ impl Snapshot {
             Some(self.insert(rt, p, info, depth + 1))
         });
         self.ids.push(m.id);
+        self.at.push(i as u32);
         self.nodes.push(node);
         self.nodes.len() - 1
     }
@@ -124,11 +135,55 @@ impl Snapshot {
         None
     }
 
+    fn backdrop<S: Inspectable>(&mut self, rt: &Runtime<S>, slot: usize) -> Option<rune::Color> {
+        fn add(acc: &mut [f32; 4], c: rune::Color) -> bool {
+            let k = (1. - acc[3]) * c.a;
+            *acc = [acc[0] + k * c.r, acc[1] + k * c.g, acc[2] + k * c.b, acc[3] + k];
+            acc[3] >= 0.999
+        }
+        self.nodes[slot].text_color?;
+        let mut acc = [0.; 4];
+        let mut m = self.motion[self.at[slot] as usize];
+        let mut fill = self.nodes[slot].effective_fill;
+        loop {
+            if let Some(c) = fill
+                && add(&mut acc, c)
+            {
+                return Some(rune::Color {
+                    r: acc[0],
+                    g: acc[1],
+                    b: acc[2],
+                    a: 1.,
+                });
+            }
+            loop {
+                m = self.motion[m.parent? as usize];
+                if m.is(MotionElement::PAINTS) {
+                    break;
+                }
+            }
+            fill = match self.ids.iter().position(|id| *id == m.id) {
+                Some(known) => self.nodes[known].effective_fill,
+                None => {
+                    let info = rt.motion_design_info(&m, self.spare.pop())?;
+                    let fill = info.effective_fill;
+                    self.spare.push(info);
+                    fill
+                }
+            };
+        }
+    }
+
     fn refresh<S: Inspectable>(&mut self, rt: &Runtime<S>, d: &Design) {
         let pin = d.pin.as_ref().and_then(|id| id.resolve(&self.nodes)).map(|i| self.ids[i]);
         let quiet = (!rt.animating()).then(|| (rune::commit_generation(), rt.live_only_events()));
         let point = rt.pointer().map(|(x, y)| [x, y]);
-        let reuse = quiet.is_some() && self.quiet == quiet && self.point == point && (d.pin.is_none() || pin.is_some());
+        let primary = if d.pin.is_some() { pin } else { self.hover.map(|i| self.ids[i]) };
+        let reuse = quiet.is_some()
+            && self.quiet == quiet
+            && self.point == point
+            && (d.pin.is_none() || pin.is_some())
+            && self.backed == (d.details, primary);
         self.quiet = quiet;
         if reuse {
             std::mem::swap(&mut self.motion, &mut self.previous);
@@ -137,7 +192,7 @@ impl Snapshot {
         if let Some(end) = self
             .motion
             .iter()
-            .position(|m| m.parent == Some(0) && rt.element_path(m.id).is_some_and(|(_, key)| key == Some("rain-design")))
+            .rposition(|m| m.parent == Some(0) && rt.element_path(m.id).is_some_and(|(_, key)| key == Some("rain-design")))
         {
             self.motion.truncate(end);
         }
@@ -156,14 +211,15 @@ impl Snapshot {
         {
             return;
         }
-        // Recycle strings in the same order that we request details (leaf first).
-        // Parents precede children. Put the pin branch last so pop() visits it first.
+        // Recycle strings in request order: leaf first, and the pin's branch last so pop() meets it first.
         std::mem::swap(&mut self.nodes, &mut self.spare);
         if let Some(i) = pin.and_then(|id| self.ids.iter().position(|old| *old == id)) {
             self.spare.rotate_left(i + 1);
         }
         self.ids.clear();
+        self.at.clear();
         self.point = point;
+        let mut pinned = None;
         if let Some(identity) = &d.pin
             && let Some(i) = self.motion.iter().position(|m| {
                 !m.is(MotionElement::SECURE)
@@ -174,9 +230,12 @@ impl Snapshot {
             })
             && let Some(node) = rt.motion_design_info(&self.motion[i], self.spare.pop())
         {
-            self.insert(rt, i, node, 0);
+            pinned = Some(self.insert(rt, i, node, 0));
         }
         self.hover = self.point.and_then(|point| self.hit(rt, point));
+        let primary = if d.pin.is_some() { pinned } else { self.hover };
+        self.backdrop = primary.filter(|_| d.details).and_then(|slot| self.backdrop(rt, slot));
+        self.backed = (d.details, primary.map(|slot| self.ids[slot]));
         self.spare.clear();
     }
 }
@@ -216,7 +275,7 @@ impl Design {
             if let Some(help) = &n.help {
                 let _ = write!(text, "\nTooltip {help}");
             }
-            overlay::style_fields(n, |label, value| {
+            overlay::style_fields(n, f.context(), |label, value| {
                 let _ = write!(text, "\n{label} {}", value());
             });
         }
@@ -276,7 +335,11 @@ pub(crate) fn attach<S: Inspectable>(s: &S, root: El, scale: f32, k: &Kit) -> El
     }
     let f = d.frame.borrow();
     let (selected, compare) = d.selection(&f);
-    let content = overlay::draw(d, &f.nodes, selected, compare, f.size, scale, k);
+    let cx = overlay::Context {
+        backdrop: f.backdrop,
+        scale,
+    };
+    let content = overlay::draw(d, &f.nodes, selected, compare, f.size, cx, k);
     root.child(if d.paused {
         content.key("rain-design-paused")
     } else {
@@ -286,11 +349,17 @@ pub(crate) fn attach<S: Inspectable>(s: &S, root: El, scale: f32, k: &Kit) -> El
 
 pub(crate) fn watch<S: Inspectable>(app: rune::App<S>) -> rune::App<S> {
     let handle = app.handle();
-    app.modifier_keys().on_frame_drawn(move |rt| {
-        if observe(rt) {
-            handle.update_if(|s, _| reconcile(s.design_mut()));
-        }
-    })
+    app.modifier_keys()
+        .on_focus(|s: &mut S, focused, _| {
+            if !focused {
+                s.design_mut().alt = false;
+            }
+        })
+        .on_frame_drawn(move |rt| {
+            if observe(rt) {
+                handle.update_if(|s, _| reconcile(s.design_mut()));
+            }
+        })
 }
 
 pub(crate) fn reconcile(d: &mut Design) -> bool {
@@ -314,6 +383,7 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     let size = [rt.viewport.0, rt.viewport.1];
     let resized = size != f.size;
     f.size = size;
+    f.scale = rt.env().scale;
     if d.paused {
         f.quiet = None;
         f.point = rt.pointer().map(|(x, y)| [x, y]);
@@ -323,34 +393,48 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
         f.quiet = None;
     }
     let measured = |f: &Snapshot| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
         let (a, b) = d.selection(f);
-        [a, b, a.and_then(|i| f.nodes[i].parent)].map(|index| {
-            index.map(|i| {
-                let n = &f.nodes[i];
-                (
-                    f.ids[i],
-                    (n.role, n.trace_name),
-                    n.rect,
-                    n.visible,
-                    n.opacity,
-                    n.radius,
-                    n.fill,
-                    n.text_color,
-                    d.details.then(|| {
-                        (
-                            n.text_style.clone(),
-                            n.layout,
-                            n.padding,
-                            n.margin,
-                            n.border_widths,
-                            n.border_color,
-                            n.effective_fill,
-                            n.help.clone(),
-                        )
-                    }),
-                )
-            })
-        })
+        for index in [a, b, a.and_then(|i| f.nodes[i].parent)] {
+            let Some(i) = index else {
+                h.write_u8(0);
+                continue;
+            };
+            let n = &f.nodes[i];
+            f.ids[i].hash(&mut h);
+            n.role.hash(&mut h);
+            n.trace_name.hash(&mut h);
+            let colour = |c: rune::Color| [c.r, c.g, c.b, c.a].map(f32::to_bits);
+            let floats = |h: &mut std::hash::DefaultHasher, v: &[f32]| v.iter().for_each(|x| h.write_u32(x.to_bits()));
+            floats(&mut h, &n.rect);
+            floats(&mut h, &n.visible);
+            floats(&mut h, &[n.opacity, n.radius]);
+            colour(n.fill).hash(&mut h);
+            n.text_color.map(colour).hash(&mut h);
+            if d.details {
+                floats(&mut h, &n.padding);
+                floats(&mut h, &n.margin);
+                floats(&mut h, &n.border_widths);
+                n.border_color.map(colour).hash(&mut h);
+                n.effective_fill.map(colour).hash(&mut h);
+                n.help.hash(&mut h);
+                if let Some(t) = &n.text_style {
+                    t.family.hash(&mut h);
+                    t.italic.hash(&mut h);
+                    [t.size, t.weight, t.line_height, t.tracking].map(f32::to_bits).hash(&mut h);
+                }
+                if let Some(l) = n.layout {
+                    [l.gap[0], l.gap[1], l.grow, l.shrink].map(f32::to_bits).hash(&mut h);
+                    (l.direction, l.wrap, l.align, l.justify, l.align_self).hash(&mut h);
+                }
+                (n.text_style.is_some(), n.layout.is_some()).hash(&mut h);
+            }
+        }
+        if d.details {
+            f.backdrop.map(|c| [c.r, c.g, c.b].map(f32::to_bits)).hash(&mut h);
+        }
+        h.finish()
     };
     let before = measured(&f);
     f.refresh(rt, d);
@@ -470,6 +554,47 @@ mod tests {
         assert!(rt.state.design.pin.is_none());
         let f = rt.state.design.frame.borrow();
         assert_eq!(f.nodes[f.hover.unwrap()].text.as_ref().unwrap().as_bytes()[80], b'b');
+    }
+
+    #[test]
+    fn contrast_reads_through_unpainted_wrappers_to_the_first_opaque_fill() {
+        let mut rt = Runtime::new(
+            Design {
+                enabled: true,
+                details: true,
+                ..Design::default()
+            },
+            |_, _| {
+                let white = rune::Color::WHITE;
+                let mut label = rune::text("Label").key("label").color(white.alpha(0.5));
+                for _ in 0..6 {
+                    label = rune::col().child(label);
+                }
+                rune::col()
+                    .key("root")
+                    .size(200., 90.)
+                    .fill(rune::Color::BLACK)
+                    .child(rune::col().key("tint").size(200., 90.).fill(white.alpha(0.5)).child(label))
+            },
+            (200., 90.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.pointer_move(4., 4.);
+        rt.frame(0.);
+        assert!(observe(&rt));
+        reconcile(&mut rt.state);
+        let report = rt.state.report().unwrap();
+        assert!(report.starts_with("root/tint/"), "{report}");
+        let expected = (0.75_f64 + 0.05) / (0.5 + 0.05);
+        assert!(
+            report.contains(&format!("Contrast {:.2} : 1  below AA", (expected * 100.).floor() / 100.)),
+            "{report}"
+        );
+        assert!(!observe(&rt));
+        rt.state.details = false;
+        assert!(observe(&rt) || rt.state.frame.borrow().backdrop.is_none());
+        assert!(rt.state.frame.borrow().backdrop.is_none());
     }
 
     #[test]

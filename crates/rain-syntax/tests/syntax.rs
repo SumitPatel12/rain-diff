@@ -358,6 +358,49 @@ fn a_multi_line_string_over_a_chunk_end_stays_a_string() {
     ] {
         assert_carried(mode, lang, &crossing(before, open, text, close, after), s);
     }
+    for (lang, open, text, close) in [
+        ("go", "s := `{", "\"name\": \"x\",", "}`"),
+        ("rs", "let j = r#\"{", "\"a\": 1,", "}\"#;"),
+        ("py", "\"\"\"Summary.", "don't do this", "\"\"\""),
+        ("py", "\"\"\"Summary.", "'quoted' word", "\"\"\""),
+        ("swift", "let s = \"\"\"", "\"quoted\" line", "\"\"\""),
+        ("sql", "SELECT 'a", "\"col\" text", "b';"),
+    ] {
+        assert_carried(Mode::Fast, lang, &crossing("", open, text, close, ""), s);
+    }
+}
+
+#[test]
+fn a_script_comment_over_a_chunk_end_closes_with_its_own_delimiter() {
+    let code = crossing(
+        "<script>",
+        "/* start",
+        "still the comment",
+        "end */",
+        "let a = 1;\n</script>\n<p>hi</p>",
+    );
+    assert_carried(Mode::Fast, "html", &code, Some(Token::Comment));
+    let code = crossing("<p>a</p>", "<!-- start", "still the comment", "end -->", "<p>hi</p>");
+    assert_carried(Mode::Fast, "html", &code, Some(Token::Comment));
+}
+
+#[test]
+fn fast_mode_leaves_plain_identifiers_and_symbol_operators_unpainted_like_syntect() {
+    let code = "let total = a + b * 2;\n";
+    let spans = highlight_with(Mode::Fast, Palette::GithubDark, Some("rs"), code);
+    let at = |word: &str| {
+        let i = code.find(word).unwrap();
+        spans.iter().find(|(r, _)| r.contains(&i)).map(|(_, p)| *p)
+    };
+    let color = |t| Some(Paint::Color(Palette::GithubDark.color(t)));
+    assert_eq!(at("total"), None);
+    assert_eq!(at("a +"), None);
+    assert_eq!(at("let"), color(Token::Keyword));
+    assert_eq!(at("+"), color(Token::Punctuation));
+    assert_eq!(at("2"), color(Token::Number));
+    let shell = "echo $HOME\n";
+    let spans = highlight_with(Mode::Fast, Palette::GithubDark, Some("sh"), shell);
+    assert!(spans.iter().any(|(r, p)| r.start == 5 && Some(*p) == color(Token::Variable)));
 }
 
 #[test]
