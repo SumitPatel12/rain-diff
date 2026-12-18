@@ -266,7 +266,7 @@ fn header(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
         .items_center()
         .hover_group()
         .cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut App, _: &mut Tx| s.toggle_list_section(sec))
+        .on_press(move |s: &mut App, _: &mut Tx| s.toggle_list_section(sec))
         .child(icons::draw(
             if folded { &icons::CHEV_R } else { &icons::CHEV_D },
             16.0,
@@ -391,7 +391,7 @@ fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
         .items_center()
         .radius(radius::BUTTON)
         .cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx))
         .child(s.file_icons.file(name, FILE_ICON))
         .child(
             text(name.to_owned())
@@ -479,7 +479,7 @@ fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
             .center()
             .radius(radius::KEY)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.mark_viewed(g, !viewed, tx))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.mark_viewed(g, !viewed, tx))
             .child(mark),
     );
     let r = if current {
@@ -556,7 +556,7 @@ fn accepted_file_row(s: &App, g: usize, key: String, k: &Kit) -> El {
             .items_center()
             .radius(radius::BUTTON)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx)),
+            .on_press(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx)),
     )
     .child(
         text(name.to_owned())
@@ -606,7 +606,7 @@ fn tray_group(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
                 .items_center()
                 .radius(radius::BUTTON)
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut App, _: &mut Tx| s.toggle_list_section(sec)),
+                .on_press(move |s: &mut App, _: &mut Tx| s.toggle_list_section(sec)),
         )
         .child(icons::draw(
             if folded { &icons::CHEV_R } else { &icons::CHEV_D },
@@ -700,7 +700,7 @@ fn tray(s: &App, look: &Look) -> Option<El> {
                     .items_center()
                     .radius(radius::BUTTON)
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(move |s: &mut App, _: &mut Tx| s.toggle_list_section(WAITING)),
+                    .on_press(move |s: &mut App, _: &mut Tx| s.toggle_list_section(WAITING)),
             )
             .child(icons::draw(
                 if folded { &icons::CHEV_R } else { &icons::CHEV_D },
@@ -761,7 +761,7 @@ fn waiting_row(s: &App, t: &Thread, k: &Kit) -> El {
             .pb(6.0)
             .radius(radius::BUTTON)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_thread(&id, tx)),
+            .on_press(move |s: &mut App, tx: &mut Tx| s.goto_thread(&id, tx)),
     )
     .child(
         row()
@@ -977,7 +977,7 @@ fn group_card(s: &App, group: Group, k: &Kit) -> El {
             Button::new(format!("Open the exemplar: {}", s.keys[g]))
                 .variant(ButtonVariant::GhostMuted)
                 .control_size(ControlSize::Small)
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx))
                 .build(k)
                 .key("group-exemplar"),
         );
@@ -1002,7 +1002,7 @@ fn group_card(s: &App, group: Group, k: &Kit) -> El {
         Button::new(if n > 0 { format!("Accept {n}") } else { "All viewed".into() })
             .variant(ButtonVariant::Outline)
             .disabled(n == 0)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.accept(group, tx))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.accept(group, tx))
             .build(k)
             .key("card-accept")
             .help(crate::keys::tip("Accept this group's files", Command::ViewedAndNext)),
@@ -1023,7 +1023,7 @@ fn file_line(s: &App, g: usize, prefix: &str, k: &Kit) -> El {
             .px(6.0)
             .py(2.0)
             .radius(k.radius.sm)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx)),
+            .on_press(move |s: &mut App, tx: &mut Tx| s.goto_file(g, tx)),
     )
     .child(text(key).font(k.ty.small.mono()).color(k.c.text_base).truncate().grow(1.0).shrink())
     .child(text(why).font(k.ty.small).color(k.c.text_faint))

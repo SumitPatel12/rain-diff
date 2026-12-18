@@ -261,7 +261,7 @@ fn round_picker(s: &App, k: &Kit) -> Option<El> {
                 Button::new("Show all")
                     .variant(ButtonVariant::Ghost)
                     .control_size(ControlSize::Small)
-                    .on_press_tx(|s: &mut App, tx: &mut Tx| s.set_lens(None, tx))
+                    .on_press(|s: &mut App, tx: &mut Tx| s.set_lens(None, tx))
                     .build(k)
                     .key("round-reset"),
             );
@@ -290,6 +290,6 @@ pub(super) fn changed_chip(s: &App, g: usize, k: &Kit) -> Option<El> {
                 .child(super::icons::draw(&super::icons::RELOAD, 12.0, k.c.warning.fg))
                 .child(text(label).font(crate::theme::TYPE.micro).color(k.c.warning.fg).a11y_hidden()),
         )
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_changed_hunk(g, tx)),
+        .on_press(move |s: &mut App, tx: &mut Tx| s.goto_changed_hunk(g, tx)),
     )
 }

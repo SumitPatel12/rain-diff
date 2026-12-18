@@ -4,7 +4,7 @@ use rain_syntax::{
     Carry, Engine, MAX_BYTES, Mode, Palette, Token, engine, find_syntax, highlight, highlight_from, highlight_with, highlighter,
     highlighter_with, samples, tokens, warm,
 };
-use rune_kit::syntax::{Highlight, Paint, builtin};
+use rune_kit::syntax::{Highlight, Paint};
 
 fn token_at(lang: &str, code: &str, needle: &str) -> Option<Token> {
     let at = code.find(needle).expect("needle in sample");
@@ -201,18 +201,30 @@ fn every_sample_is_coloured_and_tidy_in_every_palette() {
 }
 
 #[test]
-fn unknown_languages_fall_back_to_the_builtin_scanners() {
+fn unknown_languages_stay_plain() {
     let code = "fn main() { let x = 1; }";
-    assert_eq!(
-        highlight(Palette::GithubDark, Some("zzz-unknown"), code),
-        builtin(Some("zzz-unknown"), code)
-    );
-    assert_eq!(highlight(Palette::GithubDark, None, code), builtin(None, code));
+    assert!(highlight(Palette::GithubDark, Some("zzz-unknown"), code).is_empty());
+    assert!(highlight(Palette::GithubDark, None, code).is_empty());
     assert!(!highlight(Palette::GithubDark, Some("rs"), code).is_empty());
 }
 
 #[test]
-fn work_is_capped_at_the_rune_kit_limit() {
+fn historical_aliases_use_the_same_lexer_and_carry() {
+    let run = |lang, code| highlight_from(Mode::Fast, Palette::GithubDark, Some(lang), code, &Carry::default());
+    for (alias, canonical, code) in [
+        ("PYI", "py", "s = \"\"\"start\r\n\r\n"),
+        ("xhtml", "html", "<!-- open\n"),
+        ("postgres", "sql", "SELECT 'abc\n"),
+    ] {
+        let (spans, end) = run(alias, code);
+        assert_tidy(code, &spans);
+        assert!(!end.is_fresh(), "{alias}");
+        assert_eq!((spans, end), run(canonical, code), "{alias}");
+    }
+}
+
+#[test]
+fn work_is_capped_at_the_diff_chunk_limit() {
     let line = "var x = \"0123456789\"; // padding to make the line longer\n";
     let code = line.repeat(MAX_BYTES / line.len() * 2);
     let hl = highlight(Palette::GithubDark, Some("cs"), &code);

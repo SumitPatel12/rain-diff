@@ -366,7 +366,7 @@ impl<'l, S: 'static> Diagram<'l, S> {
             (Some(f), Some(ev)) => {
                 let f = f.clone();
                 e.cursor(Cursor::Pointer)
-                    .on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, ev.clone(), tx))
+                    .on_press(move |s: &mut S, tx: &mut Tx| f(s, ev.clone(), tx))
             }
             _ => e,
         }

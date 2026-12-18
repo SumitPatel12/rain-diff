@@ -109,7 +109,7 @@ fn viewed_toggle(g: usize, on: bool, k: &Kit) -> El {
             .child(el().size(14.0, 14.0).radius(radius::KEY).border(1.5, k.c.text_muted).a11y_hidden())
             .child(text("Viewed").font(TYPE.small).color(k.c.text_base).a11y_hidden());
     }
-    k.interactive(b).press_scale(0.97).on_press_tx(move |s: &mut App, tx: &mut Tx| {
+    k.interactive(b).press_scale(0.97).on_press(move |s: &mut App, tx: &mut Tx| {
         if g < s.keys.len() {
             let on = !s.is_viewed(g);
             s.mark_viewed(g, on, tx);
@@ -235,7 +235,7 @@ pub(super) fn file_menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
     c = c.child(open);
     if let Some(loc) = s.location(g) {
         c = c.child(
-            item(format!("copy-location-{g}"), "Copy location", "y", false).on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            item(format!("copy-location-{g}"), "Copy location", "y", false).on_press(move |s: &mut App, tx: &mut Tx| {
                 s.menus.close();
                 tx.copy(loc.clone());
                 s.status = format!("Copied {loc}");

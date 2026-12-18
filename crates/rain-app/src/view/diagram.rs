@@ -348,7 +348,7 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
                     .radius(radius::BUTTON)
                     .fill(surf.well)
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                    .on_press(move |s: &mut App, tx: &mut Tx| {
                         s.close_overlay(Overlay::Map);
                         s.goto_cite(&path, None, rain_core::Side::New, tx);
                     }),
@@ -403,7 +403,7 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
                 k.c.contrast_hover,
                 k.c.contrast_pressed,
             )
-            .on_press_tx(|s: &mut App, tx: &mut Tx| s.open_selected_node(tx)),
+            .on_press(|s: &mut App, tx: &mut Tx| s.open_selected_node(tx)),
         )
         .child(
             outline(

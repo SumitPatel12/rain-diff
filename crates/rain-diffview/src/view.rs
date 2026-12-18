@@ -93,7 +93,6 @@ const DIM: f32 = 0.45;
 const SPOT_W: f32 = 2.0;
 const CODE_SIZE: f32 = 13.0;
 const NUMBER_SIZE: f32 = 12.0;
-pub(crate) const ADV: f32 = 0.6 * CODE_SIZE;
 
 fn number_w(digits: u32) -> f32 {
     (digits as f32 * 0.6 * NUMBER_SIZE + 16.0).ceil().max(NUMBER_MIN)
@@ -385,7 +384,7 @@ impl<S: 'static> DiffView<S> {
         let wrap = st.wraps();
         let key = self.key.clone();
         if let Some(r) = rune::memo::layout(&format!("{key}/scroll")) {
-            st.set_viewport(r);
+            st.set_viewport(r[2], look.adv);
         }
         st.set_scroll_key(&key);
         let vis = st.visual_span();
@@ -418,6 +417,9 @@ impl<S: 'static> DiffView<S> {
             .virtual_rows(count, v.look.m.line, keys(v.d.get.clone()), move |s: &S, i| build.row(s, i))
             .virtual_rows_version(st.keys_rev)
             .virtual_row_index(row_index(v.d.get.clone()))
+            // Fill the bounded overscan window in the same commit as the viewport.
+            // Deferred fills cause additional commits on every scroll and file fold.
+            .virtual_fill(rune::VirtualFill::Eager)
             .on_visible_rows(move |s: &mut S, rows| {
                 let (reported, sticky_changed) = vis_mut(s).set_visible_rows(rows);
                 if let (Some(f), Some(cb)) = (reported, &on_file) {
@@ -641,7 +643,7 @@ impl Look {
                 weight: 500.0,
                 ..k.ty.ui
             },
-            adv: ADV,
+            adv: rune::text::advance("0", font),
             bg,
             text: c.text_base,
             muted: c.text_muted,
@@ -696,6 +698,7 @@ impl Look {
             [c.r, c.g, c.b, c.a].map(f32::to_bits).hash(&mut h);
         }
         look.font.size.to_bits().hash(&mut h);
+        look.adv.to_bits().hash(&mut h);
         m.line.to_bits().hash(&mut h);
         m.header.to_bits().hash(&mut h);
         look.version = h.finish();
@@ -1264,7 +1267,7 @@ impl<S: 'static> View<S> {
                     // A drawn glyph, centred in its box (text glyphs sit on a baseline, not the middle).
                     .child(icon(glyph, 12.0).color(l.on_accent).a11y_hidden()),
             )
-            .on_press_tx(move |s: &mut S, tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 let st = get(s);
                 let lines = match st.selection() {
                     Some(sel) if sel.file == f && st.contains(&sel, at) => sel,
@@ -1476,7 +1479,7 @@ impl<S: 'static> View<S> {
                 .role("button")
                 .label(format!("Go to where this block {full}"))
                 .help("Go to the other side of this move")
-                .on_press_tx(move |s: &mut S, tx| cb(s, f, at, tx)),
+                .on_press(move |s: &mut S, tx: &mut Tx| cb(s, f, at, tx)),
             // The line's own label already says where it moved.
             _ => chip.inert().a11y_hidden(),
         })
@@ -1594,7 +1597,7 @@ impl<S: 'static> View<S> {
         };
         let wrap = st.wraps();
         let (shown, spans, pads, mut lit) = drawn(c.text, spans, m, wrap, &paint);
-        let cell_w = rune::text::advance("0", l.font);
+        let cell_w = l.adv;
         // Highlights have round corners and paint under later ones: the block is a square over
         // the text with its glyph drawn again inverted, on whichever wrapped line it sits.
         let block = if has_block { lit.pop() } else { None };
@@ -1611,7 +1614,8 @@ impl<S: 'static> View<S> {
             at.map(|(line, start)| {
                 let x = x_in(&shown[start..r.start], l.font, cell_w);
                 let y = line as f32 * l.font.line_height;
-                let w = rune::text::advance(&shown[r.clone()], l.font).max(cell_w);
+                let glyph = shown[r].replace('\t', " ");
+                let w = rune::text::advance(&glyph, l.font).max(cell_w);
                 el().key("block")
                     .absolute(x, y)
                     .w(w)
@@ -1619,10 +1623,16 @@ impl<S: 'static> View<S> {
                     .fill(l.text)
                     .inert()
                     .a11y_hidden()
-                    .child(text(shown[r].to_owned()).font(l.font).color(l.bg).single_line())
+                    .child(text(glyph).font(l.font).color(l.bg).single_line())
             })
         });
+        // Rain has already padded tabs to four-column stops for cursor movement,
+        // wrapping and selection. Keep the tab byte for copy without expanding it twice.
+        let has_tabs = shown.contains('\t');
         let mut t = rich(shown, spans).font(l.font).color(l.text).key("text");
+        if has_tabs {
+            t = t.mono_tab_columns(std::num::NonZeroU8::MIN);
+        }
         t = if wrap { t.w_full() } else { t.single_line() };
         if !lit.is_empty() {
             t = t.text_highlights(lit);
@@ -1644,7 +1654,7 @@ impl<S: 'static> View<S> {
                 aim(s).pointer = [p.x - CODE_PAD.0, p.y];
                 tx.live_only();
             })
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 let st = click(s);
                 let Some(row_at) = st.row_of(f, src, n) else { return };
                 let [x, y] = st.pointer;
@@ -1758,7 +1768,7 @@ impl<S: 'static> View<S> {
             .label(label.clone())
             .help(label)
             .child(icon(glyph, 16.0).color(l.muted))
-            .on_press_tx(press)
+            .on_press(press)
     }
 
     /// The unchanged lines between two hunks, folded: a band with buttons to show more, the
@@ -1831,7 +1841,7 @@ impl<S: 'static> View<S> {
                     .cursor(Cursor::Pointer)
                     .role("button")
                     .label(format!("Show all {hidden} lines"))
-                    .on_press_tx(move |s: &mut S, _| get(s).expand(f, gap, Expand::All))
+                    .on_press(move |s: &mut S, _: &mut Tx| get(s).expand(f, gap, Expand::All))
                     .child(count)
             } else {
                 row().key("all").child(count)
@@ -1962,7 +1972,7 @@ impl<S: 'static> View<S> {
             .help(if collapsed { "Expand file" } else { "Collapse file" })
             .expanded(!collapsed)
             .child(icon(if collapsed { &CHEVRON_RIGHT } else { &CHEVRON_DOWN }, 16.0).color(l.faint))
-            .on_press_tx(move |s: &mut S, tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 let st = get(s);
                 st.set_collapsed(f, !st.collapsed(f));
                 if sticky {
@@ -2092,7 +2102,14 @@ fn wrap_width(st: &DiffState, file: usize) -> Option<f32> {
 fn x_in(head: &str, font: TextStyle, cell_w: f32) -> f32 {
     if head.len() <= 4096 {
         // A line's measured width leaves out trailing spaces, so measure past a mark.
-        rune::text::advance(&format!("{head}|"), font) - rune::text::advance("|", font)
+        let mut marked = String::with_capacity(head.len() + 1);
+        if head.contains('\t') {
+            marked.extend(head.chars().map(|c| if c == '\t' { ' ' } else { c }));
+        } else {
+            marked.push_str(head);
+        }
+        marked.push('|');
+        rune::text::advance(&marked, font) - rune::text::advance("|", font)
     } else {
         cell_w * head.chars().filter(|&c| c != '\u{200B}').count() as f32
     }

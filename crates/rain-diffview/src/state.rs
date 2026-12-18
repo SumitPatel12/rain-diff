@@ -466,7 +466,8 @@ pub struct DiffState {
     /// Files were replaced since the last rebuild: the keys change even if the rows don't.
     new_files: bool,
     visible_rows: Range<usize>,
-    view_w: std::cell::Cell<f32>,
+    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.
+    viewport: std::cell::Cell<(f32, f32)>,
     visible: usize,
     reported: Option<usize>,
     nav: Option<u32>,
@@ -579,7 +580,7 @@ impl DiffState {
             keys_rev: 0,
             new_files: false,
             visible_rows: 0..0,
-            view_w: std::cell::Cell::new(0.0),
+            viewport: std::cell::Cell::new((0.0, 0.0)),
             visible: 0,
             reported: None,
             nav: None,
@@ -1390,11 +1391,16 @@ impl DiffState {
             .filter(|t| t.is_selected() && t.path().ends_with("/code/text") && !t.path().contains("/notes/"));
         let first = code.next()?;
         let last = code.next_back().unwrap_or(first);
-        let (f, side, a) = self.code_line(first.path())?;
-        let (f2, side2, b) = self.code_line(last.path())?;
-        if f != f2 || side != side2 {
+        let (f, first_side, first_row) = self.code_line(first.path())?;
+        let (f2, last_side, last_row) = self.code_line(last.path())?;
+        if f != f2 || first_side.zip(last_side).is_some_and(|(a, b)| a != b) {
             return None;
         }
+        // A unified context row belongs to both sides. Pointer release may have
+        // already changed the hovered side, so prefer the selection's own side.
+        let side = first_side.or(last_side).unwrap_or(self.copy_side);
+        let a = self.row_line(first_row, side)?;
+        let b = self.row_line(last_row, side)?;
         let wrap = self.wraps();
         let col = |n: u32, byte: usize| self.side_line(f, side, n).map_or(0, |t| shown_to_col(t, wrap, byte));
         let (mut end_line, mut end_col) = (b, col(b, last.range().end));
@@ -1416,23 +1422,23 @@ impl DiffState {
         })
     }
 
-    fn code_line(&self, path: &str) -> Option<(usize, Side, u32)> {
+    fn code_line(&self, path: &str) -> Option<(usize, Option<Side>, Row)> {
         let segs: Vec<&str> = path.split('/').collect();
         let (j, (f, kind, num)) = segs.iter().enumerate().find_map(|(j, s)| parse_key(s).map(|k| (j, k)))?;
         let side = if segs[j + 1..].contains(&"old") {
-            Side::Old
+            Some(Side::Old)
         } else if segs[j + 1..].contains(&"new") {
-            Side::New
+            Some(Side::New)
         } else {
             match kind {
-                b'o' => Side::Old,
-                b'n' => Side::New,
-                _ => self.copy_side,
+                b'o' => Some(Side::Old),
+                b'n' => Some(Side::New),
+                _ => None,
             }
         };
         let key_side = if kind == b'n' { Side::New } else { Side::Old };
         let r = self.row_of(f, key_side, num)?;
-        Some((f, side, self.row_line(self.rows[r as usize], side)?))
+        Some((f, side, self.rows[r as usize]))
     }
 
     pub fn visible_file(&self) -> usize {
@@ -1948,12 +1954,12 @@ impl DiffState {
         }
     }
 
-    pub(crate) fn set_viewport(&self, r: [f32; 4]) {
-        self.view_w.set(r[2]);
+    pub(crate) fn set_viewport(&self, width: f32, advance: f32) {
+        self.viewport.set((width, advance));
     }
 
     pub(crate) fn view_width(&self) -> f32 {
-        self.view_w.get()
+        self.viewport.get().0
     }
 
     /// The virtual list's visible row range changed to `rows`: returns `(reported_file, sticky_changed)`.

@@ -84,7 +84,7 @@ pub(super) fn picker(s: &App, k: &Kit) -> Option<El> {
             .gap(8.0)
             .items_center()
             .radius(radius::BUTTON)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            .on_press(move |s: &mut App, tx: &mut Tx| {
                 s.picker.sel = i;
                 s.picker_go(false, tx);
             });

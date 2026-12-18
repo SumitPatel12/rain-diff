@@ -316,8 +316,8 @@ fn a_find_letter_builds_only_the_rows_whose_marks_change() {
     let c = key_counts(&mut rt, text("r"), Mods::default());
     assert_eq!(
         (c.commits, c.line_rows, c.fold_rows),
-        (1, 12, 0),
-        "the 12 built rows that hold vouche, {c:?}"
+        (1, 11, 0),
+        "the 11 built rows that hold vouche, {c:?}"
     );
     let c = key_counts(&mut rt, text("#"), Mods::default());
     assert!(rt.state.find.hits.is_empty(), "no line holds voucher#");

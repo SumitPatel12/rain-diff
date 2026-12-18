@@ -111,7 +111,7 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
                     .cursor(rune::Cursor::Pointer)
                     .child(text("One at a time").font(TYPE.micro).color(look.r.accent).a11y_hidden()),
             )
-            .on_press_tx(|s: &mut App, tx: &mut Tx| s.toggle_reader_mode(tx))
+            .on_press(|s: &mut App, tx: &mut Tx| s.toggle_reader_mode(tx))
         }))
         .child(row().grow(1.0).a11y_hidden())
         .child(

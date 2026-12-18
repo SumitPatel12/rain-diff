@@ -283,7 +283,7 @@ pub(super) fn status_bar(s: &App, look: &Look, layer: &mut Vec<El>) -> El {
                     .items_center()
                     .radius(radius::SMALL)
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(|s: &mut App, tx: &mut Tx| s.next_waiting(tx)),
+                    .on_press(|s: &mut App, tx: &mut Tx| s.next_waiting(tx)),
             )
             .child(
                 text(format!("{waiting} waiting"))

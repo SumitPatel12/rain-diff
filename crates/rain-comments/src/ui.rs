@@ -562,7 +562,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 .px(8.0)
                 .gap(8.0)
                 .center_y()
-                .child(k.interactive(toggle.radius(8.0)).on_press_tx(fire(CardAction::Toggle)));
+                .child(k.interactive(toggle.radius(8.0)).on_press(fire(CardAction::Toggle)));
             head = self.chips(head, k, &fire);
             if (self.focused || self.hovered) && (confirmable(t) || takes_dispositions(t)) {
                 head = head.child(self.dispositions(k, &fire, !t.is_open()));
@@ -662,7 +662,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 1.0,
                 1.0,
             )
-            .on_press_tx(fire(CardAction::Toggle)),
+            .on_press(fire(CardAction::Toggle)),
         );
         card = card.child(head.role("group").label("Thread head"));
         if self.dismissing {
@@ -719,7 +719,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                         0.0,
                         ROW_PAD,
                     )
-                    .on_press_tx(fire(CardAction::EditMessage(m.id.clone()))),
+                    .on_press(fire(CardAction::EditMessage(m.id.clone()))),
                 );
             }
             let line = rune::el()
@@ -777,7 +777,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                             0.0,
                             ROW_PAD,
                         )
-                        .on_press_tx(fire(CardAction::CancelAnswer)),
+                        .on_press(fire(CardAction::CancelAnswer)),
                     ),
             );
         }
@@ -828,30 +828,30 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             .as_ref()
             .is_some_and(|a| matches!(a.status, AnswerStatus::Failed | AnswerStatus::Timeout | AnswerStatus::Cancelled))
         {
-            actions = actions.child(small_button(k, "retry-answer", "Retry", None, true).on_press_tx(fire(CardAction::Retry)));
+            actions = actions.child(small_button(k, "retry-answer", "Retry", None, true).on_press(fire(CardAction::Retry)));
         }
-        actions = actions.child(small_button(k, "reply-btn", "Reply", Some("r"), true).on_press_tx(fire(CardAction::OpenReply)));
+        actions = actions.child(small_button(k, "reply-btn", "Reply", Some("r"), true).on_press(fire(CardAction::OpenReply)));
         let ask = if takes_dispositions(t) {
             CardAction::Disposition(Disposition::Ask)
         } else {
             CardAction::AskReply
         };
-        actions = actions.child(small_button(k, "ask-btn", "Ask", Some("?"), true).on_press_tx(fire(ask)));
+        actions = actions.child(small_button(k, "ask-btn", "Ask", Some("?"), true).on_press(fire(ask)));
         actions = if t.is_open() {
             actions.child(
                 small_button(k, "resolve-btn", "Resolve", None, true)
                     .min_w(STATE_BUTTON_W)
-                    .on_press_tx(fire(CardAction::Resolve)),
+                    .on_press(fire(CardAction::Resolve)),
             )
         } else {
             actions.child(
                 small_button(k, "reopen-btn", "Reopen", None, true)
                     .min_w(STATE_BUTTON_W)
-                    .on_press_tx(fire(CardAction::Reopen)),
+                    .on_press(fire(CardAction::Reopen)),
             )
         };
         if t.messages.iter().all(|m| is_mine(m.author.as_deref())) {
-            actions = actions.child(small_button(k, "delete-btn", "Delete", None, true).on_press_tx(fire(CardAction::Delete)));
+            actions = actions.child(small_button(k, "delete-btn", "Delete", None, true).on_press(fire(CardAction::Delete)));
         }
         actions = actions.child(rune::el().grow(1.0).a11y_hidden());
         if confirmable(t) || takes_dispositions(t) {
@@ -904,11 +904,11 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 r = r.child(
                     small_button(k, "cancel-answer", "✕", None, false)
                         .label("Cancel the answer")
-                        .on_press_tx(fire(CardAction::CancelAnswer)),
+                        .on_press(fire(CardAction::CancelAnswer)),
                 );
             }
             Some(AnswerStatus::Failed | AnswerStatus::Timeout | AnswerStatus::Cancelled) => {
-                r = r.child(small_button(k, "retry-answer", "Retry", None, true).on_press_tx(fire(CardAction::Retry)));
+                r = r.child(small_button(k, "retry-answer", "Retry", None, true).on_press(fire(CardAction::Retry)));
             }
             _ => {}
         }
@@ -929,9 +929,9 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                 .role("group")
                 .label("Addressed?")
                 .gap(4.0)
-                .child(small_button(k, "confirm-btn", "Confirm addressed", Some("a"), true).on_press_tx(fire(CardAction::Confirm)));
+                .child(small_button(k, "confirm-btn", "Confirm addressed", Some("a"), true).on_press(fire(CardAction::Confirm)));
             if with_reopen {
-                r = r.child(small_button(k, "reopen-btn", "Reopen", None, false).on_press_tx(fire(CardAction::Reopen)));
+                r = r.child(small_button(k, "reopen-btn", "Reopen", None, false).on_press(fire(CardAction::Reopen)));
             }
             return r;
         }
@@ -965,7 +965,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                     } else {
                         CardAction::Disposition(d)
                     };
-                    k.interactive(chip).focusable(true).on_press_tx(fire(action))
+                    k.interactive(chip).focusable(true).on_press(fire(action))
                 }),
         )
     }
@@ -1020,14 +1020,16 @@ fn avatar(who: &str, look: &CardLook, picture: Option<Image>) -> El {
 pub fn avatar_sized(who: &str, look: &CardLook, picture: Option<Image>, size: f32) -> El {
     let (bg, fg) = if who == "you" { look.you } else { look.agent };
     if let Some(p) = picture {
-        return el()
-            .key("avatar")
-            .size(size, size)
-            .radius(size / 2.0)
-            .clip_rounded(size / 2.0)
-            .fill(bg)
-            .pixels_fit(p.pixels(), SurfaceFit::Fill)
-            .a11y_hidden();
+        // Reuse the picture's visual state when its thread is rebuilt on a cursor move.
+        let key = rune::memo::digest(&("rain-avatar", p.id(), size.to_bits(), [bg.r, bg.g, bg.b, bg.a].map(f32::to_bits)));
+        return rune::memo::cached(key, || {
+            el().key("avatar")
+                .size(size, size)
+                .radius(size / 2.0)
+                .fill(bg)
+                .pixels_fit(p.pixels(), SurfaceFit::Fill)
+                .a11y_hidden()
+        });
     }
     let letter = who
         .trim_start_matches('@')
@@ -1086,7 +1088,7 @@ where
         .child(text("Dismiss because").font(k.ty.small_medium).color(k.c.text_muted));
     for reason in DismissReason::ALL {
         let key = format!("dismiss-{}", reason.label().replace(' ', "-"));
-        r = r.child(small_button(k, &key, reason.label(), None, true).on_press_tx(fire(CardAction::Dismiss(reason))));
+        r = r.child(small_button(k, &key, reason.label(), None, true).on_press(fire(CardAction::Dismiss(reason))));
     }
     r
 }
@@ -1150,8 +1152,8 @@ where
         .child(
             row()
                 .gap(6.0)
-                .child(small_button(k, "attach-btn", "Attach here", None, true).on_press_tx(fire(CardAction::Attach)))
-                .child(small_button(k, "close-orphan-btn", "Close…", None, true).on_press_tx(fire(CardAction::CloseOrphan))),
+                .child(small_button(k, "attach-btn", "Attach here", None, true).on_press(fire(CardAction::Attach)))
+                .child(small_button(k, "close-orphan-btn", "Close…", None, true).on_press(fire(CardAction::CloseOrphan))),
         )
 }
 
@@ -1491,7 +1493,7 @@ impl<S: 'static> Composer<S> {
                         })
                         .child(text("Blocking").font(k.ty.small).color(k.c.text_base).a11y_hidden());
                     if let Some(f) = self.on_blocking.clone() {
-                        sw = sw.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx));
+                        sw = sw.on_press(move |s: &mut S, tx: &mut Tx| f(s, tx));
                     }
                     top = top.child(sw);
                 }
@@ -1521,7 +1523,7 @@ impl<S: 'static> Composer<S> {
                         .focusable(true)
                         .child(rune::icon(&EXPAND, 14.0).color(k.c.text_muted)),
                 )
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx)),
+                .on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)),
             );
             has_top = true;
         }
@@ -1555,14 +1557,14 @@ impl<S: 'static> Composer<S> {
             let mut foot = row().key("footer").w_full().gap(8.0).center_y();
             if let Some(f) = self.on_suggest.clone() {
                 foot = foot
-                    .child(small_button(k, "suggest-btn", "+ suggestion", None, false).on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx)));
+                    .child(small_button(k, "suggest-btn", "+ suggestion", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
             }
             if shown_mode == Some(ComposerMode::Comment) {
                 foot = foot.child(text("Type @claude to send it as a question").font(k.ty.small).color(k.c.text_faint));
             }
             foot = foot.child(rune::el().grow(1.0));
             if let Some(f) = self.on_cancel.clone() {
-                foot = foot.child(small_button(k, "cancel-btn", "Cancel", None, false).on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx)));
+                foot = foot.child(small_button(k, "cancel-btn", "Cancel", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
             }
             let label = if shown_mode == Some(ComposerMode::Question) {
                 "Ask"
@@ -1588,7 +1590,7 @@ impl<S: 'static> Composer<S> {
                     k.c.contrast_pressed,
                 )
                 .press_scale(0.97)
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| send(s, tx)),
+                .on_press(move |s: &mut S, tx: &mut Tx| send(s, tx)),
             );
             e = e.child(foot);
         }
@@ -1640,7 +1642,7 @@ fn mode_switch<S: 'static>(k: &Kit, m: ComposerMode, on_mode: Option<ModeFn<S>>)
             k.interactive(t)
         };
         if let Some(f) = on_mode.clone() {
-            t = t.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, mode, tx));
+            t = t.on_press(move |s: &mut S, tx: &mut Tx| f(s, mode, tx));
         }
         seg = seg.child(t);
     }
@@ -1674,7 +1676,7 @@ fn kind_menu<S: 'static>(
             .child(text("▾").font(k.ty.small).color(k.c.text_muted).a11y_hidden()),
     );
     if let Some(f) = on_menu.clone() {
-        b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx));
+        b = b.on_press(move |s: &mut S, tx: &mut Tx| f(s, tx));
     }
     if !open {
         return b;
@@ -1716,7 +1718,7 @@ fn kind_menu<S: 'static>(
                 ),
         );
         if let Some(f) = on_kind.clone() {
-            item = item.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, kd, tx));
+            item = item.on_press(move |s: &mut S, tx: &mut Tx| f(s, kd, tx));
         }
         list = list.child(item);
     }

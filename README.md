@@ -29,7 +29,7 @@ source below.
 
 ## Build and run
 
-Rust 1.95.0 (pinned in `rust-toolchain.toml`), Windows + MSVC. Rune is a git dependency pinned to one revision.
+Rust 1.99.1 (pinned in `rust-toolchain.toml`), Windows + MSVC. Rune is a git dependency pinned to one revision.
 
 ```powershell
 cargo build --release -p rain                          # target\release\Rain.exe (thin LTO, stripped)

@@ -90,10 +90,8 @@ pub(crate) fn register(app: &mut rune::App<App>, main: AppHandle<App>) {
         min_size: Some((420.0, 220.0)),
         ..AppSpec::new("Rain · Intent", (640.0, 420.0), NoteWindow::default, view)
     };
-    let spec = WindowSpec::from_app("note", design::watch(rune::App::new(spec).on_close(on_close))).options(WindowOptions {
-        visible: false,
-        ..WindowOptions::default()
-    });
+    let spec = WindowSpec::from_app("note", design::watch(rune::App::new(spec).on_close(on_close)))
+        .options(WindowOptions::default().visible(false));
     let window = app.window(spec);
     let _ = HANDLES.set(Handles { window, main });
 }

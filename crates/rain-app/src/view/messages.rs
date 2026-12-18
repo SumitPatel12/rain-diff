@@ -175,7 +175,7 @@ pub(crate) fn snackbar(key: &str, msg: String, action: Option<Action>, help: Str
                 .cursor(Cursor::Pointer)
                 .hover(surf.bar.alpha(0.08))
                 .child(text(label).font(TYPE.strong).color(r.on_accent).a11y_hidden())
-                .on_press_tx(f),
+                .on_press(f),
         );
     }
     b

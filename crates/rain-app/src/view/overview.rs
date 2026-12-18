@@ -412,7 +412,7 @@ fn not_covered_files(s: &App, k: &Kit) -> El {
                 .font(k.ty.mono)
                 .color(k.c.text_muted)
                 .cursor(rune::Cursor::Pointer)
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx)),
+                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx)),
         );
     }
     if files.len() > 60 {
@@ -837,7 +837,7 @@ pub(super) fn cite_chip(label: String, help: String, file: Option<String>, c: &C
         .control_size(ControlSize::Small)
         .disabled(file.is_none())
         .help(help)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             s.close_peek();
             s.goto_cite(&path, lines, side, tx)
         })

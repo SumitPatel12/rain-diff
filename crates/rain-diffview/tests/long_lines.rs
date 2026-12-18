@@ -283,10 +283,15 @@ fn a_cut_line_says_how_much_is_not_drawn_and_a_normal_line_says_nothing() {
 fn sideways_scrolling_reaches_the_cut_and_keeps_the_note_in_view() {
     let mut rt = runtime(file("a.txt", 200_000, false));
     let rows = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("rows")).unwrap().rect;
-    let drawn = LINE_CAP as f32 * 7.8;
+    let font = rune::TextStyle {
+        size: 13.0,
+        line_height: 20.0,
+        ..Kit::neutral(true).ty.mono
+    };
+    let drawn = LINE_CAP as f32 * rune::text::advance("0", font);
     assert!(
         rows[2] > drawn && rows[2] < drawn + 400.0,
-        "the list is as wide as the drawn part: {}",
+        "the list is as wide as the drawn part ({drawn}): {}",
         rows[2]
     );
     rt.update(|_, tx| {

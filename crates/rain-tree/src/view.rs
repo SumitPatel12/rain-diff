@@ -454,7 +454,7 @@ fn chip<S: 'static>(
             .focus_ring(1.0, 1.0, c.border_active)
             .children(parts)
             .child(text(label).font(k.ty.text_xsmall_medium).color(c.text_base).a11y_hidden())
-            .on_press_tx(press);
+            .on_press(press);
         return k.interactive(e);
     }
     let mut boxed = row().key("box").size(14.0, 14.0).center().radius(3.0).a11y_hidden();
@@ -479,7 +479,7 @@ fn chip<S: 'static>(
         .child(boxed)
         .child(text(label).font(k.ty.ui).color(c.text_base).a11y_hidden())
         .child(el().grow(1.0).a11y_hidden())
-        .on_press_tx(press);
+        .on_press(press);
     k.interactive(e)
 }
 
@@ -603,7 +603,7 @@ fn group_bar<S: 'static>(st: &TreeState, tag: FileTag, k: &Kit, hooks: &Rc<Hooks
                 .a11y_hidden(),
         );
     if !done {
-        button = k.interactive(button.on_press_tx(move |s: &mut S, tx: &mut Tx| h.mark_group(s, tag, tx)));
+        button = k.interactive(button.on_press(move |s: &mut S, tx: &mut Tx| h.mark_group(s, tag, tx)));
     }
     row()
         .key("group-bar")
@@ -714,11 +714,9 @@ fn lead_tags(e: Option<&FileEntry>, k: &Kit) -> El {
 }
 
 fn rows<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, icons: Option<GetIcons<S>>) -> El {
-    let style = TreeStyle {
-        guides: false,
-        row_height: ROW_HEIGHT,
-        ..TreeStyle::from_kit(k)
-    };
+    let mut style = TreeStyle::from_kit(k);
+    style.guides = false;
+    style.row_height = ROW_HEIGHT;
     let get = hooks.get;
     let kit = Rc::new(k.clone());
     let h = hooks.clone();
@@ -798,7 +796,7 @@ fn rows<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, icons: Option
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 let m = &mut (h2.get_mut)(s).model;
                 let plain = m.click(&press_id, tx.mods());
                 if openable && plain {

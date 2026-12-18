@@ -26,7 +26,7 @@ impl Activate for El {
     fn on_activate_tx(self, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
         let f = Rc::new(f);
         let press = f.clone();
-        self.on_press_tx(move |s: &mut App, tx: &mut Tx| press(s, tx))
+        self.on_press(move |s: &mut App, tx: &mut Tx| press(s, tx))
             .on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
                 if ev.key != Key::Enter || ev.mods != Mods::default() || s.holds_every_key() {
                     return false;
@@ -89,7 +89,7 @@ pub(crate) fn match_ink(k: &Kit) -> Color {
 
 /// A row's label with the letters its query matched (`marks`, byte ranges) in [`match_ink`].
 /// Painted over the shaped text: a styled span could shape the label again and move its glyphs.
-pub(crate) fn matched(label: impl Into<String>, marks: &[Range<usize>], k: &Kit) -> El {
+pub(crate) fn matched(label: impl rune::IntoTextStr, marks: &[Range<usize>], k: &Kit) -> El {
     let ink = match_ink(k);
     text(label).font(TYPE.ui).color(k.c.text_base).text_highlights(
         marks

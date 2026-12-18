@@ -86,7 +86,7 @@ pub(super) fn palette_overlay(s: &App, k: &Kit) -> El {
             .gap(10.0)
             .items_center()
             .radius(radius::BUTTON)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            .on_press(move |s: &mut App, tx: &mut Tx| {
                 s.palette.sel = i;
                 palette::run_selected(s, tx);
             })

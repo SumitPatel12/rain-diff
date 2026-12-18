@@ -1,5 +1,5 @@
-//! The app's icon: on Windows the exe's embedded one (resource 1) for the title bar and taskbar,
-//! which winit does not pick up by itself; on macOS the Dock's, which a bare binary lacks.
+//! The app's icon: on Windows the exe's embedded one (resource 1) for the title bar and taskbar.
+//! On macOS set the Dock icon explicitly when running a bare binary.
 
 #[cfg(windows)]
 pub fn apply(window: &rune::WindowHandle) {

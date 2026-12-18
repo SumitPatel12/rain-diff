@@ -63,7 +63,7 @@ pub(super) fn presence_dot(s: &App, k: &Kit) -> El {
             .items_center()
             .radius(k.radius.sm),
     )
-    .on_press_tx(|s: &mut App, tx: &mut Tx| s.toggle_conversation(tx))
+    .on_press(|s: &mut App, tx: &mut Tx| s.toggle_conversation(tx))
     .child(dot(presence_color(state, k), 8.0).key("presence-dot"))
     .child(text(short).font(k.ty.small).color(k.c.text_muted).a11y_hidden())
 }
@@ -395,7 +395,7 @@ fn thread_row(s: &App, t: &Thread, section: Section, k: &Kit) -> El {
         // Each thread is its own card on the island, so neighbours never run together.
         .fill(surf.card_head)
         .border(1.0, surf.card_border)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| s.show_thread(&id, tx))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.show_thread(&id, tx))
         .child(top);
     c = if open {
         c.child(col().key(format!("conv-full-{}", t.id)).w_full().child(chain(s, t, k)))

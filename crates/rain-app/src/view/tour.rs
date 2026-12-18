@@ -313,7 +313,7 @@ fn findings(s: &App, i: usize, k: &Kit) -> El {
                 .w_full()
                 .gap(6.0)
                 .items_center()
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| s.goto_thread(&id, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_thread(&id, tx))
                 .child(
                     row()
                         .px(5.0)
@@ -361,7 +361,7 @@ fn end(s: &App, k: &Kit) -> El {
                     .items_center()
                     .radius(k.radius.sm),
             )
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| s.tour_jump(g, tx))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.tour_jump(g, tx))
             .child(text(name.to_owned()).font(k.ty.ui).color(k.c.text_base))
             .child(text(dir.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink()),
         );

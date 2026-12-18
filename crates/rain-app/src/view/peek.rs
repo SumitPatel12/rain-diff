@@ -220,7 +220,7 @@ fn foot(k: &Kit) -> El {
                 k.c.contrast_hover,
                 k.c.contrast_pressed,
             )
-            .on_press_tx(|s: &mut App, tx: &mut Tx| s.peek_jump(tx)),
+            .on_press(|s: &mut App, tx: &mut Tx| s.peek_jump(tx)),
         )
         .child(
             outline("peek-popout", "Pop out", None, 24.0, k)

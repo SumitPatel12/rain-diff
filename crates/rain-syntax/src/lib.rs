@@ -1,5 +1,5 @@
 //! Syntax highlighting for the diff view behind a [`rune_kit::syntax::Highlighter`], coloured by
-//! a [`Palette`] (GitHub-like, Everforest or Gruvbox): rune-kit's linear scanners (plus a C# extension) where they fit,
+//! a [`Palette`] (GitHub-like, Everforest or Gruvbox): rune-kit's linear scanners where they fit,
 //! syntect grammars (two-face's extended set, Oniguruma regexes) for the rest; see [`engine`].
 //!
 //! syntect scopes are classified into ten [`Token`]s by one syntect theme whose foreground colours are
@@ -23,7 +23,7 @@ pub mod fast;
 #[doc(hidden)]
 pub mod samples;
 
-/// The bytes of a source the highlighter colours, as in rune-kit (cut at a line end).
+/// The bytes of a source the highlighter colours, cut at a line end to bound each diff chunk.
 pub const MAX_BYTES: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -113,6 +113,11 @@ impl Palette {
             Syntax::Type,
             Syntax::Function,
             Syntax::Property,
+            Syntax::Variable,
+            Syntax::Parameter,
+            Syntax::Operator,
+            Syntax::Regex,
+            Syntax::Attribute,
             Syntax::Punctuation,
         ]
         .into_iter()
@@ -205,7 +210,13 @@ fn fast_engine(key: &str) -> Option<Engine> {
     match key.to_ascii_lowercase().as_str() {
         "cs" => Some(Engine::CSharp),
         "scss" => Some(Engine::Scss),
-        _ => rune_kit::syntax::known(key).then_some(Engine::Builtin),
+        // Rune's known() now accepts arbitrary tags through its auto lexer. Keep the
+        // chunk-aware fast path limited to the grammars Rain knows how to resume.
+        "js" | "javascript" | "jsx" | "mjs" | "cjs" | "ts" | "typescript" | "mts" | "cts" | "tsx" | "json" | "jsonc" | "json5" | "rust"
+        | "rs" | "swift" | "go" | "golang" | "python" | "py" | "python3" | "py3" | "pyi" | "css" | "bash" | "sh" | "shell" | "zsh"
+        | "shellscript" | "html" | "htm" | "xhtml" | "xml" | "svg" | "sql" | "postgres" | "postgresql" | "mysql" | "sqlite" | "yaml"
+        | "yml" | "diff" | "patch" => Some(Engine::Builtin),
+        _ => None,
     }
 }
 
@@ -283,8 +294,7 @@ pub fn find_syntax(lang: &str) -> Option<&'static SyntaxReference> {
 /// How much a highlighter may spend per chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mode {
-    /// Linear scanners wherever one fits (rune-kit's, and [`fast`] for C# and SCSS), syntect for the
-    /// rest. The diff view's default: 128 lines of C# cost ~0.1 ms instead of ~6 ms.
+    /// Rune lexers for supported diff languages, syntect for the rest. The diff view's default.
     Fast,
     /// syntect wherever it knows the language: richer scopes, ~50-180 µs a line.
     Rich,
@@ -294,9 +304,9 @@ pub enum Mode {
 pub enum Engine {
     /// rune-kit's linear scanners for a language they know.
     Builtin,
-    /// rune-kit's TypeScript scanner extended for C# ([`fast::csharp`]).
+    /// rune-kit's C# lexer ([`fast::csharp`]).
     CSharp,
-    /// rune-kit's CSS scanner extended for SCSS ([`fast::scss`]).
+    /// rune-kit's SCSS lexer ([`fast::scss`]).
     Scss,
     Syntect(&'static SyntaxReference),
     None,
@@ -309,8 +319,12 @@ pub fn engine(mode: Mode, lang: Option<&str>) -> Engine {
     let Some(key) = lang.and_then(language_key) else {
         return Engine::None;
     };
-    let syntect = || find_syntax(&key).map(Engine::Syntect);
-    let fast = || fast_engine(&key);
+    engine_for_key(mode, &key)
+}
+
+fn engine_for_key(mode: Mode, key: &str) -> Engine {
+    let syntect = || find_syntax(key).map(Engine::Syntect);
+    let fast = || fast_engine(key);
     let found = match mode {
         Mode::Fast => fast().or_else(syntect),
         Mode::Rich => syntect().or_else(fast),
@@ -326,7 +340,10 @@ fn kind_token(k: Syntax) -> Option<Token> {
         Syntax::Comment => Token::Comment,
         Syntax::Type => Token::Type,
         Syntax::Function => Token::Function,
-        Syntax::Property => Token::Variable,
+        Syntax::Property | Syntax::Variable | Syntax::Parameter => Token::Variable,
+        Syntax::Operator => Token::Keyword,
+        Syntax::Regex => Token::String,
+        Syntax::Attribute => Token::Attribute,
         Syntax::Punctuation => Token::Punctuation,
         _ => return None,
     })
@@ -431,7 +448,9 @@ impl std::fmt::Debug for Carry {
 pub fn highlight_from(mode: Mode, palette: Palette, lang: Option<&str>, code: &str, from: &Carry) -> (Vec<Highlight>, Carry) {
     let whole = code.len() <= MAX_BYTES;
     let code = capped(code);
-    let key = lang.and_then(language_key);
+    let Some(key) = lang.and_then(language_key) else {
+        return (Vec::new(), Carry::default());
+    };
     let open = from.opener();
     let joined;
     let text = if open.is_empty() {
@@ -440,20 +459,17 @@ pub fn highlight_from(mode: Mode, palette: Palette, lang: Option<&str>, code: &s
         joined = [open, code].concat();
         &joined
     };
-    let mut out = match engine(mode, lang) {
+    let (mut out, continuation) = match engine_for_key(mode, &key) {
         Engine::Syntect(s) => {
             let (toks, end) = tokens_from(s, code, from.resume());
             let out = toks.into_iter().map(|(r, t)| (r, Paint::Color(palette.color(t)))).collect();
             let end = end.filter(|_| whole).map(|r| Carry(Some(Arc::new(Open::Syntect(r)))));
             return (out, end.unwrap_or_default());
         }
-        Engine::Builtin => rune_kit::syntax::builtin(key.as_deref(), text),
-        Engine::CSharp => fast::csharp(text),
-        Engine::Scss => fast::scss(text),
-        Engine::None => return (rune_kit::syntax::builtin(lang, code), Carry::default()),
+        Engine::Builtin | Engine::CSharp | Engine::Scss => fast::scan(&key, text),
+        Engine::None => return (Vec::new(), Carry::default()),
     };
-    let templates = key.as_deref().is_some_and(fast::has_templates);
-    let end = match fast::left_open(text, &out, templates).filter(|_| whole) {
+    let end = match continuation.filter(|_| whole) {
         Some(o) if o == open => from.clone(),
         Some(o) => Carry(Some(Arc::new(Open::Scan(o.into())))),
         None => Carry::default(),

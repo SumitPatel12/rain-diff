@@ -4,9 +4,9 @@
 use rain_core::FileTag;
 use rain_tree::sample::sample;
 use rain_tree::{FileIcons, TREE_KEY, TreeFilter, TreeState, TreeView};
+use rune::rune_json::Value;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, col};
 use rune_kit::Kit;
-use serde_json::Value;
 
 struct App {
     tree: TreeState,

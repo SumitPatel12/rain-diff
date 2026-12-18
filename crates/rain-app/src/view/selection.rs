@@ -15,8 +15,6 @@ use crate::app::{App, ComposeMode};
 const GAP: f32 = 6.0;
 /// The toolbar's size before it has been laid out.
 const BAR: [f32; 2] = [239.0, 28.0];
-/// A diff row's line, without the widgets under it.
-const LINE_H: f32 = 20.0;
 /// The top of the diff column a file header (sticky or not) may cover.
 const HEAD_H: f32 = 44.0;
 
@@ -61,13 +59,18 @@ fn selection_boxes(s: &App, cx: &Cx<App>, width: f32) -> Option<Boxes> {
         (*rects.first()?, *rects.last()?, false)
     } else {
         let sel = a.selection()?;
-        let rows = [sel.start, sel.end].map(|at| a.row_of_line(sel.file, at));
-        let last = rows.iter().flatten().max()?;
-        let r = cx.window_layout(&a.row_key(*last as usize)?)?;
+        let (last, side) = [sel.start, sel.end]
+            .into_iter()
+            .filter_map(|at| a.row_of_line(sel.file, at).map(|row| (row, at.side)))
+            .max_by_key(|&(row, _)| row)?;
+        let key = a.row_key(last as usize)?;
+        let r = cx.window_layout(&key)?;
+        // Use the wrapped code height, excluding any thread cards below the line.
+        let height = cx.layout_size_in(&key, "line").map_or(r[3], |size| size[1]);
         // By the line numbers that were clicked: the new half of a split row starts mid-way.
-        let half = a.layout(sel.file) == Layout::Split && sel.end.side == Side::New;
+        let half = a.layout(sel.file) == Layout::Split && side == Side::New;
         let left = r[0] + if half { r[2] / 2.0 } else { 0.0 } + 8.0;
-        let by = [left, r[1], width, LINE_H];
+        let by = [left, r[1], width, height];
         (by, by, true)
     };
     let shown = last[1] + last[3] > column[1] + HEAD_H && first[1] < column[1] + column[3];
@@ -144,7 +147,7 @@ fn bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
         .build(k)
         .key("sel-ask");
     let copy = button("Copy", "Ctrl+C".into())
-        .on_press_tx(|s: &mut App, tx: &mut Tx| s.copy_selection(tx))
+        .on_press(|s: &mut App, tx: &mut Tx| s.copy_selection(tx))
         .build(k)
         .key("sel-copy");
     let pill = row().gap(2.0).padding(4.0).items_center().child(comment).child(ask).child(copy);
@@ -209,7 +212,7 @@ fn overview_bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
         )
         .child(
             button("Copy", "Ctrl+C")
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| s.copy_section_selection(&y_id, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.copy_section_selection(&y_id, tx))
                 .build(k)
                 .key("sel-copy"),
         );

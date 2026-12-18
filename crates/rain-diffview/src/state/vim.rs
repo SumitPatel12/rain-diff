@@ -282,13 +282,13 @@ impl DiffState {
     /// Scrolls sideways by the least that shows the cursor's column, plus a margin; to the
     /// start when the column is near it.
     fn reveal_column(&self, r: u32, side: Side, tx: &mut Tx) {
-        let w = self.view_w.get();
+        let (w, adv) = self.viewport.get();
         if self.wraps() || w <= 0.0 {
             return;
         }
         let Some(t) = self.row_text(r, side) else { return };
         let digits = self.digits(self.rows[r as usize].file());
-        let (adv, room) = (crate::view::ADV, w - crate::view::code_left(digits));
+        let room = w - crate::view::code_left(digits);
         let x = self.scroll.get()[2];
         let c = motion::column(t, self.col) as f32 * adv;
         let to = if c < x {
@@ -880,7 +880,7 @@ mod tests {
     fn motions_on_a_minified_line_stay_well_under_a_frame() {
         let line: String = "var a=b.c(d,e)+f[g];".repeat(10_000);
         let mut st = added(&format!("{line}\n{}\n", "x".repeat(200_000)));
-        st.set_viewport([0.0, 0.0, 800.0, 600.0]);
+        st.set_viewport(800.0, 7.8);
         let mut worst = Vec::new();
         for k in ["w", "e", "b", "$", "b", "0", "f]", ";", "50%", "2w"] {
             worst.push((k, timed(&mut st, k)));
