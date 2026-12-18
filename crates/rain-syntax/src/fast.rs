@@ -1,27 +1,49 @@
 //! Bounded Rune highlighting for the diff view's independently cached chunks.
 
+use std::cell::Cell;
+
+use super::{Carry, Open};
 use rune_kit::syntax::{Highlight, Highlighter, Paint, Syntax};
 
-/// Rune returns tokens per line, excluding line endings. When a chunk ends on
-/// a line boundary, lex a digit on the next line in the same pass. Its kind
-/// tells us whether a comment or string continues, even after blank lines.
-/// No probe bytes are returned or charged against the diff's source budget.
-pub(super) fn scan<'a>(lang: &str, code: &'a str) -> (Vec<Highlight>, Option<&'a str>) {
+/// When carrying state across lines, lex one extra digit to detect an open
+/// comment or string, even after blank lines. Exclude it from visible spans.
+pub(super) fn scan(lang: &str, code: &str, from: Option<&Carry>) -> (Vec<Highlight>, Carry) {
     // Rune treats these historical aliases as auto-detected code.
-    let lower = lang.to_ascii_lowercase();
-    let lang = match lower.as_str() {
+    let lower = super::lowercase(lang);
+    let lang = match lower.as_ref() {
         "python3" | "py3" | "pyi" => "python",
         "xhtml" => "html",
         "postgres" | "postgresql" | "mysql" | "sqlite" => "sql",
         lang => lang,
     };
-    let probe;
-    let source = if code.ends_with('\n') {
-        probe = [code, "0"].concat();
-        &probe
-    } else {
-        code
+    let probe = code.ends_with('\n');
+    let Some(from) = from.filter(|from| probe || !from.opener().is_empty()) else {
+        return (tokens(lang, code, code.len()).0, Carry::default());
     };
+    let open = from.opener();
+    // One bounded buffer per highlighting thread. Taking it leaves recursive calls independent.
+    thread_local! { static SOURCE: Cell<String> = const { Cell::new(String::new()) }; }
+    let mut source = SOURCE.take();
+    source.clear();
+    source.reserve(open.len() + code.len() + usize::from(probe));
+    source.push_str(open);
+    source.push_str(code);
+    let end = source.len();
+    if probe {
+        source.push('0');
+    }
+    let (out, continuation) = tokens(lang, &source, end);
+    let carry = match continuation {
+        Some(o) if o == open => from.clone(),
+        Some(o) => Carry(Some(std::sync::Arc::new(Open::Scan(o.into())))),
+        None => Carry::default(),
+    };
+    SOURCE.set(source);
+    (out, carry)
+}
+
+fn tokens<'a>(lang: &str, source: &'a str, end: usize) -> (Vec<Highlight>, Option<&'a str>) {
+    let code = &source[..end];
     let spans = Highlighter::builtin().highlight(Some(lang), source);
     let mut out = Vec::with_capacity(spans.len());
     for (range, paint) in spans.iter() {
@@ -67,7 +89,6 @@ fn opener<'a>(lang: &str, code: &'a str, spans: &[Highlight], paint: Paint) -> O
                 let b = t.as_bytes();
                 let lead = b
                     .iter()
-                    .take(8)
                     .take_while(|c| c.is_ascii_alphabetic() || matches!(c, b'#' | b'$' | b'@'))
                     .count();
                 let &q @ (b'"' | b'\'' | b'`') = b.get(lead)? else { return None };
@@ -80,9 +101,9 @@ fn opener<'a>(lang: &str, code: &'a str, spans: &[Highlight], paint: Paint) -> O
 }
 
 pub fn csharp(code: &str) -> Vec<Highlight> {
-    scan("cs", super::capped(code)).0
+    scan("cs", super::capped(code), None).0
 }
 
 pub fn scss(code: &str) -> Vec<Highlight> {
-    scan("scss", super::capped(code)).0
+    scan("scss", super::capped(code), None).0
 }

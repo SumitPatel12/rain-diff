@@ -5,6 +5,7 @@
 //! syntect scopes are classified into ten [`Token`]s by one syntect theme whose foreground colours are
 //! token indices, so every palette shares the theme and a palette is a lookup table.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
@@ -202,12 +203,12 @@ pub fn warm() -> Duration {
 
 /// Whether [`Mode::Fast`] colours `lang` without syntect, so it needs no [`warm`].
 pub fn fast_covers(lang: Option<&str>) -> bool {
-    lang.and_then(language_key).is_none_or(|key| fast_engine(&key).is_some())
+    lang.and_then(language_key).is_none_or(|key| fast_engine(key).is_some())
 }
 
 /// The linear scanner for a language key, if one fits.
 fn fast_engine(key: &str) -> Option<Engine> {
-    match key.to_ascii_lowercase().as_str() {
+    match lowercase(key).as_ref() {
         "cs" => Some(Engine::CSharp),
         "scss" => Some(Engine::Scss),
         // Rune's known() now accepts arbitrary tags through its auto lexer. Keep the
@@ -264,14 +265,13 @@ fn theme() -> &'static Theme {
 /// The language key for a rune-kit language string (an extension such as `cs` or `tsx`, a fence
 /// word, a file name such as `Dockerfile`, or a path), with the web and .NET aliases applied;
 /// `None` for empty and plain text.
-fn language_key(lang: &str) -> Option<String> {
+fn language_key(lang: &str) -> Option<&str> {
     let name = lang.trim().rsplit(['/', '\\']).next().unwrap_or("");
     let key = match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => ext,
         _ => name.trim_start_matches('.'),
     };
-    let lower = key.to_ascii_lowercase();
-    let key = match lower.as_str() {
+    let key = match lowercase(key).as_ref() {
         "" | "txt" | "text" | "plain" | "plaintext" => return None,
         "cshtml" | "razor" | "vbhtml" => "html",
         "csx" | "csharp" | "c#" => "cs",
@@ -279,15 +279,23 @@ fn language_key(lang: &str) -> Option<String> {
         "csproj" | "props" | "targets" | "resx" | "config" | "xaml" | "nuspec" => "xml",
         _ => key,
     };
-    Some(key.to_owned())
+    Some(key)
+}
+
+fn lowercase(key: &str) -> Cow<'_, str> {
+    if key.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(key.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(key)
+    }
 }
 
 /// The syntect syntax for a rune-kit language string (see [`language_key`]).
 pub fn find_syntax(lang: &str) -> Option<&'static SyntaxReference> {
     let key = language_key(lang)?;
     let set = syntaxes();
-    set.find_syntax_by_extension(&key)
-        .or_else(|| set.find_syntax_by_token(&key))
+    set.find_syntax_by_extension(key)
+        .or_else(|| set.find_syntax_by_token(key))
         .filter(|s| s.name != "Plain Text")
 }
 
@@ -319,7 +327,7 @@ pub fn engine(mode: Mode, lang: Option<&str>) -> Engine {
     let Some(key) = lang.and_then(language_key) else {
         return Engine::None;
     };
-    engine_for_key(mode, &key)
+    engine_for_key(mode, key)
 }
 
 fn engine_for_key(mode: Mode, key: &str) -> Engine {
@@ -368,7 +376,7 @@ pub fn highlight(palette: Palette, lang: Option<&str>, code: &str) -> Vec<Highli
 /// `code`'s highlights: sorted, non-overlapping byte ranges painted from `palette`. Thread-safe,
 /// so a worker can highlight ahead of the view. See [`engine`] for which engine runs.
 pub fn highlight_with(mode: Mode, palette: Palette, lang: Option<&str>, code: &str) -> Vec<Highlight> {
-    highlight_from(mode, palette, lang, code, &Carry::default()).0
+    highlight_chunk(mode, palette, lang, code, None).0
 }
 
 /// Whether `mode` colours `lang` with syntect, which costs milliseconds a chunk: work for a
@@ -446,35 +454,26 @@ impl std::fmt::Debug for Carry {
 /// (what those lines' own call returned) and returns the state `code` ends in. `code` is whole
 /// lines. Past [`MAX_BYTES`] the end state is unknown, so it comes back fresh.
 pub fn highlight_from(mode: Mode, palette: Palette, lang: Option<&str>, code: &str, from: &Carry) -> (Vec<Highlight>, Carry) {
-    let whole = code.len() <= MAX_BYTES;
+    highlight_chunk(mode, palette, lang, code, Some(from))
+}
+
+fn highlight_chunk(mode: Mode, palette: Palette, lang: Option<&str>, code: &str, from: Option<&Carry>) -> (Vec<Highlight>, Carry) {
+    let whole = from.is_some() && code.len() <= MAX_BYTES;
     let code = capped(code);
     let Some(key) = lang.and_then(language_key) else {
         return (Vec::new(), Carry::default());
     };
-    let open = from.opener();
-    let joined;
-    let text = if open.is_empty() {
-        code
-    } else {
-        joined = [open, code].concat();
-        &joined
-    };
-    let (mut out, continuation) = match engine_for_key(mode, &key) {
+    let (mut out, end) = match engine_for_key(mode, key) {
         Engine::Syntect(s) => {
-            let (toks, end) = tokens_from(s, code, from.resume());
+            let (toks, end) = tokens_from(s, code, from.and_then(Carry::resume));
             let out = toks.into_iter().map(|(r, t)| (r, Paint::Color(palette.color(t)))).collect();
             let end = end.filter(|_| whole).map(|r| Carry(Some(Arc::new(Open::Syntect(r)))));
             return (out, end.unwrap_or_default());
         }
-        Engine::Builtin | Engine::CSharp | Engine::Scss => fast::scan(&key, text),
+        Engine::Builtin | Engine::CSharp | Engine::Scss => fast::scan(key, code, from),
         Engine::None => return (Vec::new(), Carry::default()),
     };
-    let end = match continuation.filter(|_| whole) {
-        Some(o) if o == open => from.clone(),
-        Some(o) => Carry(Some(Arc::new(Open::Scan(o.into())))),
-        None => Carry::default(),
-    };
-    let n = open.len();
+    let n = from.map_or(0, |c| c.opener().len());
     out.retain_mut(|(r, p)| {
         if let Paint::Kind(k) = *p
             && let Some(t) = kind_token(k)
@@ -484,7 +483,7 @@ pub fn highlight_from(mode: Mode, palette: Palette, lang: Option<&str>, code: &s
         *r = r.start.saturating_sub(n)..r.end.saturating_sub(n);
         r.start < r.end
     });
-    (out, end)
+    (out, if whole { end } else { Carry::default() })
 }
 
 fn styler() -> &'static Styler<'static> {
