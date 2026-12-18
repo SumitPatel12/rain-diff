@@ -1,6 +1,6 @@
 # Reproducing the Design Mode review
 
-[After fixes](after.md) · [Report](../2026-12-design-mode.md) · [Git coverage](coverage.md) · [Timings](timings.md) · [Raw Rain](rain.txt) · [Raw Rune](rows.txt) · [Raw syntax](syntax.txt) · [Work counts and QA](counts.txt)
+[CPU and Metal follow-up](latency/README.md) · [After fixes](after.md) · [Report](../2026-12-design-mode.md) · [Git coverage](coverage.md) · [Timings](timings.md) · [Raw Rain](rain.txt) · [Raw Rune](rows.txt) · [Raw syntax](syntax.txt) · [Work counts and QA](counts.txt)
 
 Apple M3 Pro, 18 GiB, macOS 27.2.1. Separate clean Git archives, locked dependencies, native release profiles and each revision's own toolchain. The standalone release probes used rustc 1.99.1 with optimization level 3 and ThinLTO. Runs were serial, without simultaneous benchmark builds. Machine scheduling, frequency, ambient load and thermal conditions were uncontrolled.
 
