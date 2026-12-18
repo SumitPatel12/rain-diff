@@ -19,7 +19,7 @@ impl Design {
     }
 
     pub(crate) fn key<S: Inspectable>(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        let inspect = ev.is_command('i') || (cfg!(target_os = "macos") && ev.mods.cmd && tx.key_base() == Some('i'));
+        let inspect = ev.is_command('i') || (ev.mods.cmd && tx.key_base() == Some('i'));
         if ev.mods.alt && !ev.mods.shift && inspect {
             if !tx.key_repeat() {
                 self.toggle();

@@ -93,11 +93,12 @@ fn palette_action_modes_and_modifier_release() {
 }
 
 #[test]
-fn paused_escape_goes_to_the_app_first_and_idle_modifiers_do_not_commit() {
+fn paused_escape_goes_to_the_app_first_and_idle_keys_do_not_commit() {
     let mut rt = runtime(app(story(), true));
     let (x, y) = rt.find("finish-review").unwrap();
     toggle(&mut rt);
     settle(&mut rt);
+    rt.check_live_only(false);
     let commits = rune::commit_generation();
     for pressed in [true, false] {
         let key = Key::Modifier {
@@ -113,10 +114,12 @@ fn paused_escape_goes_to_the_app_first_and_idle_modifiers_do_not_commit() {
             },
         );
     }
+    typed(&mut rt, "xq");
+    press(&mut rt, Key::Command('j'), ctrl());
     assert_eq!(
         rune::commit_generation(),
         commits,
-        "a modifier that changes nothing leaves the view alone"
+        "a key that changes nothing leaves the view alone"
     );
     typed(&mut rt, " ");
     rt.pointer_down(x, y);
@@ -129,4 +132,23 @@ fn paused_escape_goes_to_the_app_first_and_idle_modifiers_do_not_commit() {
         "Esc closes the overlay under a paused inspector"
     );
     assert!(rt.state.design.enabled && rt.state.design.paused);
+}
+
+#[test]
+fn the_toggle_follows_the_key_when_ctrl_alt_types_a_character() {
+    let mut rt = runtime(app(story(), true));
+    press(&mut rt, Key::Command('k'), ctrl());
+    let chord = KeyEvent {
+        key: Key::Text("í".into()),
+        mods: Mods { alt: true, ..ctrl() },
+    };
+    for on in [true, false] {
+        rt.key_with(chord.clone(), rune::PhysicalKeyCode::KeyI, Some('i'));
+        settle(&mut rt);
+        assert_eq!(rt.state.design.enabled, on);
+        assert_eq!(rt.state.palette.edit.text, "", "the chord's character is not typed");
+    }
+    rt.key_with(chord, rune::PhysicalKeyCode::KeyO, Some('o'));
+    settle(&mut rt);
+    assert!(!rt.state.design.enabled);
 }
