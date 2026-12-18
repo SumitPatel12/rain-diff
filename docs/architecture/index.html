@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain · Architecture and experiments</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="catalog.js"></script>
+<script defer src="guide.js"></script>
+</head>
+<body>
+<header><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 2 2 12M13 2 6 20M20 2 13 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg><b>Rain</b> / Engineering guide <small>0.1.3 · cf52adf → ca422e8</small></header>
+<div class="shell">
+<nav aria-label="Chapters">
+<small>System</small>
+<a href="#map">01　Architecture</a><a href="#load">02　Opening a review</a><a href="#reader">03　Reader &amp; rendering</a><a href="#review">04　Review lifecycle</a><a href="#io">05　API &amp; storage</a><a href="#artifacts">06　Brief &amp; diagrams</a>
+<small>Reference</small><a href="#schema">07　Data model</a><a href="#catalog">08　Source explorer</a>
+<small>Investigation</small><a href="#prior">09　Other tools</a><a href="#measure">10　Parser trials</a><a href="#verify">11　Verification</a>
+</nav>
+<main>
+<section id="map">
+<div class="eyebrow">01 / System map</div>
+<h1>Inside Rain</h1>
+<p class="lead">A review has two lifetimes. Git can rebuild the diff at any time. The reviewer expects their decisions, questions and reading position to survive that rebuild.</p>
+<p>Rain keeps those lifetimes separate. A loader builds a new set of files. The native Rune window owns the reader and its caches. The window and a loopback server share a versioned session. File keys, snapshots and revision maps connect the three.</p>
+<figure>
+<svg viewBox="0 0 840 316" role="img" aria-label="The CLI launches both the Rune window and HTTP server. Git feeds the loader, which sends Data to the window. Window and server access Shared and save session snapshots.">
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M0 0L7 3.5L0 7Z" fill="#8cbaff"/></marker></defs>
+<g stroke="#8cbaff" stroke-width="1.5" fill="none" marker-end="url(#tip)">
+<path d="M174 44H321"/><path d="M174 44H248V148H321"/><path d="M174 258H321"/><path d="M417 226V180"/>
+<path d="M511 44H725V116" marker-start="url(#tip)"/><path d="M511 148H632" marker-start="url(#tip)"/><path d="M726 179V226"/></g>
+<g fill="#232529" stroke="#464950"><rect x="4" y="13" width="170" height="62" rx="9"/><rect x="4" y="227" width="170" height="62" rx="9"/><rect x="322" y="13" width="189" height="62" rx="9"/><rect x="322" y="117" width="189" height="62" rx="9" fill="#253447" stroke="#699de8"/><rect x="322" y="227" width="189" height="62" rx="9"/><rect x="633" y="117" width="186" height="62" rx="9" fill="#253447" stroke="#699de8"/><rect x="633" y="227" width="186" height="62" rx="9"/></g>
+<g fill="#f0f2fa" text-anchor="middle" font-size="16" font-weight="600">
+<text x="89" y="40">Rain CLI</text><text x="89" y="254">Git / fixture</text><text x="416" y="40">HTTP server</text><text x="416" y="144">Rune window</text><text x="416" y="254">Loader</text><text x="726" y="144">Shared</text><text x="726" y="254">Session file</text></g>
+<g fill="#adb4c1" text-anchor="middle" font-size="13"><text x="89" y="60">launch · reuse</text><text x="89" y="274">patch bytes</text><text x="416" y="60">tiny_http · agents</text><text x="416" y="164">App · mirror</text><text x="416" y="274">parse · rank · anchor</text><text x="726" y="164">Mutex&lt;Session&gt;</text><text x="726" y="274">JSON · backup</text>
+<text x="247" y="34">start</text><text x="247" y="247">stream</text><text x="457" y="207">Msg</text><text x="571" y="137">sync</text><text x="616" y="34">read / mutate</text><text x="768" y="207">save</text></g>
+</svg>
+<figcaption>Runtime paths in a writable desktop session. Save calls come from the server and the window’s saver. The loader also reads and reconciles Shared during installation preparation.</figcaption>
+</figure>
+<h3>Where changes belong</h3>
+<p>The executable delegates to <code>rain-cli</code>. That crate wires the server and desktop together. Neither depends on the other. Their common contracts sit in <code>rain-core</code>. The table shows normal internal Cargo dependencies, with the rain- prefix omitted except for the executable.</p>
+<div class="scroll"><table><thead><tr><th>Package</th><th>Responsibility</th><th>Uses</th></tr></thead><tbody id="crates"></tbody></table></div>
+<p>Rune and rune-kit come from the pinned fork at <code>6fa6274</code>. The diff view descends from rune-kit’s diff component and now uses Rain’s compact model. A change to Rune can change allocation counts, selection reuse or Metal submission time without touching Rain. Keep the pin fixed when comparing application changes.</p>
+<p class="sources"><a href="../../Cargo.toml">Workspace manifest</a><a href="../../crates/rain-diffview/VENDORED.md">Diff provenance</a><a href="../review/2026-12-design-mode.md">Runtime measurements</a></p>
+</section>
+<section id="load">
+<div class="eyebrow">02 / Process and worker boundaries</div>
+<h2>From a revision to a reader</h2>
+<figure><div class="flow"><div>Launch<small>repos · flags · session</small></div><i>→</i><div>Resolve<small>base · target · kind</small></div><i>→</i><div>Patch<small>files + metadata</small></div><i>→</i><div>Data<small>ordered snapshot</small></div><i>→</i><div>Install<small>App::poll</small></div></div><figcaption>Git runs off the UI thread in a normal interactive launch. A fixture enters at Patch. A reused window may bypass startup entirely.</figcaption></figure>
+<ol>
+<li><b>Choose the process.</b> Clap handles arguments and Rune passthrough. A CLI client can operate on an existing port. Opening a review builds a Launch and chooses an explicit or derived session name. The automatic name uses checkout or patch identity and diff inputs. The reuse path forwards applicable requests to a live window. A background launch waits for a handshake.</li>
+<li><b>Prepare the session.</b> The window path loads saved state unless clean, sets up Shared and server ownership, and hands control to rain-app. A GitHub PR URL takes a separate fetch path using refs under <code>refs/rain/pr</code>. GitHub CLI access enables comment import. Avatar loading and its disk cache are separate from diff parsing.</li>
+<li><b>Resolve each repository.</b> A commit defaults to its parent as base. With merge-base resolution the left side can instead be the fork point. The target <code>.</code> compares the working tree against the base, <code>working</code> compares it against the index, and <code>staged</code> compares the index against the base. The default base for dot and staged is HEAD. A session may span several repo IDs.</li>
+<li><b>Stream the patch.</b> rain-git pins Git settings (including histogram diff and rename detection) and owns child process completion. Auto jobs use at most eight available workers. With at least 16 listed entries, two workers and groups within the 24 KiB pathspec budget, scoped workers read path groups and the caller joins in group order. Other diffs use one stream. Whitespace suppression can preserve empty formatting-only entries. Generated-file detection adds information beyond unified diff headers. Optional untracked reads allow 16 MiB per file, 256 MiB in total and 5,000 successful reads per repo. Over-budget entries can appear without contents.</li>
+<li><b>Recognize files and hunks.</b> A pending plain <code>---</code> and <code>+++</code> pair needs an <code>@@</code> header. An active hunk gets first chance to consume header-like content. Its remaining old/new counts distinguish context, deletion and addition. Closing a truncated hunk adjusts counts. CRLF, missing final LF, escaped paths, lossy UTF-8, binary and gitlink cases have distinct handling.</li>
+<li><b>Build reading order.</b> load.rs publishes repo inventories, combines applicable overview coverage with formatting and move facts, and calls deterministic triage. Explicit tags take priority over group defaults. It sorts keys and files together, remaps moved blocks, computes hashes and reconciles anchors. A move candidate is confined to one repo. Trimmed line matches seed blocks, longer matches win and a line can belong to only one block. Generated, binary and oversized files are excluded.</li>
+<li><b>Install once.</b> Progress strings precede a boxed result over a channel. App replaces file indexes, derives the key lookup, folds large files, installs the excerpt source and updates the mirror. Pending composer text is preserved before its old index becomes invalid. A first-load error has its own screen. A failed reload leaves the current reader in place with a message.</li>
+</ol>
+<aside><b>Ordering invariant.</b> At global index i, the file, key, hash and triage item describe the same file. Filtered subsets introduce local indices and share file data via Arc. Translate through <code>global</code> or <code>local</code> before looking up a thread or move. Save a file key and side location across reloads.</aside>
+<p class="sources"><a href="../../crates/rain-cli/src/launch.rs">launch.rs</a><a href="../../crates/rain-git/src/repo.rs">repo.rs</a><a href="../../crates/rain-git/src/parse.rs">parse.rs</a><a href="../../crates/rain-app/src/load.rs">load.rs</a><a href="../../crates/rain-core/src/moves.rs">moves.rs</a><a href="../../crates/rain-triage/src/lib.rs">classify</a></p>
+</section>
+<section id="reader">
+<div class="eyebrow">03 / Native UI</div>
+<h2>What a frame costs</h2>
+<p>App owns state across frames. Its poll path drains worker messages, synchronizes versions and handles queued window requests. The view constructs Rune elements from that state. A key can resolve through a shortcut profile into a Command, or belong to an editor, overlay or Vim interaction. The palette and keyboard share command vocabulary.</p>
+<figure><div class="flow"><div>Arc&lt;FileDiff&gt;<small>shared text</small></div><i>→</i><div>FileIdx + FileUi<small>pairs · open ranges</small></div><i>→</i><div>Row sequence<small>layout · offsets</small></div><i>→</i><div>Virtual list<small>nearby keys</small></div><i>→</i><div>Rune<small>layout · paint</small></div></div><figcaption>Row metadata can scale with the open diff even though element construction is virtualized. Moving the cursor changes decoration on the previous and next rows.</figcaption></figure>
+<h3>Which work can be reused?</h3>
+<div class="scroll"><table><thead><tr><th>State</th><th>Work and invalidation</th></tr></thead><tbody>
+<tr><td>File list</td><td>TreeState wraps a Rune tree model with repo, directory and file nodes. File entries carry stable path keys. The board groups triage items and remembers folding preferences. Filters and file-at-a-time reading can create another DiffState over shared files. Each subset needs its own row layout.</td></tr>
+<tr><td>Projection</td><td>File, Note, Gap, Ctx, Line and Pair rows cover headers, no-text files, expansion controls, revealed context, single lines and split pairs. Below 60 estimated columns per side, explicit split falls back to unified with a reason and auto does so silently. A one-sided file gets the full width. Wrapping, folds, annotations and expansion can change offsets.</td></tr>
+<tr><td>Alignment</td><td>Pairing compares removed × added lines up to 16,384 cells per block. Lines over 1,000 bytes skip likeness scoring. Non-crossing matches keep both sides ordered. Larger blocks retain positional pairing. Word marks use a bounded Myers implementation. Neither pairing nor moved-block paint changes saved line coordinates.</td></tr>
+<tr><td>Syntax</td><td>The app adapts rain-syntax to the Lexer trait. Fast scanners cover supported languages and syntect handles others. A chunk key uses file, side and chunk. Each 128-line chunk passes a Carry to its successor when contiguous. Unknown state after a jump can look back 32 fast chunks or eight on the slow worker. A construct opened farther away may be colored incorrectly. The chunk cap is 512 and the worker queue cap is eight.</td></tr>
+<tr><td>Interaction</td><td>Line ranges and character spans have separate selections. Annotation lookups include file, side and line, with another index for spans. Cursor, hover, spotlight, find and selection change row appearance. A ruler and scroll position must follow the active projection. The view limits drawn line text to 10,000 bytes, retreating to a UTF-8 boundary.</td></tr>
+<tr><td>Search</td><td>Exact find searches active diff text. Fuzzy find, palette and picker share a neo_frizbee matcher with term and proximity rules. Find stores up to 10,000 hits and remembers file pointers for scope. The live budgets are 8 MiB exact and 1 MiB fuzzy. Larger scopes wait for Enter. Matching a query and moving among results are separate costs.</td></tr>
+<tr><td>Whole text</td><td>The default load folds files above 20,000 lines, generated files above 2,000, or files wider than 10,000 display columns. Context expansion can fetch old and new blobs on demand, using the old path for a rename. Expand-all uses up to four readers and batches starting at four and doubling, amortizing relayout. Binary or hunkless files cannot reveal context.</td></tr>
+</tbody></table></div>
+<h3>Window-local state</h3>
+<p>Main, Peek and Intent windows carry independent Design Mode state. The inspector consumes Rune element geometry and identity to pin elements, compare gaps and draw guides. Pausing restores ordinary clicks. The rest timer and weather effects live in app/rest.rs. Verify card dragging uses a live position. These paths can wake or redraw a window independently of session edits.</p>
+<p>The Dark theme uses the neutral Rune kit and GitHub Dark syntax. This guide fixes that scheme even when the app setting follows the OS. Its ground, panel, reader, card header, well and three strokes come from <code>surface_hexes</code>. Text and accent follow Rune’s neutral dark tokens.</p>
+<p class="sources"><a href="../../crates/rain-diffview/src/state.rs">DiffState</a><a href="../../crates/rain-diffview/src/view.rs">DiffView</a><a href="../../crates/rain-diffview/src/lex.rs">ChunkCache</a><a href="../../crates/rain-app/src/app/find.rs">Find</a><a href="../../crates/rain-app/src/theme.rs">Theme</a><a href="../design-mode.md">Design Mode</a><a href="../keys.md">Keymap</a></p>
+</section>
+<section id="review">
+<div class="eyebrow">04 / State transitions</div>
+<h2>What survives a reload?</h2>
+<p>Consider a reviewer who comments on new line 23, marks the file viewed, then receives a reply while a reload moves their code. There are three separate questions. Is the code still there? Has the reviewer seen this version? Which reply is current?</p>
+<figure><div class="flow"><div>Capture<small>place · base threads</small></div><i>→</i><div>Reconcile<small>maps · snapshot text</small></div><i>→</i><div>Compare<small>commentsVersion</small></div><i>→</i><div>Publish<small>replace or merge</small></div></div><figcaption>The loader runs the expensive anchor search on a copy. A concurrent edit triggers a field-level merge for threads whose anchor fingerprint still matches the base.</figcaption></figure>
+<h3>Code identity</h3>
+<p>HEAD, ref and index notifications are coalesced with a periodic fallback. Working-tree and index edit checks run per applicable repo while focused, check on refocus and back off from 2 to 30 seconds, with a cost-based lower bound. A stale banner distinguishes moved commits and edits. Captured reading position adds line text and vertical offset to the saved key, side, line and scroll.</p>
+<p>The reanchor ladder consults paths, renames, the old location, Git zero-context maps and snapshot candidates. Maps are batched by repo, side and revision pair. Without surrounding context, pick chooses the nearest matching line. With context, tied top scores are ambiguous. An unresolved location can remain outdated or become an orphan with a reason. A moved anchor can retain its original location. Notes follow a related path without Git line maps. Artifact comments resolve against their target objects.</p>
+<h3>Concurrent changes</h3>
+<p>If the comment version is unchanged, the loader can replace the thread vector after reanchoring. Otherwise <code>merge_anchors</code> finds each live thread by ID and copies only changed anchor fields whose base fingerprint still agrees. A newly posted reply and live disposition survive. For notes, a changed notesVersion prevents the stale replacement. The UI compares the global version before selectively copying the shared session into its mirror. It recomputes viewed flags, comment counts, tags and annotations as needed.</p>
+<h3>Review evidence</h3>
+<p>Whole-file marks use BLAKE3 over each line’s kind prefix, text and LF. Moving a hunk without changing this stream can preserve a mark. Changing a context line can expire it. A ViewedRecord with individual hunks stores stable IDs and hashes. Accepting a group records the files, reason and undo state. A draft keeps unsent text against an anchor.</p>
+<p>Open, addressed, resolved and dismissed describe thread workflow. Disposition records a decision separately. The Finish dialog checks unread must-review files, waiting items, drafts and questions for readiness. Recording requires a verdict and guards against a changed loaded review. The round freezes revision references, viewed records, outcomes, open question IDs, draft count and accepted groups. A since-round lens uses Git maps to select changed hunks. Round and install numbers let the app recognize stale worker responses.</p>
+<p class="sources"><a href="../../crates/rain-app/src/app/reload.rs">Watches</a><a href="../../crates/rain-comments/src/ops.rs">Anchor ladder</a><a href="../../crates/rain-core/src/hash.rs">Content hash</a><a href="../../crates/rain-app/src/app/session.rs">Session mirror</a><a href="../../crates/rain-app/src/app/review.rs">Review rounds</a></p>
+</section>
+<section id="io">
+<div class="eyebrow">05 / Process boundaries</div>
+<h2>Agents, HTTP and storage</h2>
+<p>rain-server binds IPv4 loopback and attempts IPv6 loopback. The default search covers ports 4966 through 5066 inclusive. Ordinary requests run on their own threads. The 32 in-flight slots include long polls. When all slots are busy the listener handles GET /api/health directly to protect the session lock. Other excess requests receive 503. The body limit is 50 MiB. The server rejects browser-origin indicators and unexpected Host values. POST and PUT expect JSON except for Markdown Brief uploads.</p>
+<aside><b>Trust boundary.</b> Other local clients can reach the API. X-Rain-Token specifically authorizes queueing questions through comment routes. It is not general authentication. Keep the handshake and session lock private. Review imported text before treating it as instructions.</aside>
+<div class="scroll"><table><thead><tr><th>Purpose</th><th>Methods under /api/</th><th>Semantics</th></tr></thead><tbody>
+<tr><td>Lifecycle</td><td>GET health, lock<br>POST reload, close</td><td>Discover ownership and queue window actions. Shutdown blocks new mutations, waits for accepted writes, permits a final save and releases the lock.</td></tr>
+<tr><td>Review state</td><td>GET state, triage, next<br>POST goto, highlight</td><td>Read published UI position and classification. Next orders agent work without claiming it. Navigation travels through UiRequest and is applied by the window.</td></tr>
+<tr><td>Threads</td><td>GET comments-json, comments-output<br>POST comments, comment-imports<br>POST comments/{id}/state, comments/{id}/claim<br>DELETE comments/{id}</td><td>Compatibility exports, post and import paths. DELETE routes to resolve. The comments counter allows a viewed mark between a read and write without creating a thread conflict.</td></tr>
+<tr><td>Artifacts</td><td>GET/POST notes, DELETE notes/{id}<br>GET/PUT overview, brief</td><td>Independent note storage, validation and publication of review documents. Live overview changes can retag the existing reading order.</td></tr>
+<tr><td>Coordination</td><td>GET events, GET/POST presence<br>GET review, review/{n}, POST review</td><td>Events without kinds return legacy snapshots. With kinds, clients consume typed sequence deltas from a 500-event ring. Long polls default to 25 seconds and cap at 60. Recover from a lost history by fetching current state.</td></tr>
+</tbody></table></div>
+<h3>Where traffic can leave the machine</h3>
+<p>Loopback binding describes the server. The desktop also has outbound paths. The avatar worker uses ureq with TLS to request a 64-pixel picture from GitHub by login. It treats cached pictures as fresh for seven days and can reuse a stale picture when offline. Opening a remote PR can invoke Git and gh. The configured answering command has its own access.</p>
+<p>Two <a href="../../crates/rain-server/tests/no_network.rs">no_network checks</a> fail on both the baseline and this branch. The dependency scan rejects rustls and webpki packages. The socket-source scan flags <a href="../../crates/rain-app/src/app/avatars.rs">avatars.rs</a>. The loopback listener test passes. The conflict between the outbound avatar feature and the checks remains open.</p>
+<h3>Who answers a question?</h3>
+<figure><div class="flow"><div>Question<small>queued answer</small></div><i>→</i><div>Handoff<small>agent may claim</small></div><i>→</i><div>Agent or job<small>policy · timeout</small></div><i>→</i><div>Thread<small>answer + reply</small></div></div><figcaption>A claim lasts until the agent replies, releases it, leaves or reaches the time limit. An agent answer can stop a local job. No configured answerer and pending permission are visible states.</figcaption></figure>
+<p>The runtime in app/ask.rs coordinates presence, preferences and permission. rain-ask builds the excerpt and prompt, applies redaction globs and splits the configured command into argv without a shell. The prompt goes to stdin, stdout supplies the answer and stderr goes to a log. Cancellation targets the process tree. Prompt filtering alone cannot constrain arbitrary executables with checkout access.</p>
+<h3>Who writes the file?</h3>
+<p>Settings live in settings.json. Sessions use <code>sessions/&lt;sanitized-id&gt;.json</code> in Rain’s data directory, normally LOCALAPPDATA on Windows, Application Support on macOS or XDG data on Linux. Legacy migration and temp fallback live in store.rs. A sibling lock identifies the owner. A read-only window refuses persistent mutations with 423, while reload, close, presence, goto and highlight remain available.</p>
+<p>UI autosave debounces changes. Server mutations can capture a snapshot under the session lock for later writing. The file writer keeps a previous version and uses an adjacent temporary file for atomic replacement. The CLI can load the backup on a broken primary and the owner can set the unreadable file aside. Copy the primary and backup before investigating corruption. Diff bytes, the event ring, work queues and rendered rows are rebuilt in memory.</p>
+<p class="sources"><a href="../../crates/rain-server/src/lib.rs">Server</a><a href="../../crates/rain-server/src/routes/mod.rs">Routing</a><a href="../../crates/rain-comments/src/store.rs">Storage</a><a href="../../crates/rain-app/src/app/ask.rs">Handoff</a><a href="../agent.md">Agent protocol</a><a href="../compat.md">difit compatibility</a></p>
+</section>
+<section id="artifacts">
+<div class="eyebrow">06 / Review documents</div>
+<h2>From agent prose to a map</h2>
+<p><b>Brief.</b> rain-core defines rain-brief/v1 and a Markdown representation. A section has a stable ID, prose and optional citations. A Cite connects a path to optional line bounds, side and thread. rain-overview resolves full keys and unambiguous shorter references, checks cited ranges and reports stale revision evidence. An unresolved citation is a finding to display. Successfully parsing Markdown alone says nothing about whether that line exists.</p>
+<p><b>Tour and Verify.</b> The Brief’s steps drive a sliding spotlight. The reviewer can defer seeing findings. Progress lives beside the session file and text can help relocate a changed step. Verify extracts checklist items from lists or paragraphs. Edits and removals sit in a separate overlay so a replacement Brief can preserve reviewer input. Ticks are keyed by text.</p>
+<figure><div class="flow"><div>OverviewDocument<small>repos · graph · order</small></div><i>→</i><div>Validate<small>IDs · kinds · links</small></div><i>→</i><div>Choose scope<small>view · flow · lens</small></div><i>→</i><div>Layout<small>items · routes</small></div><i>→</i><div>Diagram<small>atlas · events</small></div></div><figcaption>The graph is authored input. Positions and hit targets are derived. Coverage against changed paths also feeds tags, chapters and the review queue.</figcaption></figure>
+<p><b>Overview.</b> A node refers to a lane and can cite files. Directed edges connect node IDs. Flows describe participants and messages. The optional data model has tables, columns and relations whose endpoints name a table and column. Provenance, views, walkthrough and stats supply context. rain-diagram resolves architecture, sequence and ER layouts, with native geometry, hover, zoom and press events. The app can shade nodes using review state. Static overview rendering also has a headless path.</p>
+<p><b>Animated documents.</b> An optional diagrams object carries separate JSON payloads. rain-overview validates them and rain-lab supplies the typed readers, style registry and clock. The playground can use shared samples. A graph flow and a scene script have different contracts.</p>
+<div class="scroll"><table><thead><tr><th>Overview field</th><th>Rust root</th><th>Relationship to inspect</th></tr></thead><tbody>
+<tr><td><a href="../../crates/rain-lab/schema/a.schema.json">tour · A</a></td><td>Trace</td><td>Paths through named entities, linked from a narrative tour</td></tr>
+<tr><td><a href="../../crates/rain-lab/schema/s.schema.json">flowchart · S</a></td><td>Scene</td><td>Scripted steps over a scene</td></tr>
+<tr><td><a href="../../crates/rain-lab/schema/b.schema.json">lineage · B</a></td><td>States</td><td>Before/after field identities and relationships</td></tr>
+<tr><td><a href="../../crates/rain-lab/schema/c.schema.json">icicle · C</a></td><td>CallTrees</td><td>Nested calls and their comparative costs</td></tr>
+</tbody></table></div>
+<p class="sources"><a href="../../fixtures/brief/sample.json">Brief sample</a><a href="../../fixtures/overview/sample-overview.json">Overview sample</a><a href="../../crates/rain-overview/src/validate.rs">Validation</a><a href="../../crates/rain-lab/schema/README.md">Animation contracts</a><a href="../../crates/rain-app/src/render.rs">Render path</a></p>
+</section>
+<section id="schema">
+<div class="eyebrow">07 / Logical schema</div>
+<h2>Two linked object graphs</h2>
+<p>Read each edge from left to right. A star means zero or more, a question mark means optional and the dashed link is a logical lookup. The on-disk format is nested JSON. The in-memory diff uses ranges and indices.</p>
+<figure>
+<svg viewBox="0 0 850 430" role="img" aria-label="Session owns repos, threads, viewed marks and rounds. Threads contain messages, anchors and optional snapshots. FileDiff owns hunks and line records. Viewed marks and anchors refer to files.">
+<g fill="none" stroke="#8cbaff" stroke-width="1.5" marker-end="url(#tip)">
+<path d="M166 119H202V36H242"/><path d="M166 119H242"/><path d="M166 119H202V202H242"/><path d="M166 119H191V285H242"/>
+<path d="M426 119H465V36H505"/><path d="M426 119H505"/><path d="M426 119H465V202H505"/>
+<path d="M166 374H242"/><path d="M426 374H505"/><path d="M656 374H706"/>
+<path d="M426 202H444V330H335V349" stroke-dasharray="6 5"/><path d="M656 119H777V349" stroke-dasharray="6 5"/></g>
+<g fill="#232529" stroke="#464950">
+<rect x="8" y="94" width="158" height="50" rx="8" fill="#253447"/><rect x="243" y="11" width="183" height="50" rx="8"/><rect x="243" y="94" width="183" height="50" rx="8"/><rect x="243" y="177" width="183" height="50" rx="8"/><rect x="243" y="260" width="183" height="50" rx="8"/>
+<rect x="506" y="11" width="150" height="50" rx="8"/><rect x="506" y="94" width="150" height="50" rx="8"/><rect x="506" y="177" width="150" height="50" rx="8"/>
+<rect x="8" y="350" width="158" height="50" rx="8" fill="#253447"/><rect x="243" y="350" width="183" height="50" rx="8"/><rect x="506" y="350" width="150" height="50" rx="8"/><rect x="707" y="350" width="136" height="50" rx="8"/>
+</g>
+<g font-size="16" text-anchor="middle" fill="#f0f2fa">
+<text x="87" y="125">Session</text><text x="334" y="42">SessionRepo *</text><text x="334" y="125">Thread *</text><text x="334" y="208">ViewedRecord *</text><text x="334" y="291">ReviewRound *</text>
+<text x="581" y="42">Message *</text><text x="581" y="125">Anchor</text><text x="581" y="208">CodeSnapshot ?</text>
+<text x="87" y="381">DiffSet</text><text x="334" y="381">FileDiff *</text><text x="581" y="381">Hunk *</text><text x="775" y="381">LineRec *</text></g>
+<g font-size="13" fill="#adb4c1"><text x="456" y="278">repo + path + hash</text><text x="683" y="105">side + line</text><text x="652" y="420">range into file.lines</text></g>
+</svg>
+<figcaption>Selected relationships. A valid conversation starts with an opening message. Hunk.lines indexes a file-owned vector. An orphan, artifact target or unavailable file may have no matching diff line.</figcaption>
+</figure>
+<h3>Identity and units</h3>
+<div class="scroll"><table><thead><tr><th>Object</th><th>Key or unit</th><th>Important boundary</th></tr></thead><tbody>
+<tr><td>RepoInfo / SessionRepo</td><td>repo id, repositoryId</td><td>The live RepoInfo includes checkout path and resolved revisions. SessionRepo retains identity and base/target. A FileDiff’s u16 repo index only has meaning in its repo vector.</td></tr>
+<tr><td>FileDiff</td><td>repo + path</td><td>One String arena holds section and line text. A hunk’s section and each LineRec’s start..end are u32 byte offsets. Slice via line_text. Old and new line numbers are one-based with zero for an absent side. Whole texts are optional Arc&lt;str&gt;.</td></tr>
+<tr><td>Thread / Draft</td><td>thread id or draft location</td><td>The anchor flattens to position and optional span. A line is one number or a range object. Span columns count characters from zero. Tabs advance display width to the next multiple of four. Neither byte offsets nor visual columns are span columns.</td></tr>
+<tr><td>Target / Note</td><td>kind + object identity</td><td>@pr, @brief, @map and @note:&lt;id&gt; support virtual locations. Story, file and line notes stay separate from comment export. Overview intent notes are projected into the UI at render time.</td></tr>
+<tr><td>ReviewRound</td><td>n + shas</td><td>Outcomes reference thread IDs. A round holds historical decisions while Session.threads remains editable.</td></tr>
+<tr><td>Shared</td><td>version, commentsVersion, notesVersion, overviewVersion, briefVersion</td><td>These counters are on Session. Shared also holds transient UI, requests, callbacks, inventory, triage and event sequence. An event sequence is a separate cursor.</td></tr>
+</tbody></table></div>
+<h3>A location on the wire</h3>
+<pre>{
+  "repo": "server",
+  "filePath": "src/Api/VouchersController.cs",
+  "position": { "side": "new", "line": 23 }
+}</pre>
+<p>This fragment identifies a location within a thread. In a single-repo session the repo string can be empty. To inspect the full shape, open <a href="../../fixtures/sessions/round2.json">a saved session</a> and search below for Thread, AnchorWire, Position, LineSpec and SpanWire. Serde default and skip rules let older documents omit fields. The compatibility export has its own projection.</p>
+</section>
+<section id="catalog">
+<div class="eyebrow">08 / Generated reference</div>
+<h2>Source explorer</h2>
+<p>Choose a crate to see its dependencies, reverse users and source files. Search declarations, fields and attributes across the workspace. Try <code>Session</code>, <code>GraphTable</code>, <code>ChunkCache</code> or <code>AskState</code>. Expand a declaration to read the actual Rust model, including Serde annotations.</p>
+<div class="line"><select id="scope" aria-label="Package"><option value="">All packages</option></select><input id="query" type="search" aria-label="Filter declarations" placeholder="Search models, fields or paths"></div>
+<div id="files"></div><p id="count" aria-live="polite"></p><div id="results"></div>
+<p class="sources">Snapshot of top-level structs and enums, including private types. Standalone test modules and tests directories are skipped. Inline conditional declarations may appear. Type aliases, macros and custom conversion logic require the linked source. Regenerate from the root with <code>python3 docs/architecture/catalog.py</code>.</p>
+</section>
+<section id="prior">
+<div class="eyebrow">09 / Comparative architecture</div>
+<h2>Which ideas transfer to Rain?</h2>
+<p class="lead">Rain reads an immutable patch for most of a review. An editor continuously changes its buffer. That distinction changes the value of a rope, a marker tree and even an extra copy of each incoming line.</p>
+<p>These are implementation comparisons, not speed rankings. The selection covers Rust applications and libraries alongside other open-source systems, including Neovim’s C code and JetBrains’ IntelliJ Platform. Each project link points to the specific design or source examined. Links to upstream branches and latest documentation can change.</p>
+<div class="scroll"><table id="peers"><thead><tr><th>Source</th><th>Architecture or structure</th><th>Decision for Rain and what would change it</th></tr></thead><tbody>
+<tr><td colspan="3">Buffers, editing and annotation</td></tr>
+<tr><td><a href="https://zed.dev/blog/zed-decoded-rope-sumtree">Zed</a></td><td>Rope chunks sit in a SumTree. Summaries aggregate subtree measures so a cursor can seek by different dimensions.</td><td>Keep contiguous patch text. If folding one file dominates layout, prototype per-file summaries of row counts and heights. Compare fold p95, jump latency and bytes per line against flat rows.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/neovim/neovim/master/src/nvim/marktree.c">Neovim</a></td><td>MarkTree uses a B-tree derivative for row/column marks that move with text changes.</td><td>Rain instead maps anchors between Git snapshots and can lose context. A live mark tree helps only with a reliable stream of edits. Test on dense annotations before introducing a second coordinate system.</td></tr>
+<tr><td><a href="https://code.visualstudio.com/blogs/2018/03/23/text-buffer-reimplementation">VS Code</a></td><td>A piece tree addresses portions of text buffers, tracking line information and subtree counts while edits split pieces.</td><td>FileDiff already references ranges. Piece indirection might help editable suggestions, but hunk-only reading benefits from direct slices. Measure repeated edits and memory before adding it.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/helix-editor/helix/master/helix-core/src/transaction.rs">Helix</a> · <a href="https://docs.rs/ropey/latest/ropey/">Ropey</a></td><td>Helix ChangeSet represents retain, delete and insert operations with position mapping. Ropey provides character-based edits and UTF-8 slicing.</td><td>Use mapping examples to test anchors at insertion boundaries, emoji and combining marks. An operation log cannot reconstruct edits missing from a patch. Measure wrong and orphaned placements separately.</td></tr>
+<tr><td><a href="https://xi-editor.io/docs/rope_science_05.html">Xi</a></td><td>Incremental wrapping keeps break information and propagates a change until wrapping stabilizes.</td><td>Consider a separate wrap cache keyed by available width, font metrics and file identity. Measure invalidated rows and peak memory on resize. A global width change can still touch every row.</td></tr>
+<tr><td colspan="3">Semantic models and derived state</td></tr>
+<tr><td><a href="https://plugins.jetbrains.com/docs/intellij/psi.html">JetBrains IntelliJ Platform</a></td><td>PSI exposes a structured syntactic and semantic model above raw files, with language-specific elements.</td><td>Symbol identity could supplement an ambiguous text snapshot after a rename. Require explicit fallback on partial files and measure incorrect reattachments against a labeled corpus. A full project model adds startup and indexing costs.</td></tr>
+<tr><td><a href="https://rust-analyzer.github.io/book/contributing/architecture.html">rust-analyzer</a></td><td>Syntax is independently usable. Higher analysis layers derive answers from incremental inputs through Salsa.</td><td>Keep validation and coverage usable without Rune. Count repeated coverage and tag computations on identical versions before adding memoization. A correct key must include both document and diff identity.</td></tr>
+<tr><td><a href="https://tree-sitter.github.io/tree-sitter/">Tree-sitter</a></td><td>Maintains an incremental concrete syntax tree over source text.</td><td>Try only on demand for whole-file structural navigation. A hunk may begin inside a construct. Compare grammar load cost, retained tree bytes and highlighting errors with the 128-line carry cache.</td></tr>
+<tr><td colspan="3">Version control and comparisons</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/gitbutlerapp/gitbutler/master/crates/but-graph/src/lib.rs">GitButler</a></td><td>but-graph models segments of the Git commit graph so groups of commits can be reasoned about together.</td><td>Useful for a future stacked-review lens. Rain rounds already pin per-repo revisions. Benchmark overlapping stacks and rewritten branches before maintaining another graph. Keep review decisions distinct from ancestry.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/jj-vcs/jj/main/docs/technical/concurrency.md">Jujutsu</a></td><td>An operation history lets divergent repository operations be detected and merged.</td><td>Rain has one writable owner, snapshots and a transient ring. A durable operation log could support offline concurrent edits. First define conflict behavior for resolve versus reply, then test replay and crash recovery.</td></tr>
+<tr><td><a href="https://git-scm.com/docs/gitformat-commit-graph">Git</a></td><td>Commit-graph chunks encode indexed commits and parents. Optional changed-path Bloom filters accelerate path history queries.</td><td>Let Git own history acceleration. A filter match is only a candidate. Trace Git process count and line-map wall time on deep histories before building a parallel index.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/dandavison/delta/main/src/edits.rs">delta</a></td><td>Token alignment and edit-distance bounds guide line correspondence.</td><td>Rain already uses likeness. Try rejecting impossible candidates before scoring. Require identical pairs on fixtures and compare cells visited on repetitive blocks near the 128² cap.</td></tr>
+<tr><td><a href="https://docs.rs/imara-diff/latest/imara_diff/">imara-diff</a> · <a href="https://docs.rs/similar/latest/similar/">similar</a></td><td>imara-diff offers histogram and heuristic Myers paths. similar exposes interchangeable algorithms including patience.</td><td>Compare algorithms only for local word marks or optional views. Replacing Git hunk boundaries could invalidate saved anchors. Measure edit quality on repeated tokens alongside p95 and scratch bytes.</td></tr>
+<tr><td colspan="3">Streaming, indexing and search</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/BurntSushi/ripgrep/master/crates/searcher/src/lines.rs">ripgrep</a></td><td>Line iteration locates byte delimiters and advances ranges through a buffer.</td><td>Tested with bstr’s borrowing pattern below. Most complete lines can go directly to Parser::line. Keep lossy decoding and arena ownership at the existing boundaries.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/BurntSushi/bstr/master/src/io.rs">bstr</a> · <a href="https://docs.rs/memchr/latest/memchr/">memchr</a></td><td>bstr searches filled reader buffers and supplies borrowed records. memchr searches byte slices for a delimiter.</td><td>Adopt the pattern with a scratch Vec only across read boundaries. A final partial line, CRLF and invalid UTF-8 require tests. The branch uses memchr directly.</td></tr>
+<tr><td><a href="https://raw.githubusercontent.com/astral-sh/ruff/main/crates/ruff_source_file/src/line_index.rs">Ruff</a></td><td>Its line index preallocates an estimated number of offsets and scans CR/LF with memchr2_iter.</td><td>Test a bounded header-based estimate instead of estimating from full input length. Also measure the price of leaving excess capacity in Rain’s read-mostly vectors.</td></tr>
+<tr><td><a href="https://docs.rs/nucleo/latest/nucleo/">Nucleo</a></td><td>A background matcher publishes completed result snapshots while new items arrive.</td><td>Candidate for fuzzy find above the live limit. Keep the previous complete results visible but invalidate stale scopes on reload. Measure key-to-result latency, cancellation waste and memory before replacing synchronous small queries.</td></tr>
+</tbody></table></div>
+<aside><b>Next experiment.</b> Profile the first Enter after find and a cross-file Space move. The <a href="../perf.md">existing budgets</a> flag both. Record view runs, layout count, line builds, allocations and frame p95 together. If layout dominates, test the Zed-inspired file summaries. If query work dominates, test asynchronous snapshots. Neither benefit has been measured here.</aside>
+</section>
+<section id="measure">
+<div class="eyebrow">10 / Release measurements · macOS arm64</div>
+<h2>Borrow the incoming line</h2>
+<p class="lead">On a patch from 40 commits of Rain history, median parse time fell from 4.205 to 3.983 ms. On a million added lines it fell from 43.93 to 38.28 ms. Both versions retained the same buffer capacity.</p>
+<figure><div class="flow"><div>BufRead<small>256 KiB input</small></div><i>→</i><div>Find LF<small>fill_buf + memchr</small></div><i>→</i><div>Borrow or spill<small>join split lines</small></div><i>→</i><div>Parser::line<small>own file bytes</small></div></div><figcaption>The baseline reused a Vec and read_until for every line. The branch consumes complete slices directly. It still validates UTF-8, removes CR, retries interruptions and copies retained text into each FileDiff.</figcaption></figure>
+<h3>Three changes, tested independently</h3>
+<p><b>Borrow</b> changes line acquisition only. <b>Reserve</b> uses a one-sided hunk count up to 65,536 when the file has no lines yet. <b>Loose</b> removes the existing line and text shrink_to_fit calls. Each variant starts from cf52adf. The branch keeps only Borrow in commit ca422e8.</p>
+<p>Median microseconds per parse and drop across 11 rounds. The percentage compares the two medians. Wins count faster Borrow samples against the same round’s base. Expand the memory table for all four variants.</p>
+<!-- results -->
+<div class="scroll"><table><thead><tr>
+<th>Case</th><th>Lines</th><th>Base</th><th>Borrow</th><th>Reserve</th><th>Loose</th><th>Borrow Δ</th><th>Wins</th>
+</tr></thead><tbody>
+<tr><td>history</td><td>53,040</td><td>4,205.39</td><td>3,983.31</td><td>4,078.90</td><td>4,178.62</td><td>-5.3%</td><td>11/11</td></tr>
+<tr><td>small</td><td>81</td><td>11.16</td><td>10.26</td><td>11.19</td><td>11.07</td><td>-8.1%</td><td>11/11</td></tr>
+<tr><td>medium</td><td>5,224</td><td>381.26</td><td>353.80</td><td>376.59</td><td>376.93</td><td>-7.2%</td><td>11/11</td></tr>
+<tr><td>added</td><td>50,000</td><td>2,120.40</td><td>1,826.56</td><td>2,101.72</td><td>2,140.06</td><td>-13.9%</td><td>11/11</td></tr>
+<tr><td>huge</td><td>1,000,000</td><td>43,933.46</td><td>38,282.88</td><td>43,850.17</td><td>43,870.92</td><td>-12.9%</td><td>11/11</td></tr>
+<tr><td>mixed</td><td>20,002</td><td>887.71</td><td>743.20</td><td>871.71</td><td>895.10</td><td>-16.3%</td><td>11/11</td></tr>
+</tbody></table></div>
+<details><summary>Memory and timing ranges · all variants</summary>
+<div class="scroll"><table><thead><tr>
+<th>Case</th><th>Variant</th><th>Capacity (B)</th><th>Median peak RSS (MiB)</th><th>Min – max (µs)</th>
+</tr></thead><tbody>
+<tr><td>history</td><td>base</td><td>3,250,283</td><td>13.250</td><td>4,121.88 – 4,527.07</td></tr>
+<tr><td>history</td><td>borrow</td><td>3,250,283</td><td>13.188</td><td>3,907.93 – 4,274.07</td></tr>
+<tr><td>history</td><td>reserve</td><td>3,250,283</td><td>13.094</td><td>4,028.69 – 4,455.32</td></tr>
+<tr><td>history</td><td>loose</td><td>4,523,170</td><td>13.359</td><td>4,041.52 – 4,459.23</td></tr>
+<tr><td>small</td><td>base</td><td>7,107</td><td>5.688</td><td>10.87 – 11.57</td></tr>
+<tr><td>small</td><td>borrow</td><td>7,107</td><td>5.688</td><td>9.98 – 10.61</td></tr>
+<tr><td>small</td><td>reserve</td><td>7,107</td><td>5.688</td><td>10.95 – 11.44</td></tr>
+<tr><td>small</td><td>loose</td><td>10,768</td><td>5.688</td><td>10.80 – 11.49</td></tr>
+<tr><td>medium</td><td>base</td><td>318,286</td><td>6.969</td><td>374.29 – 392.10</td></tr>
+<tr><td>medium</td><td>borrow</td><td>318,286</td><td>6.953</td><td>348.28 – 365.04</td></tr>
+<tr><td>medium</td><td>reserve</td><td>318,286</td><td>6.969</td><td>371.98 – 387.77</td></tr>
+<tr><td>medium</td><td>loose</td><td>460,880</td><td>7.000</td><td>368.39 – 383.96</td></tr>
+<tr><td>added</td><td>base</td><td>2,500,127</td><td>11.766</td><td>2,077.68 – 2,202.98</td></tr>
+<tr><td>added</td><td>borrow</td><td>2,500,127</td><td>11.781</td><td>1,804.04 – 1,939.55</td></tr>
+<tr><td>added</td><td>reserve</td><td>2,500,127</td><td>10.781</td><td>2,038.26 – 2,135.91</td></tr>
+<tr><td>added</td><td>loose</td><td>3,211,392</td><td>11.781</td><td>2,084.94 – 2,177.06</td></tr>
+<tr><td>huge</td><td>base</td><td>50,000,127</td><td>63.797</td><td>43,368.71 – 44,355.21</td></tr>
+<tr><td>huge</td><td>borrow</td><td>50,000,127</td><td>63.797</td><td>37,927.50 – 39,767.21</td></tr>
+<tr><td>huge</td><td>reserve</td><td>50,000,127</td><td>63.781</td><td>43,395.54 – 44,476.21</td></tr>
+<tr><td>huge</td><td>loose</td><td>51,380,352</td><td>63.781</td><td>43,331.88 – 44,729.12</td></tr>
+<tr><td>mixed</td><td>base</td><td>880,299</td><td>7.953</td><td>859.87 – 918.97</td></tr>
+<tr><td>mixed</td><td>borrow</td><td>880,299</td><td>7.969</td><td>722.60 – 763.50</td></tr>
+<tr><td>mixed</td><td>reserve</td><td>880,299</td><td>7.656</td><td>851.29 – 894.16</td></tr>
+<tr><td>mixed</td><td>loose</td><td>1,217,844</td><td>7.969</td><td>874.95 – 910.06</td></tr>
+</tbody></table></div>
+</details>
+<!-- end results -->
+<h3>Decision and limits</h3>
+<p><b class="good">Keep Borrow.</b> It won every paired round on all six inputs. The consistent time improvement came without a change in counted capacity. Peak RSS moved slightly in both directions. There is no general memory win here.</p>
+<p><b>Defer Reserve.</b> It lowered median peak RSS on the 50,000-line addition by about 1 MiB, with less than a 1% median time saving there. The count is untrusted, so a malformed short patch could allocate space for thousands of absent lines. Its cap deliberately excludes the million-line hunk.</p>
+<p><b class="bad">Reject Loose.</b> Leaving capacity unused added 1,272,887 bytes on the history patch for under 1% median time improvement. Capacity and RSS answer different questions. Spare allocation need not be resident, and peak usage can occur before shrinking.</p>
+<h3>Protocol and reproduction</h3>
+<ul>
+<li>Rust 1.99.1, release profile, arm64 macOS. The harness exports the baseline into a temporary directory, builds four separate executables offline and completes tests before measurement. Each variant passed 47 rain-git tests, with two ignored performance tests. The added regression test varies buffer sizes and injects an interruption.</li>
+<li>History is <code>git diff --no-ext-diff --no-textconv cf52adf~40 cf52adf -- crates</code>. Small and medium use fixtures/s.patch and m.patch. Added and huge repeat an ASCII source line. Mixed combines 20,000 tabbed Unicode CRLF additions with an invalid byte and a 300,000-byte unterminated line.</li>
+<li>Fixed case order, randomized variant order within each case using seed 42. Every timing process reads input into memory, hashes a parsed result, performs a warm-up parse and then times repeated construction, parsing and destruction. Batch sizes for history, small, medium, added, huge and mixed are 5, 500, 30, 4, 1 and 8. Medians summarize process batch averages. These are not individual-operation percentiles.</li>
+<li>SHA-256 over debug representations of files, metadata and formatting-only paths agreed within each case. This checks these inputs, without proving equivalence for all readers. Capacity sums the text, LineRec and Hunk allocations by capacity × element size, excluding paths and metadata. A separate macOS <code>/usr/bin/time -l</code> process measures peak RSS for one parse including input, runtime and buffers, without the debug hash.</li>
+<li>One host, warm in-memory input, no Git subprocess in the timer, no rendering, GPU, startup or interaction measurement. Results do not establish a cross-platform or end-to-end speedup. Keep both revisions, the preceding 40 commits, toolchain and offline Cargo dependencies available. Use macOS for the RSS columns and allow local Git file watching during tests.</li>
+</ul>
+<pre>python3 scripts/parser-lab/run.py &gt; /tmp/rain-parser.csv
+python3 scripts/parser-lab/report.py /tmp/rain-parser.csv</pre>
+<p class="sources"><a href="parser.csv">264 raw observations</a><a href="../../scripts/parser-lab/run.py">Experiment runner</a><a href="../../scripts/parser-lab/probe.rs">Probe</a><a href="../../crates/rain-git/tests/patches.rs">Regression tests</a></p>
+</section>
+<section id="verify">
+<div class="eyebrow">11 / Maintenance</div>
+<h2>Checking a change</h2>
+<div class="scroll"><table><thead><tr><th>When changing</th><th>Verify</th></tr></thead><tbody>
+<tr><td>Parser or Git arguments</td><td>Run rain-git tests including hostile inputs, paths, watchers and fixtures. Compare output before trusting a timing. Recheck old/new numbers and missing LF flags.</td></tr>
+<tr><td>Session persistence</td><td>Round-trip old fixtures and test backup recovery, concurrent edits, read-only behavior, comment compatibility, wakeups and shutdown. A changed wire field may require both an importer and exporter update.</td></tr>
+<tr><td>UI and Rune pin</td><td>Run deterministic count tests first. Then run isolated release clocks and record the adapter, resolution, fixture, warm-up and rendering mode. Separate whole-frame cost from local work. Check dark and light snapshots and keyboard behavior.</td></tr>
+<tr><td>Brief, graph or lab schema</td><td>Update types, validators, fixtures, render targets and schema tests together. Check invalid paths and dangling references. Render each lens, then exercise hover and navigation in the window.</td></tr>
+</tbody></table></div>
+<pre>cargo test --workspace --locked
+cargo xtask fixtures --tier xl
+python3 docs/architecture/catalog.py</pre>
+<p>xtask also builds the icon. The workspace release profile uses thin LTO and one codegen unit. The quick profile changes those settings for faster iteration. Use the same profile on both sides of any comparison. Refresh the catalog after type changes, and check the narrative and diagrams manually against runtime behavior.</p>
+<p class="sources"><a href="../perf.md">Budgets and clock commands</a><a href="../perf-counts.md">Deterministic counters</a><a href="../../README.md">Build and run</a><a href="#map">Back to top ↑</a></p>
+</section>
+</main></div></body></html>
