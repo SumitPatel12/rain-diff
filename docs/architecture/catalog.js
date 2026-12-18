@@ -1240,12 +1240,12 @@ const catalog = {
     ],
     [
      "MarkPaint",
-     2222,
+     2211,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2231,
+     2220,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -3217,7 +3217,13 @@ const catalog = {
      "#[derive(Default)]\npub(crate) struct KeyWait {\n    pub(crate) held: Option<HeldKey>,\n    /// While a held key runs alone and the next is read after it: the event changed what the\n    /// view reads, so a key that only waits doesn't ask for no view.\n    pub(crate) loud: bool,\n}"
     ]
    ],
-   "lib.rs": [],
+   "lib.rs": [
+    [
+     "PendingLoad",
+     153,
+     "/// A normal CLI launch has already restored its session by the time we enter Rune.\n/// Start Git while the OS creates the window. Tooling and scenes keep their own load paths.\nstruct PendingLoad {\n    tx: std::sync::mpsc::Sender<load::Msg>,\n    rx: std::sync::mpsc::Receiver<load::Msg>,\n    wake: Arc<OnceLock<rune::Waker>>,\n}"
+    ]
+   ],
    "load.rs": [
     [
      "Data",
