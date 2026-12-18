@@ -254,3 +254,24 @@ fn collapse_viewed_files_from_the_more_menu_folds_only_the_viewed() {
     assert_eq!(collapsed(&rt), want, "the viewed ones, and the large file the load folded");
     assert_eq!(rt.state.status, "2 viewed files collapsed");
 }
+
+#[test]
+fn initially_folded_files_defer_row_storage_and_reopen_identically() {
+    let app = app(folds_patch(), false);
+    let files = app.diff.files().to_vec();
+    let mut eager = rain_diffview::DiffState::new(files.clone());
+    let mut folded = rain_diffview::DiffState::with_folds(files, |f| f.lines.len() > LARGE_FILE_LINES);
+    let big = eager.files().iter().position(|f| f.lines.len() > LARGE_FILE_LINES).unwrap();
+    assert!(folded.collapsed(big));
+    assert!(folded.heap_bytes() + LARGE_FILE_LINES * 12 < eager.heap_bytes());
+    eager.set_collapsed(big, true);
+    for collapse in [true, false] {
+        eager.set_collapsed(big, collapse);
+        folded.set_collapsed(big, collapse);
+        assert_eq!(folded.row_count(), eager.row_count());
+        assert_eq!(folded.hunk_id(big, 0), eager.hunk_id(big, 0));
+        for i in 0..eager.row_count() {
+            assert_eq!(folded.row_key(i), eager.row_key(i));
+        }
+    }
+}

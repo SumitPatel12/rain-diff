@@ -445,11 +445,10 @@ impl App {
         self.overview = d.overview;
         self.overview_issues = d.overview_issues;
         self.timings.load_ms = d.timings.total_ms;
-        let mut diff = DiffState::new(d.files);
+        let mut diff = DiffState::with_folds(d.files, folds::large);
         self.moves = Arc::new(d.moves);
         diff.set_moves(self.moves.clone(), (0..self.keys.len() as u32).collect());
         diff.set_repo_ids(self.repos.iter().map(|r| r.id.clone()).collect());
-        diff.set_collapsed_where(true, folds::large);
         self.diff = diff;
         self.install_excerpt_source();
         self.filter.subset = None;

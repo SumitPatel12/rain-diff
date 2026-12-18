@@ -613,6 +613,10 @@ fn each_exact(text: &str, q: &str, mut f: impl FnMut(usize)) {
 impl DiffState {
     /// Over owned files, or over `Arc`s shared with another view.
     pub fn new(files: Vec<impl Into<Arc<FileDiff>>>) -> DiffState {
+        Self::with_folds(files, |_| false)
+    }
+
+    pub fn with_folds(files: Vec<impl Into<Arc<FileDiff>>>, collapsed: impl Fn(&FileDiff) -> bool) -> DiffState {
         let mut s = DiffState {
             files: Vec::new(),
             idx: Vec::new(),
@@ -678,7 +682,7 @@ impl DiffState {
             spot_shift: rune::Live::new([0.0; 2]),
             m: Metrics::default(),
         };
-        s.set_files(files);
+        s.replace_files(files, collapsed);
         s
     }
 
@@ -698,13 +702,17 @@ impl DiffState {
     /// cleared. Annotations stay; drop or remap them with [`DiffState::set_annotations`]. Hunk ids
     /// carry over from the files shown before (see [`DiffState::hunk_id`]).
     pub fn set_files(&mut self, files: Vec<impl Into<Arc<FileDiff>>>) {
+        self.replace_files(files, |_| false);
+    }
+
+    fn replace_files(&mut self, files: Vec<impl Into<Arc<FileDiff>>>, collapsed: impl Fn(&FileDiff) -> bool) {
         let files: Vec<Arc<FileDiff>> = files.into_iter().map(Into::into).collect();
         self.hunk_ids = reconcile_ids(&self.files, &self.idx, &self.hunk_ids, &files);
         self.spot = None;
         self.ui = files
             .iter()
             .map(|f| FileUi {
-                collapsed: false,
+                collapsed: collapsed(f),
                 whole: false,
                 revealed: vec![(0, 0); f.hunks.len() + 1],
             })
@@ -2501,7 +2509,12 @@ impl DiffState {
             same: true,
         };
         let old_len = rows.rows.len();
-        let estimate: usize = self.files.iter().map(|f| f.lines.len() + 2 * f.hunks.len() + 2).sum();
+        let estimate: usize = self
+            .files
+            .iter()
+            .zip(&self.ui)
+            .map(|(f, ui)| if ui.collapsed { 1 } else { f.lines.len() + 2 * f.hunks.len() + 2 })
+            .sum();
         rows.rows.reserve(estimate.saturating_sub(old_len));
         self.file_rows.clear();
         self.hunk_rows.clear();
