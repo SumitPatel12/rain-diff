@@ -1609,6 +1609,11 @@ fn eager_gutter_actions_follow_hover_without_view_commits() {
     assert_eq!(rune::commit_generation(), commits);
     let first = "df0.c4/gutter/hover-add/plus";
     let second = "df0.c9/gutter/hover-add/plus";
+    // The empty mark column is padding. Absolute hover controls must still start at
+    // the left of that column and the line numbers must start just after it.
+    let left = find(&rt, "df0.c9/gutter").rect[0];
+    assert!((find(&rt, second).rect[0] - left - 1.).abs() < 0.5);
+    assert!((find(&rt, "df0.c9/gutter/no").rect[0] - left - 22.).abs() < 0.5);
     assert!(find(&rt, first).opacity < 0.01);
     assert!(find(&rt, second).opacity > 0.99);
     press(&mut rt, second);

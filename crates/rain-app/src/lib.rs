@@ -148,6 +148,34 @@ fn init() -> App {
     app
 }
 
+/// A normal CLI launch has already restored its session by the time we enter Rune.
+/// Start Git while the OS creates the window. Tooling and scenes keep their own load paths.
+struct PendingLoad {
+    tx: std::sync::mpsc::Sender<load::Msg>,
+    rx: std::sync::mpsc::Receiver<load::Msg>,
+    wake: Arc<OnceLock<rune::Waker>>,
+}
+
+static PENDING: std::sync::Mutex<Option<PendingLoad>> = std::sync::Mutex::new(None);
+
+pub fn run_live(launch: Launch, shared: Arc<Shared>) -> bool {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wake = Arc::new(OnceLock::<rune::Waker>::new());
+    let ui = wake.clone();
+    load::spawn(
+        launch.clone(),
+        shared.clone(),
+        tx.clone(),
+        Arc::new(move || {
+            if let Some(w) = ui.get() {
+                w();
+            }
+        }),
+    );
+    *PENDING.lock().unwrap() = Some(PendingLoad { tx, rx, wake });
+    run(launch, shared)
+}
+
 fn setup(s: &mut App, waker: rune::Waker) {
     let w = waker.clone();
     s.shared.set_wake(move || w());
@@ -157,7 +185,14 @@ fn setup(s: &mut App, waker: rune::Waker) {
     }
     // A load already under way (the loading scene's) is left to finish.
     if s.phase != Phase::Ready && !s.loading_started() {
-        s.start_loading(waker);
+        if let Some(pending) = PENDING.lock().unwrap().take() {
+            s.attach_loader(pending.tx, pending.rx, waker.clone());
+            let _ = pending.wake.set(waker.clone());
+            // A progress or completion message may have arrived before setup.
+            waker();
+        } else {
+            s.start_loading(waker);
+        }
     }
 }
 

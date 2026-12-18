@@ -1231,12 +1231,11 @@ impl<S: 'static> View<S> {
         })
     }
 
-    /// The marks column: the app's mark. An empty cell stays hidden from assistive tech.
-    fn marks_cell(&self, mark: Option<El>) -> El {
-        let cell = row().key("mk").w(MARKS).h(self.look.m.line).center();
+    /// Reserve the marks column, mounting a cell only when it has content.
+    fn with_marks(&self, gutter: El, mark: Option<El>) -> El {
         match mark {
-            Some(m) => cell.child(m),
-            None => cell.a11y_hidden(),
+            Some(m) => gutter.child(row().key("mk").w(MARKS).h(self.look.m.line).center().child(m)),
+            None => gutter.pl(MARKS),
         }
     }
 
@@ -1291,18 +1290,13 @@ impl<S: 'static> View<S> {
 
     fn sign(&self, kind: LineKind, w: f32, moved: bool) -> El {
         let l = &self.look;
+        let slot = row().key("sg").w(w).h(l.m.line).justify_center().a11y_hidden();
         let (glyph, color) = match (kind, self.look.tints(kind)) {
             (LineKind::Added, Some(t)) => ("+", if moved { l.muted } else { t.sign }),
             (LineKind::Removed, Some(t)) => ("−", if moved { l.muted } else { t.sign }),
-            _ => (" ", l.faint),
+            _ => return slot,
         };
-        row()
-            .key("sg")
-            .w(w)
-            .h(l.m.line)
-            .justify_center()
-            .a11y_hidden()
-            .child(text(glyph).font(l.font).color(color))
+        slot.child(text(glyph).font(l.font).color(color))
     }
 
     /// A line in one column: both numbers, or with `one` that side's only (a one-sided file in
@@ -1326,12 +1320,7 @@ impl<S: 'static> View<S> {
         // sideways under them, on the line's own opaque fill.
         let show = marks.cursor || st.hovered_line(key).is_some();
         let adds = self.hover_adds(f, c.anchor(), mark.is_some(), show);
-        let mut gutter = row()
-            .key("gutter")
-            .self_stretch()
-            .items_start()
-            .fill(fill)
-            .child(self.marks_cell(mark));
+        let mut gutter = self.with_marks(row().key("gutter").self_stretch().items_start().fill(fill), mark);
         let numbers = match one {
             Some(side) => {
                 let n = if side == Side::Old { c.old } else { c.new };
@@ -1416,13 +1405,13 @@ impl<S: 'static> View<S> {
             let at = n.map(|n| LineRef::new(side, n));
             let show = marks.cursor || st.hovered_line(key) == Some(Some(side));
             let adds = self.hover_adds(f, at, mark.is_some(), show);
-            h = h
+            h = self
+                .with_marks(h, mark)
                 .fill(fill)
                 .hover(l.hover)
                 .hover_group()
                 .role("listitem")
                 .label(label)
-                .child(self.marks_cell(mark))
                 .child(self.number(st, i, f, n, side, selected, marks.cursor, digits).key("n"))
                 .child(self.sign(if calm { LineKind::Context } else { kind }, SIGN.1, whole))
                 .child(

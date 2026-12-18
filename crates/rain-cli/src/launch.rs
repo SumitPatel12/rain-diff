@@ -449,7 +449,11 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
         ..launch
     };
     let read_only = launch.read_only;
-    let close_requested = rain_app::run(launch, shared.clone());
+    let close_requested = if live && rune.args.is_empty() {
+        rain_app::run_live(launch, shared.clone())
+    } else {
+        rain_app::run(launch, shared.clone())
+    };
     if let Some(handle) = server {
         exit_log::record(if close_requested {
             "window closed: close requested (close button, Alt+F4 or WM_CLOSE)"

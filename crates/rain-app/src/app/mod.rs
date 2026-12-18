@@ -379,11 +379,15 @@ impl App {
     /// Starts the loader thread; results arrive through [`App::poll`].
     pub fn start_loading(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
         let (tx, rx) = channel();
+        load::spawn(self.launch.clone(), self.shared.clone(), tx.clone(), wake.clone());
+        self.attach_loader(tx, rx, wake);
+    }
+
+    pub(crate) fn attach_loader(&mut self, tx: Sender<Msg>, rx: Receiver<Msg>, wake: rune::Waker) {
         self.rx = Some(rx);
-        self.texts_tx = Some(tx.clone());
-        self.wake = Some(wake.clone());
+        self.texts_tx = Some(tx);
+        self.wake = Some(wake);
         self.phase = Phase::Loading("Starting".into());
-        load::spawn(self.launch.clone(), self.shared.clone(), tx, wake);
     }
 
     /// A load is under way (or held), so setup starts none.

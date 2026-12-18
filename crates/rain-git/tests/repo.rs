@@ -256,6 +256,33 @@ fn generated_comes_from_path_attributes_and_headers() {
 }
 
 #[test]
+fn whitespace_probe_agrees_with_histogram_on_repeated_lines() {
+    let s = scratch("ws-repeat");
+    let repo = &s.0;
+    let paths = ["space.txt", "value.txt", "missing.txt", "extra.txt"];
+    let text = "    x = 1;\n".repeat(4096);
+    for path in paths {
+        write(repo, path, text.as_bytes());
+    }
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "repeated"]);
+    let compact = "\tx=1;\n".repeat(4096);
+    write(repo, paths[0], compact.as_bytes());
+    write(repo, paths[1], compact.replacen("x=1", "x=2", 1).as_bytes());
+    write(repo, paths[2], compact.split_once('\n').unwrap().1.as_bytes());
+    write(repo, paths[3], format!("{compact}\n").as_bytes());
+    let r = resolve(repo, &launch("HEAD", ".", false)).unwrap();
+    let histogram = git(repo, &["diff", "--diff-algorithm=histogram", "-w", "--numstat", "HEAD"]);
+    let only = formatting_only(repo, &r, &paths).unwrap();
+    for path in paths {
+        let changed = histogram
+            .lines()
+            .any(|line| line.rsplit('\t').next() == Some(path) && !line.starts_with("0\t0\t"));
+        assert_eq!(only.contains(path), !changed, "{path}");
+    }
+}
+
+#[test]
 fn whitespace_only_changes_are_formatting_only() {
     let s = scratch("ws");
     let r = resolve(&s.0, &launch("HEAD~1", "HEAD", false)).unwrap();

@@ -896,7 +896,9 @@ pub fn formatting_only(repo: &Path, r: &Resolved, files: &[&str]) -> Result<BTre
 
 /// Paths that still have changed lines under `git diff -w --numstat` (both sides of a rename).
 pub fn changed_under_w(repo: &Path, r: &Resolved) -> Result<HashSet<String>, GitError> {
-    let args = diff_args(r, &["--numstat", "-z"], true);
+    // Only zero vs nonzero matters here. Myers avoids histogram's expensive matching on
+    // large whitespace-normalized snapshots. The visible patch still uses histogram.
+    let args = diff_args(r, &["--numstat", "-z", "--diff-algorithm=myers"], true);
     let out = cmd::run(repo, &args)?;
     let tokens: Vec<&[u8]> = out.split(|&b| b == 0).collect();
     let mut changed: HashSet<&[u8]> = HashSet::new();

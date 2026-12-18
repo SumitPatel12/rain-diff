@@ -1187,3 +1187,22 @@ fn the_close_hook_marks_a_close_request() {
     rt.update(crate::on_close);
     assert!(crate::CLOSE_REQUESTED.load(Ordering::SeqCst));
 }
+
+#[test]
+fn loader_result_queued_before_window_setup_is_installed_once() {
+    let launch = Launch {
+        fixture: Some(workspace("fixtures/m.patch")),
+        ..Launch::default()
+    };
+    let shared = Arc::new(Shared::default());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let data = crate::load::load(&launch, &shared, &|_| {}).unwrap();
+    tx.send(crate::load::Msg::Done(Box::new(Ok(data)))).unwrap();
+    let mut app = App::new(launch, shared, None, None);
+    app.attach_loader(tx, rx, Arc::new(|| {}));
+    assert!(app.loading_started());
+    let rt = runtime(app);
+    assert_eq!(rt.state.phase, Phase::Ready);
+    assert_eq!(rt.state.diff.files().len(), 40);
+    assert_eq!(rt.state.reloader.installs(), 1);
+}
