@@ -20,8 +20,9 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | P / M | Toggle the parent outline / distance measurements independently |
 | D | Expand or collapse metadata |
 | B | Cycle through 4 pt, 8 pt and no grid |
-| Cmd+C / Ctrl+C | Copy the path, geometry and measurements. Expanded mode includes available colours |
-| Space | Pause for ordinary clicks and scrolling, then resume |
+| Cmd+C / Ctrl+C | Copy the path, geometry and measurements. Expanded mode includes style fields even when the panel is clipped |
+| Wheel or trackpad | Scroll beneath the inspector without pausing |
+| Space | Pause for ordinary clicks, then resume |
 | Esc | Clear the pin, or leave when there is no pin |
 
 While paused, clicks **perform their usual actions**. If an editor takes Space, use the
@@ -46,17 +47,22 @@ three decimal places. When labels would collide, read the measurements in the pa
 
 The desktop frame observer reads Rune's presented motion stream into a reusable buffer.
 It excludes the inspector subtree and refreshes element metadata when identities or text hashes
-change and for expanded appearance inspection. The view draws an absolute layer over the same
+change. Expanded inspection refreshes the selected node with `Runtime::element_info`. The view draws an absolute layer over the same
 window. A post-frame correction can arrive one frame after a layout change. When idle, the
 observer does not schedule a redraw. Disabled windows skip geometry collection.
 
-Rune's modal input boundary blocks background clicks, wheel input and new background hover
-effects. Use Space to scroll, then resume to inspect the new position. System surfaces and
+Rune's modal input boundary blocks background clicks, custom wheel handlers and new
+background hover effects. Built-in scroll views receive wheel and trackpad movement.
+A pin follows its row until it leaves the visible area. System surfaces and
 individual primitives inside a canvas have no element nodes. Picking follows Rain's reverse
 tree order, with Rune containment checks for keyed elements. Anonymous elements use visible
 rectangles. Rotations, custom paint ordering and recycled nodes with indistinguishable
-metadata can limit precision. Rune does not expose computed font properties, declarative
-layout rules or border widths in its element reports.
+metadata can limit precision.
+
+Press **D** for resolved typography, padding, margins, borders and flex properties.
+LTRB means left, top, right, bottom. The font family describes the first visible shaped
+run or the available fallback. Mixed text may use additional fonts. Border widths are
+pixel-snapped and only affect layout when the component opts into border layout.
 
 Run `cargo test -p rain-app --lib` for the automated checks. On a machine with GPU access,
 `cargo test -p rain-app --lib design_gallery -- --ignored` writes the fixture captures to

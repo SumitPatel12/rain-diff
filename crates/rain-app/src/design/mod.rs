@@ -72,7 +72,6 @@ struct Snapshot {
     point: Option<[f32; 2]>,
     // Node IDs follow paths while the text hash catches recycled anonymous rows.
     identities: Vec<(rune::NodeId, u64, u16)>,
-    detailed: bool,
 }
 
 impl Snapshot {
@@ -101,17 +100,13 @@ impl Snapshot {
                 m.flags & (MotionElement::EXITING | MotionElement::VIRTUAL | MotionElement::PAINTS),
             )
         };
-        let detailed = rt.state.design().details;
         let changed = self.identities.iter().copied().ne(self.motion.iter().map(signature));
-        // Colours and radii aren't in the motion stream. Sample them when opening
-        // details and through transitions. A paused inspector invalidates the cache.
-        if changed || (detailed && (!self.detailed || rt.animating || self.nodes.iter().any(|n| n.moving))) {
+        if changed {
             self.nodes = rt.elements();
             self.nodes.truncate(end);
             self.identities.clear();
             self.identities.extend(self.motion.iter().map(signature));
         }
-        self.detailed = detailed;
         for (n, m) in self.nodes.iter_mut().zip(&self.motion) {
             n.rect = m.rect;
             n.visible = m.visible;
@@ -143,12 +138,9 @@ impl Design {
             let _ = write!(text, "\nParent {} · L/T/R/B {dist:?} pt", f.nodes[p].path);
         }
         if self.details {
-            if n.fill.a > 0. {
-                let _ = write!(text, "\nFill {}", n.fill.hex());
-            }
-            if let Some(c) = n.text_color {
-                let _ = write!(text, "\nText {}", c.hex());
-            }
+            overlay::style_fields(n, |label, value| {
+                let _ = write!(text, "\n{label} {value}");
+            });
         }
         Some(text)
     }
@@ -247,6 +239,19 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
                     n.radius,
                     n.fill,
                     n.text_color,
+                    d.details.then(|| {
+                        (
+                            n.text_style.clone(),
+                            n.layout,
+                            n.padding,
+                            n.margin,
+                            n.border_widths,
+                            n.border_color,
+                            n.effective_fill,
+                            n.help.clone(),
+                            n.trace_name,
+                        )
+                    }),
                 )
             })
         })
@@ -257,5 +262,70 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     f.hover = f
         .point
         .and_then(|p| geometry::pick(&f.nodes, p, |key| rt.contains(key, p[0], p[1])));
+    // Style and help can change without a geometry or identity change. Only read
+    // metadata for the element whose details are displayed.
+    if d.details
+        && let Some(i) = d.selection(&f).0
+        && let Some(node) = rt.element_info(f.motion[i].id)
+    {
+        f.nodes[i] = node;
+    }
     resized || d.point != f.point || before != measured(&f) || (d.pin.is_some() && d.selection(&f).0.is_none())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expanded_details_follow_changes_at_a_stable_path_and_settle() {
+        struct Fixture {
+            design: Design,
+            padding: f32,
+            help: &'static str,
+        }
+        impl Inspectable for Fixture {
+            fn design(&self) -> &Design {
+                &self.design
+            }
+            fn design_mut(&mut self) -> &mut Design {
+                &mut self.design
+            }
+        }
+        let state = Fixture {
+            design: Design {
+                enabled: true,
+                details: true,
+                ..Design::default()
+            },
+            padding: 2.,
+            help: "Before",
+        };
+        let mut rt = Runtime::new(
+            state,
+            |s, _| rune::el().key("sample").size(100., 80.).padding(s.padding).help(s.help),
+            (100., 80.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.pointer_move(30., 30.);
+        rt.frame(0.);
+        assert!(observe(&rt));
+        reconcile(&mut rt.state.design);
+        assert!(!observe(&rt));
+        rt.update(|s, tx| {
+            tx.instant();
+            s.padding = 5.;
+        });
+        rt.frame(0.);
+        assert!(observe(&rt));
+        assert!(rt.state.design.report().unwrap().contains("Padding LTRB 5  5  5  5 pt"));
+        rt.update(|s, tx| {
+            tx.instant();
+            s.help = "After";
+        });
+        rt.frame(0.);
+        assert!(observe(&rt));
+        assert!(!observe(&rt));
+    }
 }

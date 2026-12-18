@@ -81,6 +81,7 @@ impl Design {
             .w_full()
             .h_full()
             .modal(false, |s: &mut S| s.design_mut().escape())
+            .modal_scroll_through(true)
             .focusable(true)
             .no_focus_ring()
             .label("Design Mode")

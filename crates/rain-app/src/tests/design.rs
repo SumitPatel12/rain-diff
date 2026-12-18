@@ -39,6 +39,12 @@ fn shield_keeps_the_layout_and_pin_follows_a_resize() {
     press(&mut rt, Key::Command('c'), ctrl());
     let report = rt.copy_request.take().unwrap();
     assert!(report.content().text().contains("list-grip"));
+    typed(&mut rt, "d");
+    presented(&mut rt);
+    assert!(has(&rt, "Padding LTRB"));
+    press(&mut rt, Key::Command('c'), ctrl());
+    let report = rt.copy_request.take().unwrap();
+    assert!(report.content().text().contains("Margin LTRB"));
     rt.set_viewport((1100., 740.), 2.);
     presented(&mut rt);
     assert!(has(&rt, "Pinned"));
@@ -129,7 +135,16 @@ fn design_gallery() {
 }
 
 #[test]
+fn inspecting_allows_scroll_and_releases_an_unmounted_virtual_row() {
+    scroll_past_pin(false);
+}
+
+#[test]
 fn pause_scroll_resume_drops_an_unmounted_virtual_row() {
+    scroll_past_pin(true);
+}
+
+fn scroll_past_pin(pause: bool) {
     let mut rt = runtime(app(workspace("fixtures/m.patch"), false));
     let (x, y) = rt.find("diff-col").unwrap();
     inspect(&mut rt, x, y);
@@ -138,12 +153,17 @@ fn pause_scroll_resume_drops_an_unmounted_virtual_row() {
     presented(&mut rt);
     let pinned = |rt: &Runtime<App>| rt.elements().iter().any(|n| n.text.as_deref() == Some("Pinned"));
     assert!(pinned(&rt));
-    typed(&mut rt, " ");
+    if pause {
+        typed(&mut rt, " ");
+    }
     rt.wheel(x, y, -4500.);
     presented(&mut rt);
     assert!(rt.state.ruler.live.get()[0] > 1000.);
-    typed(&mut rt, " ");
-    presented(&mut rt);
+    if pause {
+        typed(&mut rt, " ");
+        presented(&mut rt);
+    }
+    assert!(rt.state.design.enabled && !rt.state.design.paused);
     assert!(!pinned(&rt));
     assert!(rt.find("rain-design").is_some());
 }

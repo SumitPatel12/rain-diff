@@ -174,12 +174,7 @@ pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usi
             format!("{}    Opacity {}%", num(n.radius), num(n.opacity * 100.)),
             WHITE,
         ));
-        if n.fill.a > 0. {
-            fields.push(field("Fill", n.fill.hex(), WHITE));
-        }
-        if let Some(c) = n.text_color {
-            fields.push(field("Text", c.hex(), WHITE));
-        }
+        style_fields(n, |label, value| fields.push(field(label, value, WHITE)));
         fields.push(field("Role", n.role.to_owned(), WHITE));
         if let Some(trace) = n.trace_name {
             fields.push(field("Trace", trace.to_owned(), WHITE));

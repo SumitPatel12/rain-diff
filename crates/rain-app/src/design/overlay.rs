@@ -30,6 +30,43 @@ fn num(value: f32) -> String {
     if value == "-0" { "0".into() } else { value.into() }
 }
 
+/// Share field order, units and rounding between the panel and copied reports.
+pub(super) fn style_fields(n: &ElementInfo, mut add: impl FnMut(&'static str, String)) {
+    if let Some(t) = &n.text_style {
+        let family = t.family.as_deref().unwrap_or("Unknown");
+        add(
+            "Font",
+            format!("{family}  {}{}", num(t.weight), if t.italic { " italic" } else { "" }),
+        );
+        add("Size / line", format!("{} / {} pt", num(t.size), num(t.line_height)));
+        add("Tracking", format!("{} pt", num(t.tracking)));
+    }
+    let sides = |values: [f32; 4]| format!("{} pt", values.map(num).join("  "));
+    add("Padding LTRB", sides(n.padding));
+    add("Margin LTRB", sides(n.margin));
+    if n.border_width > 0. {
+        add("Border LTRB", sides(n.border_widths));
+        if let Some(c) = n.border_color {
+            add("Border colour", c.hex());
+        }
+    }
+    if let Some(layout) = n.layout {
+        add("Flex", format!("{:?}  {:?}", layout.direction, layout.wrap));
+        add("Row / col gap", format!("{} / {} pt", num(layout.gap[0]), num(layout.gap[1])));
+        add("Align / justify", format!("{:?} / {:?}", layout.align, layout.justify));
+        if let Some(alignment) = layout.align_self {
+            add("Align self", format!("{alignment:?}"));
+        }
+        add("Grow / shrink", format!("{} / {}", num(layout.grow), num(layout.shrink)));
+    }
+    if let Some(c) = n.effective_fill {
+        add("Fill", c.hex());
+    }
+    if let Some(c) = n.text_color {
+        add("Text", c.hex());
+    }
+}
+
 fn overlap([x, y, w, h]: Rect, [u, v, a, b]: Rect) -> f32 {
     ((x + w).min(u + a) - x.max(u)).max(0.0) * ((y + h).min(v + b) - y.max(v)).max(0.0)
 }
@@ -263,5 +300,54 @@ mod tests {
             assert!(drawing.reserved[..i].iter().all(|s| overlap(*r, *s) == 0.));
             assert!(r[0] >= 0. && r[1] >= 0. && r[0] + r[2] <= drawing.size[0] && r[1] + r[3] <= drawing.size[1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::*;
+
+    #[test]
+    fn style_readout_uses_resolved_type_and_separates_borders_from_padding() {
+        let mut rt = rune::Runtime::new(
+            (),
+            |_, _| {
+                let mut font = TYPE.label;
+                font.size = 16.;
+                font.weight = 600.;
+                font.line_height = 0.;
+                font.tracking = -0.25;
+                font.italic = true;
+                row()
+                    .key("panel")
+                    .gaps(8., 12.)
+                    .pl(6.)
+                    .pt(4.)
+                    .pr(7.)
+                    .pb(9.)
+                    .border(1., Color::WHITE)
+                    .child(text("Example").key("title").font(font))
+            },
+            (320., 240.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        let nodes = rt.elements();
+        let read = |key: &str| {
+            let node = nodes.iter().find(|n| n.key.as_deref() == Some(key)).unwrap();
+            let mut fields = std::collections::HashMap::new();
+            style_fields(node, |label, value| {
+                fields.insert(label, value);
+            });
+            fields
+        };
+        let panel = read("panel");
+        assert_eq!(panel["Padding LTRB"], "6  4  7  9 pt");
+        assert_eq!(panel["Border LTRB"], "1  1  1  1 pt");
+        assert_eq!(panel["Row / col gap"], "8 / 12 pt");
+        let title = read("title");
+        assert!(title["Font"].ends_with("600 italic"));
+        assert_eq!(title["Size / line"], "16 / 20 pt");
+        assert_eq!(title["Tracking"], "-0.25 pt");
     }
 }
