@@ -1614,3 +1614,28 @@ fn eager_gutter_actions_follow_hover_without_view_commits() {
     press(&mut rt, second);
     assert_eq!(rt.state.comments, [LineRange::line(0, LineRef::new(Side::New, 9))]);
 }
+
+#[test]
+fn wheel_steps_and_reversals_keep_the_viewport_covered() {
+    let height = 417.;
+    let mut rt = runtime(long_whole(), (800., height));
+    let mut furthest = 0_f32;
+    for delta in [-61., -61., -61., 60., -511., -117., 243., -1800., 580., 121., 10000.] {
+        rt.wheel(400., 200., delta);
+        tick(&mut rt);
+        let offset = rt.state.diff.scroll_offset();
+        furthest = furthest.max(offset);
+        let mut mounted = rows(&rt);
+        mounted.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+        let mut covered = rt.state.diff.metrics().header;
+        for row in mounted {
+            if row.rect[1] > covered + 1. {
+                break;
+            }
+            covered = covered.max(bottom(&row));
+        }
+        assert!(covered >= height - 1., "content ends at {covered} after wheel {delta} at {offset}");
+    }
+    assert!(furthest > height * 3.);
+    assert!(rt.state.diff.scroll_offset() < 1.);
+}

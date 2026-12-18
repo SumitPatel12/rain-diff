@@ -426,9 +426,9 @@ impl<S: 'static> DiffView<S> {
             .virtual_row_index(row_index(v.d.get.clone()))
             // Deferred overscan adds a second commit per wheel step.
             .virtual_fill(rune::VirtualFill::Eager)
-            // Keep a quarter viewport between remounts without rebuilding two spare
-            // screens of code on each hover. Extra rows cover rounding and short moves.
-            .virtual_overscan(0.375, 0.125)
+            // Keep a quarter viewport between remounts. Remount at the boundary
+            // so the scroll pass carries fewer offscreen rows and gutter controls.
+            .virtual_overscan(0.25, 0.0)
             .on_visible_rows(move |s: &mut S, rows| {
                 let (reported, sticky_changed) = vis_mut(s).set_visible_rows(rows);
                 if let (Some(f), Some(cb)) = (reported, &on_file) {
