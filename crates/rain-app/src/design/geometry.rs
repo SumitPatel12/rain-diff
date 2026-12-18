@@ -33,19 +33,23 @@ pub(super) fn pick(nodes: &[ElementInfo], [x, y]: [f32; 2], contains: impl Fn(&s
         if x < l || x >= l + w || y < t || y >= t + h || !available(nodes, i) {
             return false;
         }
-        if n.role == "group" && n.fill.a == 0.0 && n.text_color.is_none() && !n.focusable && n.key.is_none() && n.label.is_none() {
-            return false;
-        }
-        // Rune selectors skip anonymous #index segments.
-        if n.key.is_none() || n.path.starts_with("flight-source/") {
-            return true;
-        }
-        if !n.path.contains('#') {
-            return contains(&n.path);
-        }
-        let selector = n.path.split('/').filter(|s| !s.starts_with('#')).collect::<Vec<_>>().join("/");
-        contains(&selector)
+        hit(n, &contains)
     })
+}
+
+pub(super) fn hit(n: &ElementInfo, contains: impl Fn(&str) -> bool) -> bool {
+    if n.role == "group" && n.fill.a == 0.0 && n.text_color.is_none() && !n.focusable && n.key.is_none() && n.label.is_none() {
+        return false;
+    }
+    // Rune selectors skip anonymous #index segments.
+    if n.key.is_none() || n.path.starts_with("flight-source/") {
+        return true;
+    }
+    if !n.path.contains('#') {
+        return contains(&n.path);
+    }
+    let selector = n.path.split('/').filter(|s| !s.starts_with('#')).collect::<Vec<_>>().join("/");
+    contains(&selector)
 }
 
 #[derive(Clone, Debug, PartialEq)]

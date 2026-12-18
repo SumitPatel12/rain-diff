@@ -101,7 +101,7 @@ fn on_close(_: &mut NoteWindow, _: &mut Tx) {
 }
 
 fn on_key(w: &mut NoteWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if w.design.key(ev, tx) {
+    if w.design.key::<NoteWindow>(ev, tx) {
         return true;
     }
     if ev.key == Key::Escape {

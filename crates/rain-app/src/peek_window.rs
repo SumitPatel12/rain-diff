@@ -68,7 +68,7 @@ pub(crate) fn register<S: 'static>(app: &mut rune::App<S>) {
 }
 
 fn on_key(w: &mut PeekWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if w.design.key(ev, tx) {
+    if w.design.key::<PeekWindow>(ev, tx) {
         return true;
     }
     if ev.key == Key::Escape {

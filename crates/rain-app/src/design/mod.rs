@@ -67,47 +67,83 @@ struct Snapshot {
     motion: Vec<MotionElement>,
     hover: Option<usize>,
     point: Option<[f32; 2]>,
-    identities: Vec<(rune::NodeId, u64, u16)>,
+    ids: Vec<rune::NodeId>,
 }
 
 impl Snapshot {
-    fn at(&self, point: [f32; 2]) -> Option<usize> {
-        if self.point == Some(point) {
-            self.hover
-        } else {
-            geometry::pick(&self.nodes, point, |_| true)
+    // Keep only the target and the four ancestors used by the breadcrumb.
+    fn insert(
+        &mut self,
+        i: usize,
+        mut node: ElementInfo,
+        parent_info: &impl Fn(usize, &MotionElement) -> Option<ElementInfo>,
+        depth: usize,
+    ) -> usize {
+        let m = self.motion[i];
+        if let Some(slot) = self.ids.iter().position(|id| *id == m.id) {
+            return slot;
         }
+        node.parent = m.parent.filter(|_| depth < 4).and_then(|p| {
+            let p = p as usize;
+            let parent = self.motion[p];
+            if let Some(slot) = self.ids.iter().position(|id| *id == parent.id) {
+                return Some(slot);
+            }
+            let info = parent_info(p, &parent)?;
+            Some(self.insert(p, info, parent_info, depth + 1))
+        });
+        self.ids.push(m.id);
+        self.nodes.push(node);
+        self.nodes.len() - 1
     }
 
-    // Exclude the overlay so its own labels cannot invalidate the cache.
-    fn refresh<S: Inspectable>(&mut self, rt: &Runtime<S>) {
+    fn hit<S: Inspectable>(&mut self, rt: &Runtime<S>, [x, y]: [f32; 2]) -> Option<usize> {
+        for i in (0..self.motion.len()).rev() {
+            let m = self.motion[i];
+            let [l, t, w, h] = m.visible;
+            if x < l
+                || x >= l + w
+                || y < t
+                || y >= t + h
+                || m.opacity <= 0.
+                || m.is(MotionElement::EXITING | MotionElement::VIRTUAL | MotionElement::SECURE)
+            {
+                continue;
+            }
+            if let Some(slot) = self.ids.iter().position(|id| *id == m.id) {
+                if geometry::hit(&self.nodes[slot], |key| rt.contains(key, x, y)) {
+                    return Some(slot);
+                }
+                continue;
+            }
+            let Some(n) = rt.motion_element_info(&m) else { continue };
+            if geometry::hit(&n, |key| rt.contains(key, x, y)) {
+                return Some(self.insert(i, n, &|_, m| rt.motion_element_info(m), 0));
+            }
+        }
+        None
+    }
+
+    fn refresh<S: Inspectable>(&mut self, rt: &Runtime<S>, d: &Design) {
+        let pin = d.pin.as_ref().and_then(|id| id.resolve(&self.nodes)).map(|i| self.ids[i]);
         rt.motion_elements(&mut self.motion);
-        let end = self
+        if let Some(end) = self
             .motion
             .iter()
             .position(|m| m.parent == Some(0) && rt.element_path(m.id).is_some_and(|(_, key)| key == Some("rain-design")))
-            .unwrap_or(self.motion.len());
-        self.motion.truncate(end);
-        let signature = |m: &MotionElement| {
-            (
-                m.id,
-                m.text_hash,
-                m.flags & (MotionElement::EXITING | MotionElement::VIRTUAL | MotionElement::PAINTS),
-            )
-        };
-        let changed = self.identities.iter().copied().ne(self.motion.iter().map(signature));
-        if changed {
-            self.nodes = rt.elements();
-            self.nodes.truncate(end);
-            self.identities.clear();
-            self.identities.extend(self.motion.iter().map(signature));
+        {
+            self.motion.truncate(end);
         }
-        for (n, m) in self.nodes.iter_mut().zip(&self.motion) {
-            n.rect = m.rect;
-            n.visible = m.visible;
-            n.opacity = m.opacity;
-            n.scale = m.scale;
+        self.nodes.clear();
+        self.ids.clear();
+        self.point = rt.pointer().map(|(x, y)| [x, y]);
+        if let Some(id) = pin
+            && let Some(i) = self.motion.iter().position(|m| m.id == id && !m.is(MotionElement::SECURE))
+            && let Some(node) = rt.motion_element_info(&self.motion[i])
+        {
+            self.insert(i, node, &|_, m| rt.motion_element_info(m), 0);
         }
+        self.hover = self.point.and_then(|point| self.hit(rt, point));
     }
 }
 
@@ -143,28 +179,41 @@ impl Design {
     fn select(&mut self, point: [f32; 2]) {
         self.point = Some(point);
         let f = self.frame.get_mut();
-        self.pin = f.at(point).map(|i| Identity::new(&f.nodes, i));
+        self.pin = f.hover.map(|i| Identity::new(&f.nodes, i));
         self.history.clear();
     }
 
-    fn navigate(&mut self, key: &Key) {
+    fn select_from_tree(&mut self, nodes: &[ElementInfo], key: Option<&Key>) {
         let f = self.frame.get_mut();
-        let current = match &self.pin {
-            Some(id) => id.resolve(&f.nodes),
-            None => self.point.and_then(|p| f.at(p)),
+        let nodes = &nodes[..nodes.len().min(f.motion.len())];
+        let pick = || self.point.and_then(|p| geometry::pick(nodes, p, |_| true));
+        let index = if let Some(key) = key {
+            let current = match &self.pin {
+                Some(id) => id.resolve(nodes),
+                None => f.hover.and_then(|i| Identity::new(&f.nodes, i).resolve(nodes)).or_else(pick),
+            };
+            let Some(next) = current.and_then(|i| geometry::navigate(nodes, i, key, &mut self.history)) else {
+                return;
+            };
+            Some(next)
+        } else {
+            self.history.clear();
+            pick()
         };
-        if let Some(i) = current.and_then(|i| geometry::navigate(&f.nodes, i, key, &mut self.history)) {
-            self.pin = Some(Identity::new(&f.nodes, i));
-        }
+        let index = index.filter(|&i| !f.motion[i].is(MotionElement::SECURE));
+        self.pin = index.map(|i| {
+            f.insert(i, nodes[i].clone(), &|j, _| nodes.get(j).cloned(), 0);
+            Identity::new(nodes, i)
+        });
     }
 
     fn selection(&self, f: &Snapshot) -> (Option<usize>, Option<usize>) {
-        let hover = || self.point.and_then(|p| f.at(p));
+        let hover = f.hover;
         match &self.pin {
-            None => (hover(), None),
+            None => (hover, None),
             Some(id) => {
                 let pin = id.resolve(&f.nodes);
-                (pin, if self.alt { hover().filter(|i| Some(*i) != pin) } else { None })
+                (pin, if self.alt { hover.filter(|i| Some(*i) != pin) } else { None })
             }
         }
     }
@@ -216,7 +265,6 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     let resized = size != f.size;
     f.size = size;
     if d.paused {
-        f.identities.clear();
         f.point = rt.pointer().map(|(x, y)| [x, y]);
         return resized;
     }
@@ -226,7 +274,8 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
             index.map(|i| {
                 let n = &f.nodes[i];
                 (
-                    f.identities.get(i).copied(),
+                    f.ids[i],
+                    (n.role, n.trace_name),
                     n.rect,
                     n.visible,
                     n.opacity,
@@ -243,7 +292,6 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
                             n.border_color,
                             n.effective_fill,
                             n.help.clone(),
-                            n.trace_name,
                         )
                     }),
                 )
@@ -251,17 +299,7 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
         })
     };
     let before = measured(&f);
-    f.refresh(rt);
-    f.point = rt.pointer().map(|(x, y)| [x, y]);
-    f.hover = f
-        .point
-        .and_then(|p| geometry::pick(&f.nodes, p, |key| rt.contains(key, p[0], p[1])));
-    if d.details
-        && let Some(i) = d.selection(&f).0
-        && let Some(node) = rt.element_info(f.motion[i].id)
-    {
-        f.nodes[i] = node;
-    }
+    f.refresh(rt, d);
     resized || d.point != f.point || before != measured(&f) || (d.pin.is_some() && d.selection(&f).0.is_none())
 }
 
@@ -319,5 +357,94 @@ mod tests {
         rt.frame(0.);
         assert!(observe(&rt));
         assert!(!observe(&rt));
+    }
+    impl Inspectable for Design {
+        fn design(&self) -> &Design {
+            self
+        }
+        fn design_mut(&mut self) -> &mut Design {
+            self
+        }
+    }
+
+    #[test]
+    fn pin_rejects_same_length_replacement_outside_motion_hash() {
+        struct Sample {
+            design: Design,
+            ch: char,
+        }
+        impl Inspectable for Sample {
+            fn design(&self) -> &Design {
+                &self.design
+            }
+            fn design_mut(&mut self) -> &mut Design {
+                &mut self.design
+            }
+        }
+        let state = Sample {
+            design: Design {
+                enabled: true,
+                ..Default::default()
+            },
+            ch: 'a',
+        };
+        let mut rt = Runtime::new(
+            state,
+            |s, _| {
+                rune::text(format!("{}{}{}", "a".repeat(80), s.ch, "z".repeat(80)))
+                    .key("sample")
+                    .size(100., 80.)
+            },
+            (100., 80.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.pointer_move(30., 30.);
+        rt.frame(0.);
+        observe(&rt);
+        reconcile(&mut rt.state.design);
+        rt.state.design.select([30., 30.]);
+        assert!(rt.state.design.pin.is_some());
+        rt.update(|s, tx| {
+            tx.instant();
+            s.ch = 'b';
+        });
+        rt.frame(0.);
+        let changed = observe(&rt);
+        reconcile(&mut rt.state.design);
+        assert!(changed);
+        assert!(rt.state.design.pin.is_none());
+        let f = rt.state.design.frame.borrow();
+        assert_eq!(f.nodes[f.hover.unwrap()].text.as_ref().unwrap().as_bytes()[80], b'b');
+    }
+
+    #[test]
+    fn secure_descendants_are_excluded_from_the_inspector_and_copy() {
+        let mut rt = Runtime::new(
+            Design {
+                enabled: true,
+                details: true,
+                ..Design::default()
+            },
+            |_, _| {
+                rune::col().key("root").size(120., 90.).child(
+                    rune::col()
+                        .secure()
+                        .key("private")
+                        .size(120., 90.)
+                        .child(rune::text("secret").key("sensitive-key").help("sensitive-help")),
+                )
+            },
+            (120., 90.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.pointer_move(7., 7.);
+        rt.frame(0.);
+        assert!(observe(&rt));
+        reconcile(&mut rt.state);
+        let report = rt.state.report().unwrap();
+        assert!(report.contains("root"));
+        assert!(!report.contains("private") && !report.contains("sensitive") && !report.contains("secret"));
     }
 }

@@ -294,7 +294,7 @@ impl App {
 }
 
 pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if (s.design.enabled || s.shortcuts.recording.is_none()) && s.design.key(ev, tx) {
+    if (s.design.enabled || s.shortcuts.recording.is_none()) && s.design.key::<App>(ev, tx) {
         s.key_wait.held = None;
         return true;
     }

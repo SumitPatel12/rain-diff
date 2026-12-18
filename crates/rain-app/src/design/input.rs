@@ -18,7 +18,7 @@ impl Design {
         }
     }
 
-    pub(crate) fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    pub(crate) fn key<S: Inspectable>(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let inspect = ev.is_command('i') || (cfg!(target_os = "macos") && ev.mods.cmd && tx.key_base() == Some('i'));
         if ev.mods.alt && !ev.mods.shift && inspect {
             if !tx.key_repeat() {
@@ -49,7 +49,10 @@ impl Design {
         }
         match &ev.key {
             Key::Escape if !tx.key_repeat() => self.escape(),
-            Key::Up | Key::Down | Key::Left | Key::Right => self.navigate(&ev.key),
+            Key::Up | Key::Down | Key::Left | Key::Right => {
+                let key = ev.key.clone();
+                tx.read_elements(move |s: &mut S, nodes, _| s.design_mut().select_from_tree(nodes, Some(&key)));
+            }
             Key::Text(t) if plain && !tx.key_repeat() => match t.as_str() {
                 "g" | "G" => self.guides = !self.guides,
                 "c" | "C" => self.centers = !self.centers,
@@ -81,11 +84,18 @@ impl Design {
             .no_focus_ring()
             .label("Design Mode")
             .cursor(Cursor::Crosshair)
-            .on_key(|s: &mut S, ev, tx| s.design_mut().key(ev, tx))
+            .on_key(|s: &mut S, ev, tx| s.design_mut().key::<S>(ev, tx))
             .on_pointer_move(|s: &mut S, p| s.design_mut().point = Some([p.x, p.y]))
-            .on_drag(|s: &mut S, drag, _| {
+            .on_drag(|s: &mut S, drag, tx| {
                 if drag.phase == Phase::Down {
-                    s.design_mut().select([drag.x, drag.y]);
+                    let d = s.design_mut();
+                    let point = [drag.x, drag.y];
+                    if d.frame.get_mut().point == Some(point) {
+                        d.select(point);
+                    } else {
+                        d.point = Some(point);
+                        tx.read_elements(|s: &mut S, nodes, _| s.design_mut().select_from_tree(nodes, None));
+                    }
                 }
             })
             .on_secondary_press(|_: &mut S, _, _| {})
