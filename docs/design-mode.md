@@ -40,16 +40,18 @@ They do not establish the component's declared padding or margins.
 In comparison mode each axis is independent. Orange marks separation. Red marks overlap on
 that axis, including containment. Touching edges have a gap of zero. The two delta rows
 subtract the pin's coordinates from the other element's corresponding edges and centre.
-Green indicates equality. A positive offset means right or down. Numbers display up to
-three decimal places. When labels would collide, read the measurements in the panel.
+Green indicates equality. A positive offset means right or down. Numbers normally display up to
+three decimal places. Smaller nonzero offsets keep their sign and precision. When labels would collide, read the measurements in the panel.
 
 ## Runtime and verification
 
-The desktop frame observer reads Rune's presented motion stream into a reusable buffer.
-It excludes the inspector subtree and refreshes element metadata when identities or text hashes
-change. Expanded inspection refreshes the selected node with `Runtime::element_info`. The view draws an absolute layer over the same
-window. A post-frame correction can arrive one frame after a layout change. When idle, the
-observer does not schedule a redraw. Disabled windows skip geometry collection.
+The desktop observer reuses motion buffers, excludes the inspector subtree and reads
+current details for hit candidates, the pin and up to four ancestors with
+`Runtime::motion_element_info`. It reuses unchanged snapshots between commits when
+the pointer and geometry are steady and animations are inactive. Keyboard navigation
+can request a complete tree to find siblings. Secure elements and their descendants
+are excluded from selection and copy. A post-frame correction can arrive one frame
+after a layout change. Disabled windows skip geometry collection.
 
 Rune's modal input boundary blocks background clicks, custom wheel handlers and new
 background hover effects. Built-in scroll views receive wheel and trackpad movement.
@@ -64,6 +66,10 @@ Press **D** for resolved typography, padding, margins, borders and flex properti
 LTRB means left, top, right, bottom. The font family describes the first visible shaped
 run or the available fallback. Mixed text may use additional fonts. Border widths are
 pixel-snapped and only affect layout when the component opts into border layout.
+Virtual list padding excludes space reserved for unmounted rows. When the window is
+too short to show every field, use Cmd+C or Ctrl+C to copy the expanded report.
+
+See the [performance follow-up](review/design-mode/after.md) for measurements and limitations.
 
 Run `cargo test -p rain-app --lib` for the automated checks. On a machine with GPU access,
 `cargo test -p rain-app --lib design_gallery -- --ignored` writes the fixture captures to
