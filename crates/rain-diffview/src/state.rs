@@ -336,11 +336,91 @@ pub(crate) struct Gap {
     pub(crate) len: Option<u32>,
 }
 
-/// Per file, what the rows are derived from: the line indexes of each side (ascending by line
-/// number), change blocks, unchanged ranges and whole-text indexes.
+/// Consecutive side numbers that also occupy consecutive patch records.
+#[derive(Debug)]
+struct LineRun {
+    first: u32,
+    last: u32,
+    start: u32,
+}
+
+#[derive(Debug)]
+enum SideIndex {
+    Runs(Vec<LineRun>),
+    Dense(Vec<u32>),
+}
+
+impl Default for SideIndex {
+    fn default() -> Self {
+        Self::Dense(Vec::new())
+    }
+}
+
+impl SideIndex {
+    fn build(file: &FileDiff, side: Side) -> Self {
+        let number = |line: &rain_core::LineRec| if side == Side::Old { line.old } else { line.new };
+        let (mut count, mut groups, mut prev) = (0usize, 0usize, 0u32);
+        for n in file.lines.iter().map(number) {
+            if n != 0 {
+                count += 1;
+                groups += usize::from(prev == 0 || prev.checked_add(1) != Some(n));
+            }
+            prev = n;
+        }
+        if count == 0 {
+            return Self::default();
+        }
+        if groups * size_of::<LineRun>() >= count * size_of::<u32>() {
+            let mut dense = Vec::with_capacity(count);
+            for (i, line) in file.lines.iter().enumerate() {
+                if number(line) != 0 {
+                    dense.push(i as u32);
+                }
+            }
+            return Self::Dense(dense);
+        }
+        let mut runs = Vec::with_capacity(groups);
+        let mut lines = file.lines.iter().map(number).enumerate().peekable();
+        while let Some((i, first)) = lines.next() {
+            if first != 0 {
+                let mut last = first;
+                while lines.next_if(|&(_, n)| last.checked_add(1) == Some(n)).is_some() {
+                    last += 1;
+                }
+                runs.push(LineRun {
+                    first,
+                    last,
+                    start: i as u32,
+                });
+            }
+        }
+        Self::Runs(runs)
+    }
+
+    fn find(&self, file: &FileDiff, side: Side, n: u32) -> Option<u32> {
+        match self {
+            Self::Dense(v) => {
+                let p = v.partition_point(|&i| model::number(file, i, side).unwrap_or(0) < n);
+                v.get(p).copied().filter(|&i| model::number(file, i, side) == Some(n))
+            }
+            Self::Runs(runs) => {
+                let run = runs.get(runs.partition_point(|r| r.last < n))?;
+                Some(run.start + n.checked_sub(run.first)?)
+            }
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Runs(v) => v.capacity() * size_of::<LineRun>(),
+            Self::Dense(v) => v.capacity() * size_of::<u32>(),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct FileIdx {
-    side: [Vec<u32>; 2],
+    side: [SideIndex; 2],
     pairing: Pairing,
     gaps: Vec<Gap>,
     texts: [Option<LineIndex>; 2],
@@ -2054,9 +2134,7 @@ impl DiffState {
     /// The index in [`FileDiff::lines`] of line `n` of `side` of file `f`, when a hunk holds it.
     pub(crate) fn line_index(&self, f: usize, side: Side, n: u32) -> Option<u32> {
         let file = &self.files[f];
-        let v = &self.idx[f].side[side as usize];
-        let p = v.partition_point(|&i| model::number(file, i, side).unwrap_or(0) < n);
-        v.get(p).copied().filter(|&i| model::number(file, i, side) == Some(n))
+        self.idx[f].side[side as usize].find(file, side, n)
     }
 
     /// Line `n` of `side` of file `f`, from its hunks, or an unchanged range of its whole text.
@@ -2695,7 +2773,8 @@ impl DiffState {
             .idx
             .iter()
             .map(|ix| {
-                (ix.side[0].capacity() + ix.side[1].capacity()) * 4
+                ix.side[0].heap_bytes()
+                    + ix.side[1].heap_bytes()
                     + ix.pairing.heap_bytes()
                     + ix.gaps.capacity() * size_of::<Gap>()
                     + ix.texts.iter().flatten().map(|t| t.len() as usize * 8).sum::<usize>()
@@ -2711,22 +2790,8 @@ impl DiffState {
     }
 }
 
-/// The derived tables for one file: one pass over its lines.
 fn index_file(f: &FileDiff, pairing: Pairing) -> FileIdx {
-    let (mut old, mut new) = (0usize, 0usize);
-    for l in &f.lines {
-        old += usize::from(l.old != 0);
-        new += usize::from(l.new != 0);
-    }
-    let mut side = [Vec::with_capacity(old), Vec::with_capacity(new)];
-    for (i, l) in f.lines.iter().enumerate() {
-        if l.old != 0 {
-            side[0].push(i as u32);
-        }
-        if l.new != 0 {
-            side[1].push(i as u32);
-        }
-    }
+    let side = [Side::Old, Side::New].map(|s| SideIndex::build(f, s));
     let texts = [f.old_text.as_deref().map(LineIndex::new), f.new_text.as_deref().map(LineIndex::new)];
     let mut ix = FileIdx {
         side,
@@ -3031,6 +3096,32 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn side_summaries_preserve_gaps_and_keep_fragmented_edits_dense() {
+        use rain_core::FileDiffBuilder;
+        let mut b = FileDiffBuilder::new(0, "a", FileStatus::Modified);
+        b.push_hunk(1, 100_000, 1, 200_000, "");
+        for n in 1..=100_000 {
+            b.push_line(LineKind::Context, n, 2 * n - 1, "a");
+            b.push_line(LineKind::Added, 0, 2 * n, "b");
+        }
+        b.push_hunk(100_005, 0, 200_006, 1, "");
+        b.push_line(LineKind::Added, 0, 200_006, "c");
+        let file = b.finish();
+        let old = SideIndex::build(&file, Side::Old);
+        let new = SideIndex::build(&file, Side::New);
+        assert_eq!(old.heap_bytes(), 400_000);
+        assert_eq!(new.heap_bytes(), 24);
+        for n in 1..=200_000 {
+            assert_eq!(new.find(&file, Side::New, n), Some(n - 1));
+            assert_eq!(old.find(&file, Side::Old, n), (n <= 100_000).then_some(2 * n - 2));
+        }
+        for n in [0, 200_001, 200_005, u32::MAX] {
+            assert_eq!(new.find(&file, Side::New, n), None);
+        }
+        assert_eq!(new.find(&file, Side::New, 200_006), Some(200_000));
     }
 
     #[test]

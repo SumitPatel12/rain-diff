@@ -27,6 +27,35 @@ pub struct Find {
     fuzzy: bool,
 }
 
+fn collect_hits(hits: &mut Vec<(usize, u32)>, file: usize, lines: &[rain_core::LineRec], offsets: impl Iterator<Item = usize>) {
+    let mut next = 0;
+    for at in offsets {
+        next += gallop(&lines[next..], |r| (r.end as usize) < at);
+        let Some(line) = lines.get(next) else { break };
+        if line.start as usize <= at {
+            hits.push((file, next as u32));
+            next += 1;
+            if hits.len() == MAX_HITS {
+                break;
+            }
+        }
+    }
+}
+
+fn gallop<T>(rows: &[T], mut before: impl FnMut(&T) -> bool) -> usize {
+    let mut start = 0;
+    let mut width = 1;
+    while width <= rows.len() - start {
+        let end = start + width;
+        if !before(&rows[end - 1]) {
+            return start + rows[start..end - 1].partition_point(before);
+        }
+        start = end;
+        width *= 2;
+    }
+    start + rows[start..].partition_point(before)
+}
+
 impl App {
     pub fn open_find(&mut self) {
         self.find.open = true;
@@ -96,33 +125,28 @@ impl App {
     }
 
     fn exact_hits(&self, q: &str) -> Vec<(usize, u32)> {
-        // ASCII queries match ASCII-case-insensitively, in place rather than over a lowered copy.
-        let fold = q
-            .is_ascii()
-            .then(|| {
-                regex::bytes::RegexBuilder::new(&regex::escape(q))
-                    .case_insensitive(true)
-                    .unicode(false)
-                    .build()
-                    .ok()
-            })
-            .flatten();
         let mut hits = Vec::new();
-        'files: for (fi, f) in self.active().files().iter().enumerate() {
-            let matches: Box<dyn Iterator<Item = usize>> = match &fold {
-                Some(re) => Box::new(re.find_iter(f.text.as_bytes()).map(|m| m.start())),
-                None => Box::new(f.text.match_indices(q).map(|(at, _)| at)),
-            };
-            let mut last_line = u32::MAX;
-            for at in matches {
-                let i = f.lines.partition_point(|r| (r.end as usize) < at) as u32;
-                if (i as usize) < f.lines.len() && i != last_line && f.lines[i as usize].start as usize <= at {
-                    last_line = i;
-                    hits.push((fi, i));
-                    if hits.len() >= MAX_HITS {
-                        break 'files;
-                    }
-                }
+        let fold = if q.len() > 1 && q.is_ascii() {
+            regex::bytes::RegexBuilder::new(&regex::escape(q))
+                .case_insensitive(true)
+                .unicode(false)
+                .build()
+                .ok()
+        } else {
+            None
+        };
+        for (fi, f) in self.active().files().iter().enumerate() {
+            let bytes = f.text.as_bytes();
+            if let [byte] = *q.as_bytes() {
+                let offsets = memchr::memchr2_iter(byte.to_ascii_lowercase(), byte.to_ascii_uppercase(), bytes);
+                collect_hits(&mut hits, fi, &f.lines, offsets);
+            } else if let Some(re) = &fold {
+                collect_hits(&mut hits, fi, &f.lines, re.find_iter(bytes).map(|m| m.start()));
+            } else {
+                collect_hits(&mut hits, fi, &f.lines, f.text.match_indices(q).map(|(at, _)| at));
+            }
+            if hits.len() == MAX_HITS {
+                break;
             }
         }
         hits
@@ -198,5 +222,32 @@ impl App {
         } else {
             !drawn.contains(q.as_str())
         }
+    }
+}
+
+#[test]
+fn monotone_offsets_bound_lookup_work_on_dense_and_sparse_hits() {
+    let lines: Vec<usize> = (0..1_000_000).collect();
+    for step in [1, 2, 13, 9999, 500000] {
+        let mut next = 0;
+        let mut full = 0;
+        let mut probes = 0;
+        for at in (0..=lines.len()).step_by(step).take(MAX_HITS) {
+            let i = lines.partition_point(|&line| {
+                full += 1;
+                line < at
+            });
+            next += gallop(&lines[next..], |&line| {
+                probes += 1;
+                line < at
+            });
+            assert_eq!(next, i);
+            next += 1;
+        }
+        if step == 1 {
+            assert_eq!(probes, MAX_HITS);
+            assert!(full >= 20 * probes);
+        }
+        eprintln!("stride {step}, comparisons {full} to {probes}");
     }
 }

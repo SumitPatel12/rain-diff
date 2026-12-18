@@ -782,6 +782,7 @@ dependencies = [
 name = "rain-app"
 version = "0.1.3"
 dependencies = [
+ "memchr",
  "rain-ask",
  "rain-comments",
  "rain-core",

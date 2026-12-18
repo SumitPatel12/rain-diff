@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+memchr = "2"
 rain-core = { workspace = true }
 rain-git = { workspace = true }
 rain-diffview = { workspace = true }

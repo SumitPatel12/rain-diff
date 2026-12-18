@@ -275,3 +275,29 @@ fn a_large_diff_is_searched_fuzzily_on_enter_not_on_every_key_and_hits_are_cappe
     assert_eq!(rt.state.find.hits.len(), 10_000, "capped");
     assert_eq!(rt.state.find.hits[..2], [(0, 0), (0, 1)]);
 }
+
+#[test]
+fn exact_hits_skip_repeated_offsets_without_skipping_later_lines() {
+    let mut rt = runtime(app(big_patch(30_000), false));
+    for q in ["e", "E", "0", ".", "LEdGer", "029999", "sum(", "missing"] {
+        let actual = hits(&mut rt, q);
+        let f = &rt.state.active().files()[0];
+        let needle = q.to_ascii_lowercase();
+        let expected: Vec<_> = (0..f.line_count())
+            .filter(|&i| f.line_text(i).to_ascii_lowercase().contains(&needle))
+            .take(10_000)
+            .map(|i| (0, i))
+            .collect();
+        assert_eq!(actual, expected, "{q}");
+    }
+}
+
+#[test]
+fn exact_hits_ignore_section_text_and_respect_unicode_case() {
+    let path = big_patch(1);
+    std::fs::write(&path, "--- a/x\n+++ b/x\n@@ -1 +1 @@ é\n-aA\n+É\n@@ -5 +5 @@ A\n-Éé\n+aa\n").unwrap();
+    let mut rt = runtime(app(path, false));
+    assert_eq!(hits(&mut rt, "a"), [(0, 0), (0, 3)]);
+    assert_eq!(hits(&mut rt, "é"), [(0, 2)]);
+    assert_eq!(hits(&mut rt, "É"), [(0, 1), (0, 2)]);
+}

@@ -1588,9 +1588,9 @@ impl<S: 'static> View<S> {
         let l = &self.look;
         LINE_BYTES.with(|n| n.set(n.get() + c.text.len() as u64));
         let (src, n) = c.source();
-        let syntax: Vec<(Range<usize>, Color)> = st.highlights(f, src, n).into_iter().map(|(r, p)| (r, l.syntax.paint(p))).collect();
+        let syntax = st.highlights(f, src, n).into_iter().map(|(r, p)| (r, l.syntax.paint(p)));
         let word = l.tints(c.kind).map(|t| t.word);
-        let spans = layer(c.text.len(), &syntax, word.map_or(&[][..], |_| &c.changes[..]), word);
+        let spans = layer(c.text.len(), syntax, word.map_or(&[][..], |_| &c.changes[..]), word);
         let (found, current) = st.find_marks(c.text, c.idx.map(|i| (f, i)));
         let paint = MarkPaint {
             span: l.span_mark,
@@ -2268,26 +2268,29 @@ fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) 
     (shown, spans, pads, lit, has_tabs)
 }
 
-/// Spans for a line from its syntax colours and the byte ranges given `bg` (word changes): cut
-/// where either starts or ends, so each piece has one colour and one background.
-fn layer(len: usize, syntax: &[(Range<usize>, Color)], words: &[Range<usize>], bg: Option<Color>) -> Vec<Span> {
-    let mut cuts: Vec<usize> = syntax
-        .iter()
-        .flat_map(|(r, _)| [r.start, r.end])
-        .chain(words.iter().flat_map(|r| [r.start, r.end]))
-        .collect();
-    cuts.retain(|&c| c <= len);
-    cuts.sort_unstable();
-    cuts.dedup();
-    let mut out: Vec<Span> = Vec::new();
-    for w in cuts.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        let color = syntax
-            .get(syntax.partition_point(|(r, _)| r.end <= a))
-            .filter(|(r, _)| r.start <= a)
-            .map(|(_, c)| *c);
-        let on = words.get(words.partition_point(|r| r.end <= a)).is_some_and(|r| r.start <= a);
-        let bg = bg.filter(|_| on);
+/// The lexer and Myers each emit ordered, disjoint runs. Advance to the next edge of either
+/// stream and merge adjacent pieces with the same paint.
+fn layer(len: usize, syntax: impl ExactSizeIterator<Item = (Range<usize>, Color)>, words: &[Range<usize>], bg: Option<Color>) -> Vec<Span> {
+    let mut out: Vec<Span> = Vec::with_capacity(syntax.len() + words.len());
+    let mut syntax = syntax.peekable();
+    let mut words = words.iter().peekable();
+    let mut at = 0;
+    while at < len {
+        let a = at;
+        let mut b = usize::MAX;
+        let mut active = |r: &Range<usize>| {
+            let on = r.start <= a;
+            b = b.min(if on { r.end } else { r.start });
+            on
+        };
+        let color = syntax.peek().and_then(|(r, c)| active(r).then_some(*c));
+        let bg = bg.filter(|_| words.peek().is_some_and(|r| active(r)));
+        if b > len {
+            break;
+        }
+        syntax.next_if(|(r, _)| r.end == b);
+        words.next_if(|r| r.end == b);
+        at = b;
         if color.is_none() && bg.is_none() {
             continue;
         }
@@ -2358,18 +2361,41 @@ mod tests {
     fn word_backgrounds_cut_syntax_colours() {
         let red = Color::WHITE;
         let green = Color::BLACK;
-        let spans = layer(14, &[(0..3, red), (12..13, red)], &[4..9], Some(green));
+        let spans = layer(14, [(0..3, red), (12..13, red)].into_iter(), &[4..9], Some(green));
         let got: Vec<(u32, u32, Option<Color>, Option<Color>)> = spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
         assert_eq!(
             got,
             vec![(0, 3, Some(red), None), (4, 9, None, Some(green)), (12, 13, Some(red), None)]
         );
-        let spans = layer(10, &[(0..6, red)], &[3..8], Some(green));
+        let spans = layer(10, [(0..6, red)].into_iter(), &[3..8], Some(green));
         let got: Vec<(u32, u32, Option<Color>, Option<Color>)> = spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
         assert_eq!(
             got,
             vec![(0, 3, Some(red), None), (3, 6, Some(red), Some(green)), (6, 8, None, Some(green))]
         );
+    }
+
+    #[test]
+    fn streamed_layers_preserve_each_byte_and_coalesce_identical_neighbours() {
+        for foreground in 0u32..64 {
+            let syntax = (0..6)
+                .filter(|i| foreground & (1 << i) != 0)
+                .map(|i| (i..i + 1, Color::WHITE))
+                .collect::<Vec<_>>();
+            for background in 0u32..64 {
+                let words = (0..6).filter(|i| background & (1 << i) != 0).map(|i| i..i + 1).collect::<Vec<_>>();
+                let spans = layer(6, syntax.iter().cloned(), &words, Some(Color::BLACK));
+                for i in 0..6 {
+                    let here = spans.iter().find(|s| (s.start..s.end).contains(&i));
+                    assert_eq!(here.and_then(|s| s.color), (foreground & (1 << i) != 0).then_some(Color::WHITE));
+                    assert_eq!(here.and_then(|s| s.bg), (background & (1 << i) != 0).then_some(Color::BLACK));
+                }
+                for pair in spans.windows(2) {
+                    let (a, b) = (&pair[0], &pair[1]);
+                    assert!(a.end < b.start || (a.end == b.start && (a.color, a.bg) != (b.color, b.bg)));
+                }
+            }
+        }
     }
 
     #[test]
