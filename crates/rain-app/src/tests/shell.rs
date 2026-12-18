@@ -1206,3 +1206,39 @@ fn loader_result_queued_before_window_setup_is_installed_once() {
     assert_eq!(rt.state.diff.files().len(), 40);
     assert_eq!(rt.state.reloader.installs(), 1);
 }
+
+#[test]
+fn window_setup_adopts_the_pending_load_and_wakes_for_what_it_already_sent() {
+    use std::sync::atomic::AtomicUsize;
+    let launch = Launch {
+        fixture: Some(workspace("fixtures/m.patch")),
+        ..Launch::default()
+    };
+    let shared = Arc::new(Shared::default());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let data = crate::load::load(&launch, &shared, &|_| {}).unwrap();
+    tx.send(crate::load::Msg::Done(Box::new(Ok(data)))).unwrap();
+    let wake = Arc::new(std::sync::OnceLock::<rune::Waker>::new());
+    *crate::PENDING.lock().unwrap() = Some(crate::PendingLoad {
+        tx,
+        rx,
+        wake: wake.clone(),
+    });
+    let woken = Arc::new(AtomicUsize::new(0));
+    let count = woken.clone();
+    let mut app = App::new(launch, shared, None, None);
+    crate::adopt_or_start(
+        &mut app,
+        Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    assert!(crate::PENDING.lock().unwrap().is_none());
+    assert!(app.loading_started());
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
+    wake.get().expect("the loader's waker is connected")();
+    assert_eq!(woken.load(Ordering::SeqCst), 2);
+    let rt = runtime(app);
+    assert_eq!(rt.state.phase, Phase::Ready);
+    assert_eq!(rt.state.reloader.installs(), 1);
+}

@@ -185,14 +185,18 @@ fn setup(s: &mut App, waker: rune::Waker) {
     }
     // A load already under way (the loading scene's) is left to finish.
     if s.phase != Phase::Ready && !s.loading_started() {
-        if let Some(pending) = PENDING.lock().unwrap().take() {
-            s.attach_loader(pending.tx, pending.rx, waker.clone());
-            let _ = pending.wake.set(waker.clone());
-            // A progress or completion message may have arrived before setup.
-            waker();
-        } else {
-            s.start_loading(waker);
-        }
+        adopt_or_start(s, waker);
+    }
+}
+
+fn adopt_or_start(s: &mut App, waker: rune::Waker) {
+    if let Some(pending) = PENDING.lock().unwrap().take() {
+        s.attach_loader(pending.tx, pending.rx, waker.clone());
+        let _ = pending.wake.set(waker.clone());
+        // A progress or completion message may have arrived before setup.
+        waker();
+    } else {
+        s.start_loading(waker);
     }
 }
 
