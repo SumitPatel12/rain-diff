@@ -1,0 +1,172 @@
+//! Desktop frame reports aren't delivered by the headless driver. Run the very same
+//! observer after presenting the fixture, then let its requested update settle.
+use super::*;
+use crate::design::{observe, reconcile};
+
+fn presented(rt: &mut Runtime<App>) {
+    settle(rt);
+    for _ in 0..5 {
+        if !observe(rt) {
+            return;
+        }
+        rt.update_if(|s, _| reconcile(&mut s.design));
+        settle(rt);
+    }
+    panic!("inspector continued to request frames");
+}
+
+fn inspect(rt: &mut Runtime<App>, x: f32, y: f32) {
+    rt.update(|s, _| s.design.toggle());
+    presented(rt);
+    rt.pointer_move(x, y);
+    presented(rt);
+    assert_eq!(rt.state.design.point, Some([x, y]));
+}
+
+#[test]
+fn shield_keeps_the_layout_and_pin_follows_a_resize() {
+    let mut rt = runtime(app(story(), true));
+    assert!(!observe(&rt));
+    let before = rt.presented("body").unwrap();
+    let (x, y) = rt.find("list-grip").unwrap();
+    inspect(&mut rt, x, y);
+    assert_eq!(rt.presented("body").unwrap(), before);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    presented(&mut rt);
+    let has = |rt: &Runtime<App>, word: &str| rt.elements().iter().any(|n| n.text.as_deref() == Some(word));
+    assert!(has(&rt, "Pinned"));
+    press(&mut rt, Key::Command('c'), ctrl());
+    let report = rt.copy_request.take().unwrap();
+    assert!(report.content().text().contains("list-grip"));
+    rt.set_viewport((1100., 740.), 2.);
+    presented(&mut rt);
+    assert!(has(&rt, "Pinned"));
+    assert_eq!(rt.presented("rain-design").unwrap().0, [0., 0., 1100., 740.]);
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(rt.state.design.enabled && !has(&rt, "Pinned"));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!rt.state.design.enabled && rt.find("rain-design").is_none());
+}
+
+#[test]
+#[ignore = "requires a GPU; writes PNGs to target/design"]
+fn design_gallery() {
+    use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
+    let dir = workspace("target/design");
+    std::fs::create_dir_all(&dir).unwrap();
+    let gpu = Gpu::headless();
+    let (fonts, families) = crate::fonts();
+    for (name, x, y) in [
+        ("reader", 125., 149.),
+        ("split", 470., 213.),
+        ("palette", 565., 255.),
+        ("overview", 500., 180.),
+        ("map", 530., 300.),
+        ("tour-step", 896., 545.),
+        ("conversation", 1080., 215.),
+        ("shortcuts", 570., 244.),
+        ("narrow", 95., 194.),
+        ("compare", 125., 159.),
+        ("finish", 600., 295.),
+        ("menu", 1025., 185.),
+        ("peek", 650., 345.),
+    ] {
+        let mut a = app(story(), true);
+        let scene = match name {
+            "menu" | "shortcuts" | "narrow" | "compare" => "reader",
+            other => other,
+        };
+        shell_scene(scene)(&mut a);
+        if name == "menu" {
+            a.menus.more = true;
+        }
+        if name == "shortcuts" {
+            a.open_shortcuts()
+        }
+        let dark = matches!(name, "reader" | "map" | "palette" | "conversation" | "compare" | "peek");
+        let scale = if matches!(name, "split" | "narrow") { 2. } else { 1. };
+        let size = if name == "split" {
+            (2080., 900.)
+        } else if name == "narrow" {
+            (560., 640.)
+        } else {
+            (1200., 760.)
+        };
+        a.settings.theme = if dark { Theme::Dark } else { Theme::Light };
+        let mut rt = Runtime::with_text(a, view, size, Env::new(dark, scale), rune::text::TextSystem::new(fonts, families));
+        rt.on_key = Some(on_key);
+        rt.poll = Some(|s, _, tx| s.poll(tx));
+        rt.frame(0.);
+        settle(&mut rt);
+        if name == "split" {
+            assert_eq!(rt.state.effective_mode(), rain_diffview::DiffMode::Split);
+        }
+        inspect(&mut rt, x, y);
+        match name {
+            "compare" => {
+                rt.pointer_down(x, y);
+                rt.pointer_up(x, y);
+                rt.pointer_move(x, y + 26.);
+                rt.update(|s, _| s.design.alt = true);
+            }
+            "reader" | "overview" => typed(&mut rt, "d"),
+            "map" => typed(&mut rt, "bbc"),
+            _ => {}
+        }
+        presented(&mut rt);
+        let (w, h) = ((size.0 * scale) as u32, (size.1 * scale) as u32);
+        let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+        let target = Offscreen::new(&gpu.device, w, h);
+        renderer.upload_images(&gpu.device, &gpu.queue, &mut rt.images);
+        renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, (w, h));
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        renderer.draw(&mut encoder, &target.view, rt.clear_color());
+        target.copy(&mut encoder);
+        renderer.submit(&gpu.queue, encoder);
+        write_png(&dir.join(format!("{name}.png")), w, h, &target.read(&gpu.device)).unwrap();
+    }
+}
+
+#[test]
+fn pause_scroll_resume_drops_an_unmounted_virtual_row() {
+    let mut rt = runtime(app(workspace("fixtures/m.patch"), false));
+    let (x, y) = rt.find("diff-col").unwrap();
+    inspect(&mut rt, x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    presented(&mut rt);
+    let pinned = |rt: &Runtime<App>| rt.elements().iter().any(|n| n.text.as_deref() == Some("Pinned"));
+    assert!(pinned(&rt));
+    typed(&mut rt, " ");
+    rt.wheel(x, y, -4500.);
+    presented(&mut rt);
+    assert!(rt.state.ruler.live.get()[0] > 1000.);
+    typed(&mut rt, " ");
+    presented(&mut rt);
+    assert!(!pinned(&rt));
+    assert!(rt.find("rain-design").is_some());
+}
+
+#[test]
+fn keyboard_navigation_exposes_button_help_without_activating_it() {
+    let mut rt = runtime(app(story(), true));
+    let (x, y) = rt.find("finish-review").unwrap();
+    inspect(&mut rt, x, y);
+    typed(&mut rt, "d");
+    presented(&mut rt);
+    let tooltip = |rt: &Runtime<App>| {
+        rt.elements()
+            .iter()
+            .any(|n| n.text.as_deref().is_some_and(|t| t.contains("Verdict and summary for this round")))
+    };
+    for _ in 0..4 {
+        if tooltip(&rt) {
+            break;
+        }
+        press(&mut rt, Key::Up, Mods::default());
+        presented(&mut rt);
+    }
+    assert!(tooltip(&rt));
+    assert!(!rt.state.layout.is_open(crate::app::Overlay::Finish));
+}

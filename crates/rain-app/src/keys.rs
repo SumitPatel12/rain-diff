@@ -294,6 +294,10 @@ impl App {
 }
 
 pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if (s.design.enabled || s.shortcuts.recording.is_none()) && s.design.key(ev, tx) {
+        s.key_wait.held = None;
+        return true;
+    }
     // The rain holds every key: Enter took the break, Esc snoozes it.
     if s.raining() {
         s.key_wait.held = None;

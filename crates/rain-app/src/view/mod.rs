@@ -120,7 +120,7 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     if let Some(f) = weather::flood(s, &look) {
         layer.push(f.absolute(0.0, 0.0));
     }
-    root.children(layer)
+    crate::design::attach(s, root.children(layer), cx.env().scale, k)
 }
 
 /// A rounded panel on the ground: clipped to its 10 point corners; its fill alone sets it off.

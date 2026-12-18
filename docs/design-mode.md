@@ -1,0 +1,64 @@
+# Design Mode
+
+Press **Cmd+Option+I** on macOS or **Ctrl+Alt+I** elsewhere in the main, Peek or Intent window.
+In the main window you can also choose **Toggle Design Mode** in the command palette.
+Each window starts with inspection off and has its own selection.
+
+Try hovering over a filename in Changes. Follow the blue lines to see what else shares its edges.
+Click to pin it, then hold Option or Alt and point at the next filename. Look for a zero left
+offset and compare the vertical gap with the grid. Tap Up to measure the row around the text.
+
+| Control | Action |
+|---|---|
+| Cmd+Option+I / Ctrl+Alt+I | Enter or leave immediately |
+| Hover | Inspect the element under the pointer |
+| Click | Pin or replace the selection |
+| Option / Alt + hover | Compare with the pin |
+| Up / Down | Go to the parent, including wrappers, or return to the previous child |
+| Left / Right | Previous or next visible sibling in tree order |
+| G / C | Toggle full-window edge guides / centre guides independently |
+| P / M | Toggle the parent outline / distance measurements independently |
+| D | Expand or collapse metadata |
+| B | Cycle through 4 pt, 8 pt and no grid |
+| Cmd+C / Ctrl+C | Copy the path, geometry and measurements. Expanded mode includes available colours |
+| Space | Pause for ordinary clicks and scrolling, then resume |
+| Esc | Clear the pin, or leave when there is no pin |
+
+While paused, clicks **perform their usual actions**. If an editor takes Space, use the
+activation shortcut to leave. Closing Design Mode resets its display options.
+
+## Reading the measurements
+
+All positions and sizes use logical points from the window's top left. The grid starts there too.
+Blue marks the selection. Purple marks its parent, or the comparison target while comparing.
+The fill shows the clipped area. The guides and measurements use the full presented rectangle.
+**Edges** lists observed left, top, right and bottom distances to the parent. A negative value
+means overflow. These distances include the effects of layout, scrolling and transforms.
+They do not establish the component's declared padding or margins.
+
+In comparison mode each axis is independent. Orange marks separation. Red marks overlap on
+that axis, including containment. Touching edges have a gap of zero. The two delta rows
+subtract the pin's coordinates from the other element's corresponding edges and centre.
+Green indicates equality. A positive offset means right or down. Numbers display up to
+three decimal places. When labels would collide, read the measurements in the panel.
+
+## Runtime and verification
+
+The desktop frame observer reads Rune's presented motion stream into a reusable buffer.
+It excludes the inspector subtree and refreshes element metadata when identities or text hashes
+change and for expanded appearance inspection. The view draws an absolute layer over the same
+window. A post-frame correction can arrive one frame after a layout change. When idle, the
+observer does not schedule a redraw. Disabled windows skip geometry collection.
+
+Rune's modal input boundary blocks background clicks, wheel input and new background hover
+effects. Use Space to scroll, then resume to inspect the new position. System surfaces and
+individual primitives inside a canvas have no element nodes. Picking follows Rain's reverse
+tree order, with Rune containment checks for keyed elements. Anonymous elements use visible
+rectangles. Rotations, custom paint ordering and recycled nodes with indistinguishable
+metadata can limit precision. Rune does not expose computed font properties, declarative
+layout rules or border widths in its element reports.
+
+Run `cargo test -p rain-app --lib` for the automated checks. On a machine with GPU access,
+`cargo test -p rain-app --lib design_gallery -- --ignored` writes the fixture captures to
+`target/design`. The fixture harness calls the same presentation observer explicitly because
+Rune's desktop frame notifications do not fire in headless runs.

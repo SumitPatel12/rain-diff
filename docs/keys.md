@@ -9,10 +9,13 @@ command palette (`Keyboard shortcuts`, or `Keyboard shortcuts: VS Code` to switc
 Vim, `Ctrl+,` in Vim and VS Code, `Ctrl+Alt+S` in JetBrains. Every hint in the window (tooltips,
 the status line, the palette, the menus) shows the keys of the profile and overrides in force.
 
+See [Design Mode](design-mode.md) for the native inspector and its measurement controls.
+
 ## Universal keys
 
 | Keys | What they do |
 |---|---|
+| Cmd+Option+I on macOS, Ctrl+Alt+I elsewhere | Toggle Design Mode |
 | Up / Down | Move the diff cursor by line, keeping its column |
 | Left / Right | Move by character; at a line's end they go on to the next or previous line |
 | Ctrl+Left / Ctrl+Right | Move by word |

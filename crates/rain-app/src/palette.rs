@@ -17,6 +17,7 @@ use crate::settings::{Theme, ViewLayout};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
     Cmd(Command),
+    DesignMode,
     File(usize),
     Chapter(usize),
     Thread(String),
@@ -135,6 +136,12 @@ pub fn entries(s: &App) -> Vec<Entry> {
             kind: "Command",
         })
         .collect();
+    out.push(Entry {
+        item: Item::DesignMode,
+        label: "Toggle Design Mode".into(),
+        hint: if cfg!(target_os = "macos") { "⌘⌥I" } else { "Ctrl+Alt+I" }.into(),
+        kind: "Command",
+    });
     if s.keymap_profile().vim_motions() {
         out.extend(VIM.iter().enumerate().map(|(i, (label, keys, _))| Entry {
             item: Item::Vim(i),
@@ -445,6 +452,7 @@ pub fn run_selected(s: &mut App, tx: &mut Tx) {
     };
     s.close_palette();
     match e.item {
+        Item::DesignMode => s.design.toggle(),
         Item::Cmd(c) => {
             s.run(c, tx);
         }

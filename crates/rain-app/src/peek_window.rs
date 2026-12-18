@@ -6,14 +6,33 @@ use std::sync::OnceLock;
 use rune::{AppHandle, AppSpec, Cx, El, Key, KeyEvent, Tx, WindowHandle, WindowOptions, WindowSpec, col, row, text};
 
 use crate::app::PeekContent;
+use crate::design::{self, Design, Inspectable};
 use crate::settings::Theme;
 use crate::theme::Scheme;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct PeekWindow {
+    pub(crate) design: Design,
     pub content: Option<PeekContent>,
     /// The main window's scheme when it popped out; `None` follows the system.
     pub scheme: Option<Scheme>,
+}
+
+// The inspector is transient and independent of the pop-out's contents.
+impl PartialEq for PeekWindow {
+    fn eq(&self, other: &Self) -> bool {
+        self.content == other.content && self.scheme == other.scheme
+    }
+}
+
+impl Inspectable for PeekWindow {
+    fn design(&self) -> &Design {
+        &self.design
+    }
+
+    fn design_mut(&mut self) -> &mut Design {
+        &mut self.design
+    }
 }
 
 impl PeekWindow {
@@ -46,7 +65,7 @@ pub(crate) fn register<S: 'static>(app: &mut rune::App<S>) {
         min_size: Some((420.0, 200.0)),
         ..AppSpec::new("Rain · Peek", (760.0, 480.0), PeekWindow::default, view)
     };
-    let spec = WindowSpec::new("peek", spec).options(WindowOptions {
+    let spec = WindowSpec::from_app("peek", design::watch(rune::App::new(spec))).options(WindowOptions {
         visible: false,
         ..WindowOptions::default()
     });
@@ -54,7 +73,10 @@ pub(crate) fn register<S: 'static>(app: &mut rune::App<S>) {
     let _ = HANDLES.set(handles);
 }
 
-fn on_key(_: &mut PeekWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn on_key(w: &mut PeekWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if w.design.key(ev, tx) {
+        return true;
+    }
     if ev.key == Key::Escape {
         tx.close_window();
         return true;
@@ -65,6 +87,10 @@ fn on_key(_: &mut PeekWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub fn view(w: &PeekWindow, cx: &mut Cx<PeekWindow>) -> El {
     let scheme = w.scheme.unwrap_or_else(|| Theme::System.scheme(cx.system_dark()));
     let look = crate::theme::look(scheme);
+    design::attach(w, content(w, &look), cx.env().scale, &look.kit)
+}
+
+fn content(w: &PeekWindow, look: &crate::theme::Look) -> El {
     let k = &look.kit;
     let mut root = col().key("peek-window").w_full().h_full().fill(look.s.reader);
     let Some(c) = &w.content else {
@@ -107,7 +133,7 @@ pub fn view(w: &PeekWindow, cx: &mut Cx<PeekWindow>) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll_xy()
-            .child(crate::view::peek_code(c, &look).min_w(640.0)),
+            .child(crate::view::peek_code(c, look).min_w(640.0)),
     )
     .child(rune::el().w_full().h(1.0).fill(look.s.hairline))
     .child(
@@ -134,4 +160,38 @@ fn sample(w: &mut PeekWindow) {
     };
     w.content = Some(a.peek_content(&t));
     w.scheme = crate::theme_flag().map(|t| t.scheme(true));
+}
+
+#[test]
+fn escape_leaves_design_mode_with_the_same_peek() {
+    let a = crate::tests::app(crate::tests::story(), false);
+    let target = a.first_change_peek_target().unwrap();
+    let peek = PeekWindow {
+        content: Some(a.peek_content(&target)),
+        ..Default::default()
+    };
+    let mut rt = rune::Runtime::new(peek.clone(), view, (760.0, 480.0), rune::Env::new(true, 1.0));
+    rt.on_key = Some(on_key);
+    rt.frame(0.0);
+    assert!(rt.find("rain-design").is_none());
+    rt.key(KeyEvent {
+        key: Key::Command('i'),
+        mods: rune::Mods {
+            alt: true,
+            cmd: true,
+            ..Default::default()
+        },
+    });
+    rt.frame(0.016);
+    assert!(rt.find("rain-design").is_some());
+    assert!(design::observe(&rt));
+    rt.invalidate();
+    rt.frame(0.016);
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Default::default(),
+    });
+    rt.frame(0.016);
+    assert!(rt.find("rain-design").is_none());
+    assert_eq!(rt.state, peek);
 }

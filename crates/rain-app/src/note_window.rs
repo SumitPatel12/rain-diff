@@ -7,6 +7,7 @@ use rune::{AppHandle, AppSpec, Cursor, Cx, El, Key, KeyEvent, Tx, WindowHandle, 
 use rune_kit::Markdown;
 
 use crate::app::App;
+use crate::design::{self, Design, Inspectable};
 use crate::settings::Theme;
 use crate::theme::{Scheme, TYPE, radius};
 use crate::view::icons;
@@ -25,11 +26,29 @@ pub struct NoteContent {
     pub place: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct NoteWindow {
+    pub(crate) design: Design,
     pub content: Option<NoteContent>,
     pub scheme: Option<Scheme>,
     pub on_top: bool,
+}
+
+// The inspector is transient and independent of the pop-out's contents.
+impl PartialEq for NoteWindow {
+    fn eq(&self, other: &Self) -> bool {
+        self.content == other.content && self.scheme == other.scheme && self.on_top == other.on_top
+    }
+}
+
+impl Inspectable for NoteWindow {
+    fn design(&self) -> &Design {
+        &self.design
+    }
+
+    fn design_mut(&mut self) -> &mut Design {
+        &mut self.design
+    }
 }
 
 struct Handles {
@@ -71,7 +90,7 @@ pub(crate) fn register(app: &mut rune::App<App>, main: AppHandle<App>) {
         min_size: Some((420.0, 220.0)),
         ..AppSpec::new("Rain · Intent", (640.0, 420.0), NoteWindow::default, view)
     };
-    let spec = WindowSpec::from_app("note", rune::App::new(spec).on_close(on_close)).options(WindowOptions {
+    let spec = WindowSpec::from_app("note", design::watch(rune::App::new(spec).on_close(on_close))).options(WindowOptions {
         visible: false,
         ..WindowOptions::default()
     });
@@ -86,7 +105,10 @@ fn on_close(_: &mut NoteWindow, _: &mut Tx) {
     }
 }
 
-fn on_key(_: &mut NoteWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn on_key(w: &mut NoteWindow, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if w.design.key(ev, tx) {
+        return true;
+    }
     if ev.key == Key::Escape {
         tx.close_window();
         return true;
@@ -113,6 +135,10 @@ fn toggle_on_top(w: &mut NoteWindow) {
 pub fn view(w: &NoteWindow, cx: &mut Cx<NoteWindow>) -> El {
     let scheme = w.scheme.unwrap_or_else(|| Theme::System.scheme(cx.system_dark()));
     let look = crate::theme::look(scheme);
+    design::attach(w, content(w, &look), cx.env().scale, &look.kit)
+}
+
+fn content(w: &NoteWindow, look: &crate::theme::Look) -> El {
     let k = &look.kit;
     let root = col().key("note-window").w_full().h_full().fill(look.s.reader);
     let Some(c) = &w.content else {
@@ -223,4 +249,39 @@ fn sample(w: &mut NoteWindow) {
     let id = a.mirror.notes.iter().rev().find(|n| n.anchor.is_some()).map(|n| n.id.clone());
     w.content = id.and_then(|id| a.note_content(&id));
     w.scheme = crate::theme_flag().map(|t| t.scheme(true));
+}
+
+#[test]
+fn inspecting_the_note_switch_does_not_toggle_it() {
+    let note = NoteWindow {
+        content: Some(NoteContent {
+            label: "Intent".into(),
+            body: "Test the **pop-out**.".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut rt = rune::Runtime::new(note, view, (640.0, 420.0), rune::Env::new(false, 2.0));
+    rt.on_key = Some(on_key);
+    rt.frame(0.0);
+    let (x, y) = rt.find("note-window-top").unwrap();
+    rt.key(KeyEvent {
+        key: Key::Command('i'),
+        mods: rune::Mods {
+            alt: true,
+            cmd: true,
+            ..Default::default()
+        },
+    });
+    rt.frame(0.016);
+    assert!(rt.find("rain-design").is_some());
+    assert!(design::observe(&rt));
+    rt.invalidate();
+    rt.frame(0.016);
+    assert_eq!(rt.find("note-window-top"), Some((x, y)));
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert!(!rt.state.on_top);
 }

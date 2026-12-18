@@ -122,6 +122,7 @@ pub struct Timings {
 }
 
 pub struct App {
+    pub(crate) design: crate::design::Design,
     pub launch: Launch,
     pub shared: Arc<Shared>,
     pub session_path: Option<PathBuf>,
@@ -312,6 +313,7 @@ impl App {
             shortcuts: ShortcutsState::default(),
             playground: PlaygroundState::default(),
             keymap_gen: 0,
+            design: crate::design::Design::default(),
             key_wait: crate::keys::KeyWait::default(),
             launch,
             shared,

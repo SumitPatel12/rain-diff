@@ -7,6 +7,8 @@ mod chords;
 mod composer;
 mod conversation;
 mod counts;
+mod design;
+mod design_input;
 mod edits;
 mod extras;
 mod filter;

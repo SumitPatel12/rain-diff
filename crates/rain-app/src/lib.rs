@@ -5,6 +5,7 @@
 //! shows a loading state and the diff arrives through `poll`.
 
 mod app;
+mod design;
 mod icon;
 mod keys;
 mod load;
@@ -653,8 +654,7 @@ pub fn run(launch: Launch, shared: Arc<Shared>) -> bool {
     let _ = START.set((launch, shared, Instant::now()));
     icon::dock();
     let on_focus = |s: &mut App, focused: bool, _: &mut Tx| s.window_focus(focused);
-    let mut app = rune::App::new(spec())
-        .modifier_keys()
+    let mut app = design::watch(rune::App::new(spec()))
         .chrome(CHROME)
         .on_close(on_close)
         .on_focus(on_focus)
