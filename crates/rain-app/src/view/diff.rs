@@ -48,7 +48,8 @@ pub(super) fn diff_view(s: &App, k: &Kit, a11y: bool) -> El {
     let kl = k.clone();
     let v = DiffView::new(|s: &App| s.active(), |s: &mut App| s.active_mut())
         .calm_added_files(true)
-        .eager_gutter_actions(!a11y)
+        // The inspector shield intercepts hover. Skip invisible buttons until input resumes.
+        .eager_gutter_actions(!a11y && (!s.design.enabled || s.design.paused))
         .block_cursor(!s.typing())
         .colors(colors(k))
         .annotation(move |s: &App, a: &Annotation| annotation(s, a, &ka))
