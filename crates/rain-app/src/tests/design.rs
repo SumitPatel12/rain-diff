@@ -188,3 +188,19 @@ fn keyboard_navigation_exposes_button_help_without_activating_it() {
     assert!(tooltip(&rt));
     assert!(!rt.state.layout.is_open(crate::app::Overlay::Finish));
 }
+
+#[test]
+fn small_inspector_offers_full_copy_when_style_rows_are_clipped() {
+    let mut rt = runtime(app(story(), true));
+    rt.set_viewport((900., 220.), 1.);
+    settle(&mut rt);
+    let (x, y) = rt.find("list-grip").unwrap();
+    inspect(&mut rt, x, y);
+    typed(&mut rt, "d");
+    presented(&mut rt);
+    assert!(rt.elements().iter().any(|n| n.text.as_deref() == Some("More fields")));
+    press(&mut rt, Key::Command('c'), ctrl());
+    let report = rt.copy_request.take().unwrap();
+    let text = report.content().text();
+    assert!(text.contains("list-grip") && text.contains("Padding LTRB") && text.contains("Margin LTRB"));
+}

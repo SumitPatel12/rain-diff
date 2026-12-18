@@ -169,8 +169,21 @@ impl Design {
             let _ = write!(text, "\nParent {} · L/T/R/B {dist:?} pt", f.nodes[p].path);
         }
         if self.details {
+            let _ = write!(
+                text,
+                "\nVisible {:?}\nRadius {} pt\nOpacity {}%",
+                n.visible,
+                n.radius,
+                n.opacity * 100.
+            );
+            if let Some(trace) = n.trace_name {
+                let _ = write!(text, "\nTrace {trace}");
+            }
+            if let Some(help) = &n.help {
+                let _ = write!(text, "\nTooltip {help}");
+            }
             overlay::style_fields(n, |label, value| {
-                let _ = write!(text, "\n{label} {value}");
+                let _ = write!(text, "\n{label} {}", value());
             });
         }
         Some(text)

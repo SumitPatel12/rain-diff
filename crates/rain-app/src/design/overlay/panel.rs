@@ -66,23 +66,23 @@ fn pair(x: f32, y: f32) -> String {
     format!("{} × {}", num(x), num(y))
 }
 
-fn field(label: &str, value: String, color: &str) -> El {
+fn field(label: &'static str, value: String, color: &str) -> El {
     row()
         .w_full()
         .h(18.)
         .items_center()
         .gap(8.)
-        .child(text(label.to_owned()).font(TYPE.micro).color(ink(MUTED)))
+        .child(text(label).font(TYPE.micro).color(ink(MUTED)))
         .child(text(value).font(TYPE.micro_mono).color(ink(color)).truncate_middle().min_w(0.))
 }
 
-fn offset_row(label: &str, values: [f32; 3]) -> El {
+fn offset_row(label: &'static str, values: [f32; 3]) -> El {
     let mut line = row()
         .w_full()
         .h(18.)
         .items_center()
         .gap(5.)
-        .child(text(label.to_owned()).font(TYPE.micro).color(ink(MUTED)));
+        .child(text(label).font(TYPE.micro).color(ink(MUTED)));
     for v in values {
         line = line.child(
             text(num(v))
@@ -98,7 +98,13 @@ const WHITE: &str = "#ffffff";
 pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usize, other: Option<&ElementInfo>) {
     let n = &nodes[i];
     let [x, y, w, h] = n.rect;
-    let mut fields = vec![];
+    let [sw, sh] = draw.size;
+    let width = (sw - 16.).clamp(0., if d.details || other.is_some() { 308. } else { 268. });
+    let limit = ((sh - 76.) / 18.) as usize;
+    if limit == 0 || width < 140. {
+        return;
+    }
+    let mut fields = Vec::with_capacity(limit.min(if d.details { 24 } else { 8 }));
     let mut crumbs = std::iter::successors(n.parent, |&j| nodes[j].parent)
         .map(|j| name(&nodes[j]))
         .take(4)
@@ -173,23 +179,34 @@ pub(super) fn info(draw: &mut Drawing, d: &Design, nodes: &[ElementInfo], i: usi
             format!("{}    Opacity {}%", num(n.radius), num(n.opacity * 100.)),
             WHITE,
         ));
-        style_fields(n, |label, value| fields.push(field(label, value, WHITE)));
-        fields.push(field("Role", n.role.to_owned(), WHITE));
-        if let Some(trace) = n.trace_name {
+        style_fields(n, |label, value| {
+            if fields.len() < limit {
+                fields.push(field(label, value(), WHITE));
+            }
+        });
+        if fields.len() < limit {
+            fields.push(field("Role", n.role.to_owned(), WHITE));
+        }
+        if fields.len() < limit
+            && let Some(trace) = n.trace_name
+        {
             fields.push(field("Trace", trace.to_owned(), WHITE));
         }
-        if let Some(help) = &n.help {
+        if fields.len() < limit
+            && let Some(help) = &n.help
+        {
             fields.push(field("Tooltip", help.lines().collect::<Vec<_>>().join(" "), WHITE));
         }
-        fields.push(field("Path", n.path.clone(), WHITE));
+        if fields.len() < limit {
+            fields.push(field("Path", n.path.clone(), WHITE));
+        } else {
+            fields.truncate(limit - 1);
+            let shortcut = if cfg!(target_os = "macos") { "Cmd+C" } else { "Ctrl+C" };
+            fields.push(field("More fields", format!("{shortcut} copies all"), "#88cbff"));
+        }
     }
-    let [sw, sh] = draw.size;
-    let width = (sw - 16.).clamp(0., if d.details || other.is_some() { 308. } else { 268. });
-    fields.truncate(((sh - 76.) / 18.) as usize);
+    fields.truncate(limit);
     let height = fields.len() as f32 * 18. + 18.;
-    if fields.is_empty() || width < 140. {
-        return;
-    }
     let [u, v, a, b] = n.visible;
     let [px, py] = d.point.unwrap_or([u, v]);
     let mut best = f32::INFINITY;

@@ -22,44 +22,50 @@ const DARK: &str = "#151b28";
 const MUTED: &str = "#bcc9db";
 
 fn num(value: f32) -> String {
-    let value = format!("{value:.3}");
-    let value = value.trim_end_matches('0').trim_end_matches('.');
-    if value == "-0" { "0".into() } else { value.into() }
+    if value == 0. {
+        return "0".into();
+    }
+    if value.fract() == 0. || value.abs() < 0.001 {
+        return value.to_string();
+    }
+    let mut label = format!("{value:.3}");
+    let len = label.trim_end_matches('0').trim_end_matches('.').len();
+    label.truncate(len);
+    label
 }
 
-pub(super) fn style_fields(n: &ElementInfo, mut add: impl FnMut(&'static str, String)) {
+pub(super) fn style_fields(n: &ElementInfo, mut add: impl FnMut(&'static str, &dyn Fn() -> String)) {
     if let Some(t) = &n.text_style {
         let family = t.family.as_deref().unwrap_or("Unknown");
-        add(
-            "Font",
-            format!("{family}  {}{}", num(t.weight), if t.italic { " italic" } else { "" }),
-        );
-        add("Size / line", format!("{} / {} pt", num(t.size), num(t.line_height)));
-        add("Tracking", format!("{} pt", num(t.tracking)));
+        add("Font", &|| {
+            format!("{family}  {}{}", num(t.weight), if t.italic { " italic" } else { "" })
+        });
+        add("Size / line", &|| format!("{} / {} pt", num(t.size), num(t.line_height)));
+        add("Tracking", &|| format!("{} pt", num(t.tracking)));
     }
     let sides = |values: [f32; 4]| format!("{} pt", values.map(num).join("  "));
-    add("Padding LTRB", sides(n.padding));
-    add("Margin LTRB", sides(n.margin));
+    add("Padding LTRB", &|| sides(n.padding));
+    add("Margin LTRB", &|| sides(n.margin));
     if n.border_width > 0. {
-        add("Border LTRB", sides(n.border_widths));
+        add("Border LTRB", &|| sides(n.border_widths));
         if let Some(c) = n.border_color {
-            add("Border colour", c.hex());
+            add("Border colour", &|| c.hex());
         }
     }
     if let Some(layout) = n.layout {
-        add("Flex", format!("{:?}  {:?}", layout.direction, layout.wrap));
-        add("Row / col gap", format!("{} / {} pt", num(layout.gap[0]), num(layout.gap[1])));
-        add("Align / justify", format!("{:?} / {:?}", layout.align, layout.justify));
+        add("Flex", &|| format!("{:?}  {:?}", layout.direction, layout.wrap));
+        add("Row / col gap", &|| format!("{} / {} pt", num(layout.gap[0]), num(layout.gap[1])));
+        add("Align / justify", &|| format!("{:?} / {:?}", layout.align, layout.justify));
         if let Some(alignment) = layout.align_self {
-            add("Align self", format!("{alignment:?}"));
+            add("Align self", &|| format!("{alignment:?}"));
         }
-        add("Grow / shrink", format!("{} / {}", num(layout.grow), num(layout.shrink)));
+        add("Grow / shrink", &|| format!("{} / {}", num(layout.grow), num(layout.shrink)));
     }
     if let Some(c) = n.effective_fill {
-        add("Fill", c.hex());
+        add("Fill", &|| c.hex());
     }
     if let Some(c) = n.text_color {
-        add("Text", c.hex());
+        add("Text", &|| c.hex());
     }
 }
 
@@ -91,7 +97,7 @@ impl Drawing {
         }
         let c = ((cross / px).floor() * px + px * 0.5).min(edge - px * 0.5);
         let p = |n| if axis == 0 { [n, c] } else { [c, n] };
-        self.lines = std::mem::take(&mut self.lines).line(p(a), p(b), px, LineCap::Butt, color);
+        self.lines = std::mem::take(&mut self.lines).segment(p(a), p(b), px, LineCap::Butt, color);
     }
 
     fn target(&mut self, n: &ElementInfo, color: Color, shade: bool) {
@@ -226,12 +232,17 @@ pub(super) fn draw(
     k: &Kit,
 ) -> El {
     let [w, h] = size;
+    let grid_lines = if !d.paused && d.grid > 0 {
+        size.map(|extent| (extent.ceil() as usize).div_ceil(d.grid as usize)).iter().sum()
+    } else {
+        0
+    };
     let mut drawing = Drawing {
         size,
         px: 1. / scale.max(0.1),
-        lines: Shape::new(),
-        reserved: vec![],
-        labels: vec![],
+        lines: Shape::with_capacity(grid_lines + 32),
+        reserved: Vec::with_capacity(8),
+        labels: Vec::with_capacity(5),
     };
     let (toolbar, rect) = panel::toolbar(d, size);
     drawing.reserved.push(rect);
@@ -268,6 +279,8 @@ mod tests {
     #[test]
     fn labels_preserve_subpixel_offsets_without_negative_zero() {
         assert_eq!(num(-0.0), "0");
+        assert_eq!(num(-0.0004), "-0.0004");
+        assert_eq!(num(0.0004), "0.0004");
         assert_eq!(num(-1.125), "-1.125");
         assert_eq!(num(42.50), "42.5");
         assert_eq!(num(120.), "120");
@@ -329,7 +342,7 @@ mod style_tests {
             let node = nodes.iter().find(|n| n.key.as_deref() == Some(key)).unwrap();
             let mut fields = std::collections::HashMap::new();
             style_fields(node, |label, value| {
-                fields.insert(label, value);
+                fields.insert(label, value());
             });
             fields
         };
