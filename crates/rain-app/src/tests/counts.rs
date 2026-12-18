@@ -313,11 +313,17 @@ fn a_find_letter_builds_only_the_rows_whose_marks_change() {
     let mut rt = story_rt();
     typed(&mut rt, "/");
     typed(&mut rt, "vouche");
+    let marked = rt
+        .elements()
+        .iter()
+        .filter(|e| !e.exiting && e.path.ends_with("/code/text") && e.text.as_ref().is_some_and(|t| t.to_lowercase().contains("vouche")))
+        .count();
+    assert_eq!(marked, 5, "mounted code rows matching the search");
     let c = key_counts(&mut rt, text("r"), Mods::default());
     assert_eq!(
         (c.commits, c.line_rows, c.fold_rows),
-        (1, 11, 0),
-        "the 11 built rows that hold vouche, {c:?}"
+        (1, marked as u64, 0),
+        "only the mounted rows that hold vouche, {c:?}"
     );
     let c = key_counts(&mut rt, text("#"), Mods::default());
     assert!(rt.state.find.hits.is_empty(), "no line holds voucher#");

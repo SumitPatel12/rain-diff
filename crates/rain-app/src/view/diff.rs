@@ -40,7 +40,7 @@ pub(super) fn colors(k: &Kit) -> DiffColors {
     }
 }
 
-pub(super) fn diff_view(s: &App, k: &Kit) -> El {
+pub(super) fn diff_view(s: &App, k: &Kit, a11y: bool) -> El {
     let ka = k.clone();
     let kh = k.clone();
     let kw = k.clone();
@@ -48,6 +48,7 @@ pub(super) fn diff_view(s: &App, k: &Kit) -> El {
     let kl = k.clone();
     let v = DiffView::new(|s: &App| s.active(), |s: &mut App| s.active_mut())
         .calm_added_files(true)
+        .eager_gutter_actions(!a11y)
         .block_cursor(!s.typing())
         .colors(colors(k))
         .annotation(move |s: &App, a: &Annotation| annotation(s, a, &ka))

@@ -410,7 +410,7 @@ fn ready(s: &App, k: &Kit, mut pane: El, cx: &mut Cx<App>) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .min_h(0.0)
-                    .child(diff::diff_view(s, k)),
+                    .child(diff::diff_view(s, k, cx.a11y_active())),
             )
             .child(ruler::ruler(s, k)),
     )

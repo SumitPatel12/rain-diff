@@ -310,7 +310,11 @@ fn many_repo(n: usize) -> PathBuf {
 fn cursor_on_screen(rt: &Runtime<App>) -> f32 {
     let a = rt.state.active();
     let (f, l) = a.cursor().unwrap();
-    a.row_y(a.row_of_line(f, l).unwrap() as usize) - a.scroll_offset()
+    let row = a.row_of_line(f, l).unwrap() as usize;
+    let key = a.row_key(row).unwrap();
+    // Offscreen headers may still have estimated heights. Check the actual drawn row.
+    let (rect, _) = rt.presented(&key).unwrap();
+    rect[1]
 }
 
 const MANY: usize = 40;

@@ -205,6 +205,7 @@ pub struct DiffView<S> {
     scroll_live: Option<Live<[f32; 4]>>,
     on_scroll: Option<Rc<dyn Fn(ScrollPos)>>,
     block: bool,
+    eager_actions: bool,
 }
 
 impl<S: 'static> DiffView<S> {
@@ -233,6 +234,7 @@ impl<S: 'static> DiffView<S> {
             scroll_live: None,
             on_scroll: None,
             block: true,
+            eager_actions: false,
         }
     }
 
@@ -240,6 +242,13 @@ impl<S: 'static> DiffView<S> {
     /// the diff has the keyboard.
     pub fn block_cursor(mut self, on: bool) -> Self {
         self.block = on;
+        self
+    }
+
+    /// Mount gutter actions with each row so pointer movement only changes their paint.
+    /// Leave this off for assistive technology to expose just the active pair.
+    pub fn eager_gutter_actions(mut self, on: bool) -> Self {
+        self.eager_actions = on;
         self
     }
 
@@ -965,7 +974,7 @@ impl<S: 'static> View<S> {
             self.marks(st, i, r),
             self.d.calm,
             dim,
-            st.hovered_line(key),
+            (self.d.eager_actions, st.hovered_line(key)),
             st.colours_rev(r),
             self.find_sig(st, r),
             // A move's label sits by the viewport's right edge.
@@ -1208,7 +1217,7 @@ impl<S: 'static> View<S> {
     /// Tracks the pointer over a line (`side` for a split half), so only that line and the
     /// cursor's mount the `+` and `?`.
     fn track_hover(&self, e: El, key: &str, side: Option<Side>) -> El {
-        if !self.adds() {
+        if self.d.eager_actions || !self.adds() {
             return e;
         }
         let (get, key) = (self.d.get_mut.clone(), key.to_owned());
@@ -1228,13 +1237,13 @@ impl<S: 'static> View<S> {
         }
     }
 
-    /// The hover's `+` and `?` at the gutter's left edge, mounted only on the hovered and cursor
-    /// lines (`show`) without a mark, so assistive tech meets one pair, on the line in hand. The
+    /// The hover's `+` and `?` at the gutter's left edge. Only expose the hovered or cursor
+    /// line (`show`) to assistive tech, even if the other pairs are already mounted. The
     /// pair is wider than the marks column, so the caller adds it after the line numbers: drawn
     /// over them, the `?` takes its press instead of the number under it.
     fn hover_adds(&self, f: usize, at: Option<LineRef>, marked: bool, show: bool) -> Option<El> {
         let l = &self.look;
-        let at = at.filter(|_| !marked && show && self.adds())?;
+        let at = at.filter(|_| !marked && (self.d.eager_actions || show) && self.adds())?;
         // Each button presses over the line's full height and half the pair's width.
         let mut add = row().key("hover-add").absolute(1.0, 0.0).h(l.m.line).group_opacity(0.0, 1.0);
         if let Some(cb) = self.d.on_comment.clone() {
@@ -1243,7 +1252,7 @@ impl<S: 'static> View<S> {
         if let Some(cb) = self.d.on_ask.clone() {
             add = add.child(self.hover_button(f, at, "ask", &QUESTION, "Ask about this line  ?", l.ask, cb));
         }
-        Some(add)
+        Some(if show { add } else { add.a11y_hidden() })
     }
 
     #[allow(clippy::too_many_arguments)]

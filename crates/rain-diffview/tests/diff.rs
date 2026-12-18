@@ -1585,3 +1585,32 @@ fn visible_hunk_follows_hunk_navigation() {
     assert!(s.next_hunk(true, &mut tx));
     assert_eq!(s.visible_hunk(), Some((0, 1)));
 }
+
+#[test]
+fn eager_gutter_actions_follow_hover_without_view_commits() {
+    let (old, new) = numbered(20, 5);
+    let state = App::new(DiffState::new(vec![from_texts("a.rs", &old, &new)]));
+    let view = |s: &App, _: &mut Cx<App>| {
+        DiffView::new(|s: &App| &s.diff, |s: &mut App| &mut s.diff)
+            .eager_gutter_actions(true)
+            .on_comment(|s: &mut App, lines, _| s.comments.push(lines))
+            .build(s, &Kit::neutral(true))
+    };
+    let mut rt = Runtime::new(state, view, (900., 900.), Env::new(true, 2.));
+    // The debug verifier deliberately rebuilds the view to validate live-only handlers.
+    rt.check_live_only(false);
+    rt.frame(0.);
+    settle(&mut rt);
+    hover(&mut rt, "df0.c4/code");
+    settle(&mut rt);
+    let commits = rune::commit_generation();
+    hover(&mut rt, "df0.c9/code");
+    settle(&mut rt);
+    assert_eq!(rune::commit_generation(), commits);
+    let first = "df0.c4/gutter/hover-add/plus";
+    let second = "df0.c9/gutter/hover-add/plus";
+    assert!(find(&rt, first).opacity < 0.01);
+    assert!(find(&rt, second).opacity > 0.99);
+    press(&mut rt, second);
+    assert_eq!(rt.state.comments, [LineRange::line(0, LineRef::new(Side::New, 9))]);
+}
