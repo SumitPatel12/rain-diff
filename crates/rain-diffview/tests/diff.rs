@@ -372,7 +372,7 @@ fn a_long_diff_builds_only_the_rows_in_view_and_measures_tall_ones() {
     );
     let mut rt = runtime(d, (800.0, 600.0));
     let built = rows(&rt).len();
-    assert!(built < 100, "{built} rows built for a 600pt view of 5300: the view and two below");
+    assert!(built < 55, "{built} rows built for a 600pt view of 5300");
     for _ in 0..40 {
         rt.wheel(400.0, 300.0, -100_000.0);
         rt.frame(1.0 / 120.0);
@@ -380,7 +380,10 @@ fn a_long_diff_builds_only_the_rows_in_view_and_measures_tall_ones() {
     settle(&mut rt);
     let last = find(&rt, "df0.c4000");
     assert!((bottom(&last) - 600.0).abs() < 1.0, "the last line ends the list: {:?}", last.rect);
-    assert!(rows(&rt).len() < 160, "at most five views of rows: the view and two either side");
+    assert!(rows(&rt).len() < 55, "only the last viewport and its overscan");
+    // The last annotation is more than a screen above the bottom. Bring it into view.
+    rt.update(|s, tx| s.diff.scroll_to_line(0, LineRef::new(Side::New, 3960), tx));
+    settle(&mut rt);
     let note = find(&rt, "note-n40");
     let line = find(&rt, "df0.n3960/line");
     assert_eq!(note.rect[1], bottom(&line));
