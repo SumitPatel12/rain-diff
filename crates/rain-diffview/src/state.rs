@@ -2540,16 +2540,21 @@ impl DiffState {
     /// A row's key: the same for an unchanged or removed line in both modes, so switching moves
     /// it rather than replacing it. Formatted on demand: the state keeps no key strings.
     pub(crate) fn key_of(&self, r: Row) -> String {
-        ROW_KEYS.with(|n| n.set(n.get() + 1));
+        let mut key = String::new();
+        self.format_key(r, &mut key);
+        key
+    }
+
+    pub(crate) fn format_key(&self, r: Row, key: &mut String) {
         use std::fmt::Write;
+        ROW_KEYS.with(|n| n.set(n.get() + 1));
         let (f, tag, n) = self.key_parts(r);
-        // Room for the longest key, so a key is one allocation: `format!` grew it a second time.
-        let mut key = String::with_capacity(24);
+        key.clear();
+        key.reserve(24);
         let _ = write!(key, "df{f}{tag}");
         if let Some(n) = n {
             let _ = write!(key, "{n}");
         }
-        key
     }
 
     fn key_parts(&self, r: Row) -> (u32, &'static str, Option<u32>) {
@@ -3212,6 +3217,25 @@ mod tests {
         s.set_find("sc", None);
         s.set_find("", None);
         assert_eq!(marked(&s, line, None).0, Vec::<String>::new());
+    }
+
+    #[test]
+    fn reused_row_key_storage_fits_both_numbers_and_discards_the_old_suffix() {
+        let s = DiffState::default();
+        let mut key = String::new();
+        s.format_key(Row::File(0), &mut key);
+        let storage = key.as_ptr();
+        s.format_key(
+            Row::Gap {
+                f: u32::MAX,
+                gap: u32::MAX,
+            },
+            &mut key,
+        );
+        assert_eq!(key, "df4294967295.g4294967295");
+        s.format_key(Row::File(1), &mut key);
+        assert_eq!(key, "df1");
+        assert_eq!(key.as_ptr(), storage);
     }
 
     #[test]

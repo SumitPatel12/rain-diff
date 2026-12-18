@@ -393,6 +393,7 @@ impl<S: 'static> DiffView<S> {
             vis,
             cursor_row,
             selected,
+            row_key: Default::default(),
         });
         let count = st.rows.len();
         let mut list = col()
@@ -851,6 +852,7 @@ struct View<S> {
     /// The cursor's row and the selection's rows, worked out once a build.
     cursor_row: Option<u32>,
     selected: Option<(u32, u32)>,
+    row_key: std::cell::Cell<String>,
 }
 
 impl<S: 'static> View<S> {
@@ -931,14 +933,16 @@ impl<S: 'static> View<S> {
             ),
             _ if !st.annotations().is_empty() && self.d.annotation.is_some() && self.annotated(st, r) => lit(self.noted(s, st, i, r, dim)),
             _ => {
-                let key = st.key_of(r);
+                // Rune borrows the lookup key on memo hits and owns a copy on misses.
+                let mut key = self.row_key.take();
+                st.format_key(r, &mut key);
                 let version = self.line_version(st, i, r, &key, dim);
-                // The key moves into the memo; only a row that builds formats it again.
-                memo(key, version, || {
-                    let key = st.key_of(r);
+                let row = memo(&key, version, || {
                     let line = self.line(s, st, i, &key, false);
                     lit(line.children(self.marks(st, i, r).cursor.then(|| self.reveal_box(st))))
-                })
+                });
+                self.row_key.set(key);
+                row
             }
         }
     }
