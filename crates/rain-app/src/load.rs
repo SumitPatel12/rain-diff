@@ -568,6 +568,26 @@ mod tests {
     }
 
     #[test]
+    fn worker_hashes_follow_files_into_reading_order() {
+        let dir = crate::tests::temp_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("large.patch");
+        let text = format!(
+            "--- /dev/null\n+++ b/Cargo.lock\n@@ -0,0 +1 @@\n+{}\n--- /dev/null\n+++ b/main.rs\n@@ -0,0 +1 @@\n+fn main() {{}}\n",
+            "x".repeat(1 << 20)
+        );
+        std::fs::write(&path, text).unwrap();
+        let launch = Launch {
+            fixture: Some(path),
+            ..Launch::default()
+        };
+        let d = load(&launch, &Shared::default(), &|_| {}).unwrap();
+        assert_eq!(d.files.len(), 2);
+        assert_eq!(d.files[0].path, "main.rs");
+        assert_eq!(d.hashes, d.files.iter().map(diff_content_hash).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn files_load_in_the_triage_order_with_a_tag_each() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for overview in [None, Some(root.join("fixtures/overview/sample-overview.json"))] {
@@ -580,6 +600,7 @@ mod tests {
             let order: Vec<&str> = d.triage.items.iter().map(|i| i.key.as_str()).collect();
             assert_eq!(order, d.keys.iter().map(String::as_str).collect::<Vec<_>>(), "{overview:?}");
             assert_eq!(d.files.len(), d.keys.len());
+            assert_eq!(d.hashes, d.files.iter().map(diff_content_hash).collect::<Vec<_>>());
             assert!(d.keys.iter().all(|k| d.tags.contains_key(k)));
             assert!(d.files.iter().zip(&d.keys).all(|(f, k)| f.display_path(&d.repos) == *k));
         }
