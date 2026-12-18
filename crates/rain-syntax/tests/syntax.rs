@@ -451,3 +451,16 @@ fn everforest_and_gruvbox_paint_only_their_palette_hexes() {
         );
     }
 }
+
+#[test]
+fn direct_scanners_stop_at_complete_lines_within_the_chunk_budget() {
+    let prefix = "/* ok */\r\n";
+    let crossing = format!("{prefix}{}é\n", "x".repeat(MAX_BYTES - prefix.len() - 1));
+    let exact = format!("{}/* ok */\n", " ".repeat(MAX_BYTES - 9));
+    for scan in [rain_syntax::fast::csharp, rain_syntax::fast::scss] {
+        assert_eq!(scan(&crossing), scan(prefix));
+        assert!(!scan(&exact).is_empty());
+        assert_eq!(scan(&format!("{exact}/* beyond */\n")), scan(&exact));
+        assert!(scan(&format!("{}\n", "a".repeat(MAX_BYTES))).is_empty());
+    }
+}

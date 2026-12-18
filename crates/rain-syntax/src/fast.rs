@@ -80,9 +80,9 @@ fn opener<'a>(lang: &str, code: &'a str, spans: &[Highlight], paint: Paint) -> O
 }
 
 pub fn csharp(code: &str) -> Vec<Highlight> {
-    scan("cs", code).0
+    scan("cs", super::capped(code)).0
 }
 
 pub fn scss(code: &str) -> Vec<Highlight> {
-    scan("scss", code).0
+    scan("scss", super::capped(code)).0
 }
