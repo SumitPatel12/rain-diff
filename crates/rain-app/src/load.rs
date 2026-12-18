@@ -341,23 +341,31 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         .map(|(k, _)| k.clone())
         .collect();
     let rated = overview.as_ref().map(|l| rain_overview::rated(&l.document));
-    let moves = rain_core::moves::detect(&files);
-    let moved_keys: BTreeSet<String> = keys
-        .iter()
-        .zip(&files)
-        .enumerate()
-        .filter(|(i, (_, f))| moves.only_moves(*i, f))
-        .map(|(_, (k, _))| k.clone())
-        .collect();
-    let triage = rain_triage::classify(&rain_triage::Input {
-        files: &files,
-        keys: &keys,
-        similarity: &similarity,
-        formatting_only: Some(&formatting_keys),
-        moved_only: Some(&moved_keys),
-        rated: rated.as_ref(),
-        ignored: Some(&ignored),
-        round: 1,
+    let (moves, triage, hashes) = std::thread::scope(|scope| {
+        let hash = || files.iter().map(diff_content_hash).collect::<Vec<_>>();
+        let worker = (files.iter().map(|f| f.text.len()).sum::<usize>() >= 1 << 20)
+            .then(|| std::thread::Builder::new().spawn_scoped(scope, hash).ok())
+            .flatten();
+        let moves = rain_core::moves::detect(&files);
+        let moved_keys: BTreeSet<String> = keys
+            .iter()
+            .zip(&files)
+            .enumerate()
+            .filter(|(i, (_, f))| moves.only_moves(*i, f))
+            .map(|(_, (k, _))| k.clone())
+            .collect();
+        let triage = rain_triage::classify(&rain_triage::Input {
+            files: &files,
+            keys: &keys,
+            similarity: &similarity,
+            formatting_only: Some(&formatting_keys),
+            moved_only: Some(&moved_keys),
+            rated: rated.as_ref(),
+            ignored: Some(&ignored),
+            round: 1,
+        });
+        let hashes = worker.and_then(|h| h.join().ok()).unwrap_or_else(hash);
+        (moves, triage, hashes)
     });
     for it in &triage.items {
         tags.entry(it.key.clone()).or_insert_with(|| it.group.tag());
@@ -377,15 +385,15 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         placed[old] = new as u32;
     }
     let moves = moves.reordered(&placed);
-    let mut paired: Vec<(usize, String, FileDiff)> = keys
+    let mut paired: Vec<(usize, String, FileDiff, String)> = keys
         .into_iter()
         .zip(files)
+        .zip(hashes)
         .enumerate()
-        .map(|(i, (k, f))| (pos.get(k.as_str()).copied().unwrap_or(order.len() + i), k, f))
+        .map(|(i, ((k, f), h))| (pos.get(k.as_str()).copied().unwrap_or(order.len() + i), k, f, h))
         .collect();
-    paired.sort_by_key(|(p, _, _)| *p);
-    let (keys, files): (Vec<String>, Vec<FileDiff>) = paired.into_iter().map(|(_, k, f)| (k, f)).unzip();
-    let hashes: Vec<String> = files.iter().map(diff_content_hash).collect();
+    paired.sort_by_key(|(p, _, _, _)| *p);
+    let ((keys, files), hashes): ((Vec<String>, Vec<FileDiff>), Vec<String>) = paired.into_iter().map(|(_, k, f, h)| ((k, f), h)).unzip();
 
     let mut set = DiffSet {
         repos,
