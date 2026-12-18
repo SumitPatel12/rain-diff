@@ -1262,14 +1262,14 @@ impl<S: 'static> View<S> {
         let l = &self.look;
         let get = self.d.get_mut.clone();
         row()
-            .key(key.to_owned())
+            .key(key)
             .w(20.0)
             .h_full()
             .center()
             .cursor(Cursor::Pointer)
             .role("button")
-            .label(label.to_owned())
-            .help(label.to_owned())
+            .label(label)
+            .help(label)
             .child(
                 icon(glyph, 16.0)
                     .w(18.0)
