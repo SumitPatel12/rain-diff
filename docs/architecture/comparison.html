@@ -16,13 +16,36 @@ section{padding:46px 0;border-bottom:1px solid var(--line)}.kicker,small,code,pr
 @media(max-width:760px){.grid,#summary{grid-template-columns:1fr}.controls,header{align-items:stretch;flex-direction:column}nav{justify-content:flex-start;gap:12px}main,header{padding-inline:15px}section{padding:28px 0}.card,details{padding:15px}.bars{grid-template-columns:74px 1fr 87px;gap:6px}.lead{font-size:18px}#summary div{padding:13px 16px}}@media print{body{print-color-adjust:exact}.card,table{break-inside:avoid}.scroll{overflow:visible}table{font-size:10px}td,th{padding:5px}}
 </style></head>
 <body><header><b><span style="color:var(--blue)">///</span> Rain <small> / Performance study</small></b>
-<nav><a href="#window">Startup</a><a href="#display">Scrolling</a><a href="#compare">Offscreen tests</a><a href="#method">Method</a></nav></header>
+<nav><a href="#findings">Findings</a><a href="#window">Startup</a><a href="#display">Scrolling</a><a href="#compare">Offscreen tests</a><a href="#method">Method</a></nav></header>
 <main>
 <section id="start">
 <div class="kicker">Large reviews　/　18 December 2026</div>
 <h1>How Rain handles a million‑line review</h1>
 <p class="lead"><strong>Rain displayed the XL review 266 ms sooner.</strong> The median fell from 854 to 588 ms across five fresh launches per build. Scrolling stayed at a 25 ms gap between visible updates at p95. The lighter gutter saved allocations without a clear improvement in display timing.</p>
 <p><a href="#window">Compare the live builds ↓</a>　·　<a href="#compare">See the earlier memory and search tests ↓</a></p>
+</section>
+<section id="findings">
+<div class="kicker">Decisions across all three studies</div>
+<h2>What changed in Rain?</h2>
+<p>Rain spends most of a review reading a fixed patch. That made it worthwhile to skip hidden rows, store consecutive line numbers together and scan forward through matches. We kept contiguous file text. The <a href="index.html#prior">comparison with other tools</a> explains where editor trees, semantic indexes and commit graphs might help if Rain’s workload changes.</p>
+<div class="grid">
+<article class="card"><h3><a href="#window">Open the review</a></h3>
+<p>Start Git while Rune opens the window. Use Myers for the whitespace check and keep histogram for the visible patch. The XL review became readable in <strong>588 ms instead of 854 ms</strong>. The visible patch now finishes last.</p>
+<p>On the smaller review the first image arrived 49 ms later, even though the review became readable 32 ms sooner. Track both milestones.</p></article>
+<article class="card"><h3><a href="#ideas">Keep memory proportional to visible work</a></h3>
+<p>Apply folds before allocating rows. Store consecutive line numbers as runs, falling back to a dense index on fragmented edits. Overlap hashing with classification on large inputs.</p>
+<p>Across the five reader and loader changes, XL used <strong>25.2 MiB less at open</strong>. Expanding a folded file still costs memory. Peak usage on the smaller review rose 0.33 MiB.</p></article>
+<article class="card"><h3><a href="index.html#measure">Scan the bytes once</a></h3>
+<p>Borrow complete input lines and buffer fragments. Parsing one million added lines took <strong>38.28 ms instead of 43.93 ms</strong>. Speculative reservation and keeping spare capacity offered little benefit.</p>
+<p>In the <a href="#compare">reader study</a>, forward search helped frequent matches. Searching for “e” through frame submission fell from 6.06 to 5.23 ms with all five changes. Rare and absent matches changed little.</p></article>
+<article class="card"><h3><a href="#display">Judge scrolling on screen</a></h3>
+<p>Merge syntax and word highlights in order and skip empty gutter elements. Both saved allocations. The visible gap at p95 stayed at <strong>25 ms</strong> across all six windowed scroll builds.</p>
+<p>Keep the <a href="#long">25% row margin</a> and default Metal buffering. Drawing more rows reduced rebuilds but increased CPU time. Two drawables raised request latency at p95.</p></article>
+</div>
+<p class="hint"><strong>Read each result against its own baseline.</strong> The parser study compared <code>cf52adf</code> with <code>ca422e8</code>. The offscreen study compared <code>130c51f</code> with <code>f2a12f9</code>. The desktop study compared <code>ab949b2</code> with <code>b3d90d3</code>. Each later baseline includes the earlier work. The studies measure different workloads and endpoints, so their gains cannot be added.</p>
+<details><summary>What remains unproven?</summary>
+<p>The desktop trials used warm caches, one Mac and scripted wheel input. Cold starts, physical trackpad gestures and other platforms remain unmeasured. The next useful traces would isolate the largest file’s patch generation and compare row commits with display refresh during short bursts. The <a href="index.html#verify">verification guide</a> lists the regression checks for each subsystem.</p>
+</details>
 </section>
 <section id="window">
 <div class="kicker">01 / Foreground window · macOS · Metal</div>

@@ -1,6 +1,6 @@
 # Rain
 
-[Architecture guide, schema explorer and benchmarks](docs/architecture/index.html) · [Large review performance comparison](docs/architecture/comparison.html) · Open the HTML locally in a browser.
+[Architecture guide, schema explorer and benchmarks](docs/architecture/index.html) · [Performance findings and decisions](docs/architecture/comparison.html#findings) · [Interactive benchmarks](docs/architecture/comparison.html#window) · Open the HTML locally in a browser.
 
 Rain is a native desktop code-review app for git diffs, written in Rust on [Rune](https://github.com/anomalyco/rune).
 One `Rain.exe` runs `git diff` itself, draws million-line diffs smoothly, and keeps comment threads, viewed state and
