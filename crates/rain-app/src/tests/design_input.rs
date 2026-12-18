@@ -1,4 +1,3 @@
-//! Exercise Rune's real focus and pointer routing, including controls behind the shield.
 use super::*;
 use crate::app::Overlay;
 use rune::Modifier;
@@ -41,7 +40,6 @@ fn inspector_takes_keys_over_focused_palette_then_restores_it() {
     let mut rt = runtime(app(story(), true));
     press(&mut rt, Key::Command('k'), ctrl());
     typed(&mut rt, "spl");
-    // Native macOS reports both cmd and logo for Command.
     press(
         &mut rt,
         Key::Command('i'),

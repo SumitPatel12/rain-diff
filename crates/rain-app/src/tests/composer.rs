@@ -301,8 +301,6 @@ fn a_card_outside_the_diff_folds_into_a_badge_in_its_strip() {
     assert!(live(&rt, &format!("thread-{}", ids[0])));
     assert!(!live(&rt, &format!("strip-fold-{}", ids[0])));
     assert!(live(&rt, &format!("strip-fold-{}", ids[1])), "the other stays folded");
-    // Removing the clicked badge can move focus past its replacement. Start at
-    // the strip's preceding control and check the actual keyboard traversal.
     rt.update(|_, tx| tx.focus("strip-toggle-0", true));
     settle(&mut rt);
     press(&mut rt, Key::Tab, Mods::default());

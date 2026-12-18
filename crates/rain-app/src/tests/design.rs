@@ -1,5 +1,3 @@
-//! Desktop frame reports aren't delivered by the headless driver. Run the very same
-//! observer after presenting the fixture, then let its requested update settle.
 use super::*;
 use crate::design::{observe, reconcile};
 

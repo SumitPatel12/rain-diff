@@ -1,6 +1,3 @@
-//! Native inspector. Keep presentation reads outside the view: the desktop hook sees the
-//! frame Rune actually drew, including scroll offsets and transitions. Pointer handlers
-//! work on the latest snapshot even when several events arrive between frames.
 mod geometry;
 mod input;
 mod overlay;
@@ -70,7 +67,6 @@ struct Snapshot {
     motion: Vec<MotionElement>,
     hover: Option<usize>,
     point: Option<[f32; 2]>,
-    // Node IDs follow paths while the text hash catches recycled anonymous rows.
     identities: Vec<(rune::NodeId, u64, u16)>,
 }
 
@@ -83,8 +79,7 @@ impl Snapshot {
         }
     }
 
-    // Use the allocation-free motion stream for ordinary pointer movement and scrolling.
-    // The overlay is always the last child. Its labels changing must never dirty our cache.
+    // Exclude the overlay so its own labels cannot invalidate the cache.
     fn refresh<S: Inspectable>(&mut self, rt: &Runtime<S>) {
         rt.motion_elements(&mut self.motion);
         let end = self
@@ -211,7 +206,6 @@ pub(crate) fn reconcile(d: &mut Design) -> bool {
     true
 }
 
-/// Ask for a follow-up view only if the overlay's inputs changed after presentation.
 pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     let d = rt.state.design();
     if !d.enabled {
@@ -262,8 +256,6 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     f.hover = f
         .point
         .and_then(|p| geometry::pick(&f.nodes, p, |key| rt.contains(key, p[0], p[1])));
-    // Style and help can change without a geometry or identity change. Only read
-    // metadata for the element whose details are displayed.
     if d.details
         && let Some(i) = d.selection(&f).0
         && let Some(node) = rt.element_info(f.motion[i].id)

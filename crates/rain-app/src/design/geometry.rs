@@ -1,22 +1,17 @@
-//! Presented rectangles are [x, y, width, height] in window points. Only picking uses the
-//! clipped rectangle. Measuring it instead would, for example, hide overflow on a scrolled row.
 use rune::{ElementInfo, Key};
 
 type Rect = [f32; 4];
 
-/// Left, top, right, bottom. A negative distance is an overhang.
 pub(super) fn edges(child: Rect, parent: Rect) -> Rect {
     let [x, y, w, h] = child;
     let [px, py, pw, ph] = parent;
     [x - px, y - py, (px + pw) - (x + w), (py + ph) - (y + h)]
 }
 
-/// The space between the two projections on each axis, or minus the length they share.
 pub(super) fn gap(a: Rect, b: Rect) -> [f32; 2] {
     [0, 1].map(|i| a[i].max(b[i]) - (a[i] + a[i + 2]).min(b[i] + b[i + 2]))
 }
 
-/// Start, centre and end offsets of B from A, first across, then down.
 pub(super) fn offsets(a: Rect, b: Rect) -> [[f32; 3]; 2] {
     [0, 1].map(|i| [0.0, 0.5, 1.0].map(|f| (b[i] + f * b[i + 2]) - (a[i] + f * a[i + 2])))
 }
@@ -31,8 +26,6 @@ fn available(nodes: &[ElementInfo], i: usize) -> bool {
         && !std::iter::successors(Some(i), |&j| nodes[j].parent).any(|j| nodes[j].key.as_deref() == Some("rain-design"))
 }
 
-/// Rain appends popovers after their contents. Walk backwards, letting empty layout boxes
-/// pass through to painted content. They remain reachable by navigating the hierarchy.
 pub(super) fn pick(nodes: &[ElementInfo], [x, y]: [f32; 2], contains: impl Fn(&str) -> bool) -> Option<usize> {
     (0..nodes.len()).rev().find(|&i| {
         let n = &nodes[i];
@@ -43,8 +36,7 @@ pub(super) fn pick(nodes: &[ElementInfo], [x, y]: [f32; 2], contains: impl Fn(&s
         if n.role == "group" && n.fill.a == 0.0 && n.text_color.is_none() && !n.focusable && n.key.is_none() && n.label.is_none() {
             return false;
         }
-        // Runtime::contains tests the inverse transform and clip. Its selectors address keyed
-        // nodes only, with the anonymous (#index) steps omitted even in a fully scoped path.
+        // Rune selectors skip anonymous #index segments.
         if n.key.is_none() || n.path.starts_with("flight-source/") {
             return true;
         }
@@ -56,8 +48,6 @@ pub(super) fn pick(nodes: &[ElementInfo], [x, y]: [f32; 2], contains: impl Fn(&s
     })
 }
 
-/// Tree indices can move between frames. A recycled row can also give different content the
-/// very same position, so check the semantic identity as well as the scoped key.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Identity {
     path: String,
@@ -86,7 +76,6 @@ impl Identity {
 
 pub(super) fn navigate(nodes: &[ElementInfo], i: usize, key: &Key, history: &mut Vec<Identity>) -> Option<usize> {
     let parent = nodes.get(i)?.parent;
-    // A virtual list puts an invisible estimated extent between its rows and viewport.
     let ancestor = |j: usize| std::iter::successors(nodes[j].parent, |&p| nodes[p].parent).find(|&p| available(nodes, p));
     let sibling = |&j: &usize| nodes[j].parent == parent && available(nodes, j);
     match key {

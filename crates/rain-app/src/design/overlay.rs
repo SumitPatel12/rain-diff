@@ -1,6 +1,3 @@
-//! One vector layer in window points, followed by the readable labels and status strip.
-//! Only strokes snap to device pixels. All reported values use Rune's original geometry.
-
 mod panel;
 
 use rune::{Color, El, ElementInfo, LineCap, Shape, canvas, el, row, text};
@@ -30,7 +27,6 @@ fn num(value: f32) -> String {
     if value == "-0" { "0".into() } else { value.into() }
 }
 
-/// Share field order, units and rounding between the panel and copied reports.
 pub(super) fn style_fields(n: &ElementInfo, mut add: impl FnMut(&'static str, String)) {
     if let Some(t) = &n.text_style {
         let family = t.family.as_deref().unwrap_or("Unknown");
@@ -87,7 +83,6 @@ struct Drawing {
 }
 
 impl Drawing {
-    // The axis is the direction of the line. Centre hairlines on physical pixel centres.
     fn line(&mut self, axis: usize, a: f32, b: f32, cross: f32, color: Color) {
         let px = self.px;
         let edge = self.size[1 - axis];
@@ -179,8 +174,6 @@ impl Drawing {
         {
             self.target(p, ink(VIOLET), false);
         }
-        // Keep small labels off both targets. If space runs out the readout
-        // still carries every measurement.
         self.reserved.push(n.visible);
         self.target(n, ink(BLUE), true);
         if let Some(b) = other {
@@ -244,8 +237,7 @@ pub(super) fn draw(
     drawing.reserved.push(rect);
     if !d.paused {
         if d.grid > 0 {
-            // Rune blends in linear light, so pale grid lines on dark surfaces
-            // need much lower alpha than dark ones on pale surfaces.
+            // Rune blends in linear light, so pale grid lines need less alpha on dark surfaces.
             let grid = k.c.text_base.alpha(if k.c.bg_base.luminance() < 0.25 { 0.015 } else { 0.10 });
             for axis in 0..2 {
                 for i in (0..size[1 - axis].ceil() as usize).step_by(d.grid as usize) {

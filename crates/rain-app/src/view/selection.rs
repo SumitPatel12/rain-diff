@@ -1,5 +1,4 @@
-//! What floats over a selection in the diff or the Overview: the toolbar with Comment, Ask and
-//! Copy, and the right-click menu on diff rows and Overview sections.
+//! Selection toolbars and context menus in the diff and Overview.
 
 use rain_comments::ComposerMode;
 use rain_core::Side;
@@ -41,9 +40,7 @@ pub(super) fn toolbar(s: &App, k: &Kit, cx: &mut Cx<App>) -> Vec<El> {
     layer
 }
 
-/// What the toolbar floats by, in window points: the first and last line boxes of the text
-/// selected, or for selected lines the last line's row by its numbers; and the diff column.
-/// `None` when nothing selected is on screen.
+/// Visible selection endpoints and their diff column in window points.
 struct Boxes {
     first: [f32; 4],
     last: [f32; 4],
@@ -67,7 +64,6 @@ fn selection_boxes(s: &App, cx: &Cx<App>, width: f32) -> Option<Boxes> {
         let r = cx.window_layout(&key)?;
         // Use the wrapped code height, excluding any thread cards below the line.
         let height = cx.layout_size_in(&key, "line").map_or(r[3], |size| size[1]);
-        // By the line numbers that were clicked: the new half of a split row starts mid-way.
         let half = a.layout(sel.file) == Layout::Split && side == Side::New;
         let left = r[0] + if half { r[2] / 2.0 } else { 0.0 } + 8.0;
         let by = [left, r[1], width, height];

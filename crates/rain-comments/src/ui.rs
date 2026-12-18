@@ -1020,7 +1020,6 @@ fn avatar(who: &str, look: &CardLook, picture: Option<Image>) -> El {
 pub fn avatar_sized(who: &str, look: &CardLook, picture: Option<Image>, size: f32) -> El {
     let (bg, fg) = if who == "you" { look.you } else { look.agent };
     if let Some(p) = picture {
-        // Reuse the picture's visual state when its thread is rebuilt on a cursor move.
         let key = rune::memo::digest(&("rain-avatar", p.id(), size.to_bits(), [bg.r, bg.g, bg.b, bg.a].map(f32::to_bits)));
         return rune::memo::cached(key, || {
             el().key("avatar")

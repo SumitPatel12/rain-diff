@@ -1396,8 +1396,7 @@ impl DiffState {
         if f != f2 || first_side.zip(last_side).is_some_and(|(a, b)| a != b) {
             return None;
         }
-        // A unified context row belongs to both sides. Pointer release may have
-        // already changed the hovered side, so prefer the selection's own side.
+        // Prefer the explicit endpoint because release can change the hovered side.
         let side = first_side.or(last_side).unwrap_or(self.copy_side);
         let a = self.row_line(first_row, side)?;
         let b = self.row_line(last_row, side)?;

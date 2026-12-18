@@ -56,7 +56,8 @@ background hover effects. Built-in scroll views receive wheel and trackpad movem
 A pin follows its row until it leaves the visible area. System surfaces and
 individual primitives inside a canvas have no element nodes. Picking follows Rain's reverse
 tree order, with Rune containment checks for keyed elements. Anonymous elements use visible
-rectangles. Rotations, custom paint ordering and recycled nodes with indistinguishable
+rectangles. Pins track path, role, label and text because virtual rows can reuse tree indices.
+Rotations, custom paint ordering and recycled nodes with indistinguishable
 metadata can limit precision.
 
 Press **D** for resolved typography, padding, margins, borders and flex properties.

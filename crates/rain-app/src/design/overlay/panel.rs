@@ -1,4 +1,3 @@
-//! Floating readouts. Try nearby quadrants and screen corners, favouring free space.
 use super::*;
 use rune::col;
 

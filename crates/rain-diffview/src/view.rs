@@ -1,7 +1,4 @@
-//! Drawing a [`DiffState`]: a virtual list of file headers, hunk separators and lines, a sticky
-//! header for the file being read, and the handlers that feed selection, expansion, text spans
-//! and the reading position back into the state.
-//!
+//! Virtual diff rows, sticky headers and selection handling for [`DiffState`].
 //! A line reads left to right: a marks column (folded threads and notes, and the hover's
 //! comment and ask buttons), the old and new numbers, the `+`/`−` sign, then the code.
 
@@ -417,8 +414,7 @@ impl<S: 'static> DiffView<S> {
             .virtual_rows(count, v.look.m.line, keys(v.d.get.clone()), move |s: &S, i| build.row(s, i))
             .virtual_rows_version(st.keys_rev)
             .virtual_row_index(row_index(v.d.get.clone()))
-            // Fill the bounded overscan window in the same commit as the viewport.
-            // Deferred fills cause additional commits on every scroll and file fold.
+            // Deferred overscan adds a second commit per wheel step.
             .virtual_fill(rune::VirtualFill::Eager)
             .on_visible_rows(move |s: &mut S, rows| {
                 let (reported, sticky_changed) = vis_mut(s).set_visible_rows(rows);
@@ -499,7 +495,6 @@ fn keys<S: 'static>(get: Get<S>) -> impl for<'a> Fn(&'a S, usize) -> Cow<'a, str
     }
 }
 
-/// The key-to-row closure for [`El::virtual_row_index`]: the list keeps no key per row.
 fn row_index<S: 'static>(get: Get<S>) -> impl Fn(&S, &str) -> Option<usize> + 'static {
     move |s, key| get(s).row_of_key(key)
 }
@@ -1626,8 +1621,7 @@ impl<S: 'static> View<S> {
                     .child(text(glyph).font(l.font).color(l.bg).single_line())
             })
         });
-        // Rain has already padded tabs to four-column stops for cursor movement,
-        // wrapping and selection. Keep the tab byte for copy without expanding it twice.
+        // Keep tab bytes for copying without expanding already padded stops twice.
         let has_tabs = shown.contains('\t');
         let mut t = rich(shown, spans).font(l.font).color(l.text).key("text");
         if has_tabs {

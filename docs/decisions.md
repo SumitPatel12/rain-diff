@@ -293,7 +293,7 @@ Work per source is capped at `MAX_BYTES`.
 **Pinned by:**
 - `rain-syntax::fast_scanners_take_the_languages_they_know`
 - `rain-syntax::only_languages_without_a_fast_scanner_need_the_warm_up`
-- `rain-syntax::work_is_capped_at_the_rune_kit_limit`
+- `rain-syntax::work_is_capped_at_the_diff_chunk_limit`
 - `rain-diffview::a_slow_language_is_lexed_off_the_thread_and_comes_out_the_same`
 - `rain-diffview::the_worker_keeps_a_bounded_queue_and_dropped_chunks_are_asked_for_again`
 - `rain-diffview::a_result_from_before_the_lexer_changed_is_dropped`

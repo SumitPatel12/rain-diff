@@ -1,6 +1,3 @@
-//! One input boundary for every window. Rune cancels captures and restores focus
-//! when a modal closes, including a text field behind the inspector.
-
 use rune::{Cursor, El, Key, KeyEvent, Phase, Tx, el};
 
 use super::{Design, Inspectable};
@@ -22,8 +19,6 @@ impl Design {
     }
 
     pub(crate) fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        // Rune normalizes Command on macOS and Control elsewhere. Avoid treating
-        // AltGr text as an inspection shortcut.
         let inspect = ev.is_command('i') || (cfg!(target_os = "macos") && ev.mods.cmd && tx.key_base() == Some('i'));
         if ev.mods.alt && !ev.mods.shift && inspect {
             if !tx.key_repeat() {

@@ -1,5 +1,4 @@
-//! The Intent window: a note popped out of the diff into its own OS window (one, reused: a
-//! second pop-out replaces the first), with Show in diff, Keep on top and Esc to close.
+//! Reuse one Intent window for successive pop-outs.
 
 use std::sync::OnceLock;
 
@@ -34,7 +33,6 @@ pub struct NoteWindow {
     pub on_top: bool,
 }
 
-// The inspector is transient and independent of the pop-out's contents.
 impl PartialEq for NoteWindow {
     fn eq(&self, other: &Self) -> bool {
         self.content == other.content && self.scheme == other.scheme && self.on_top == other.on_top
@@ -58,8 +56,7 @@ struct Handles {
 
 static HANDLES: OnceLock<Handles> = OnceLock::new();
 
-/// Sends `content` to the window and brings it to the front; false where there is no such
-/// window (tests, headless renders).
+/// Return false when no desktop window is registered.
 pub(crate) fn show(content: NoteContent, scheme: Scheme) -> bool {
     let Some(h) = HANDLES.get() else { return false };
     let (app, window) = &h.window;

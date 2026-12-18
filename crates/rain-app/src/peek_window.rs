@@ -1,5 +1,4 @@
-//! The pop-out peek: one hidden secondary window that "Pop out" fills with a peek's lines and
-//! opens. Its state is owned data, so it crosses into the window from the main one.
+//! Reuse one Peek window for successive pop-outs.
 
 use std::sync::OnceLock;
 
@@ -18,7 +17,6 @@ pub struct PeekWindow {
     pub scheme: Option<Scheme>,
 }
 
-// The inspector is transient and independent of the pop-out's contents.
 impl PartialEq for PeekWindow {
     fn eq(&self, other: &Self) -> bool {
         self.content == other.content && self.scheme == other.scheme
@@ -45,8 +43,7 @@ impl PeekWindow {
 
 static HANDLES: OnceLock<(AppHandle<PeekWindow>, WindowHandle)> = OnceLock::new();
 
-/// Sends `content` to the peek window and brings it to the front; false where there is no such
-/// window (tests, headless renders).
+/// Return false when no desktop window is registered.
 pub(crate) fn show(content: PeekContent, scheme: Scheme) -> bool {
     let Some((app, window)) = HANDLES.get() else { return false };
     app.update(move |w: &mut PeekWindow, _| w.show(content, scheme));
@@ -146,8 +143,7 @@ fn content(w: &PeekWindow, look: &crate::theme::Look) -> El {
     )
 }
 
-/// Headless scene: the window as a pop-out of the Overview scene's first How cite leaves it, or
-/// of the first change when the diff isn't the story the brief cites.
+/// Preview the first Overview citation or fall back to the first change.
 fn sample(w: &mut PeekWindow) {
     let mut a = crate::init();
     crate::scene_base(&mut a);
