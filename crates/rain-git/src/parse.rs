@@ -30,11 +30,9 @@ pub fn parse_str(patch: &str, repo: u16) -> Patch {
     parse_reader(patch.as_bytes(), repo).unwrap_or_default()
 }
 
-/// Parses a patch as it streams; memory is the files' arenas plus one line buffer.
+/// Borrows complete lines and buffers only unfinished lines across reads.
 pub fn parse_reader<R: BufRead>(mut r: R, repo: u16) -> std::io::Result<Patch> {
     let mut p = Parser::new(repo);
-    // Borrow complete lines from the reader. Only a line split across buffers
-    // (including a final unterminated line) needs scratch space.
     let mut spill = Vec::new();
     loop {
         let bytes = match r.fill_buf() {

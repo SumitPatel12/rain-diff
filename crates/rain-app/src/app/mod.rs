@@ -1,5 +1,4 @@
-//! The window's state and everything that changes it: loading, the session mirror, the layout,
-//! viewed marks, comments, find and the palette. Each command lands in its feature's module.
+//! Window state and command handlers. Feature modules extend [App] with their own transitions.
 
 pub(crate) mod ask;
 pub(crate) mod avatars;

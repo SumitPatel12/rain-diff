@@ -1,11 +1,7 @@
-//! A diff view for reviewing changes, vendored from rune-kit's `diff` module (MIT, see
-//! `VENDORED.md`) and rebuilt on `rain-core`'s compact model for million-line diffs: files of
-//! hunks, unified or split, with lazy word changes, syntax colours, expandable unchanged ranges,
-//! line, range and span annotations, line selection, text-span selection, a line cursor, a
-//! spotlight on a range and stable hunk ids, on a virtual list. In split mode a one-sided file
-//! (added, deleted) takes the whole width.
-//!
-//! The app keeps a [`DiffState`] of the files in its state and draws it with [`DiffView`].
+//! A virtualized unified or split reader derived from rune-kit's MIT-licensed diff module (see VENDORED.md).
+//! [DiffState] projects shared rain-core files into rows and tracks selections, anchors and expanded context.
+//! [DiffView] draws nearby rows with syntax highlighting, lazy word changes and annotations.
+//! In split mode an added or deleted file uses the full width.
 
 #[cfg(test)]
 extern crate self as rain_diffview;

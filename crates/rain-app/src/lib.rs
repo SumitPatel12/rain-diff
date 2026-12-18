@@ -1,8 +1,5 @@
-//! The Rain window: a story's diff across its repos with the list beside the reader, comment
-//! threads, overlays (Map, Files, Brief), zoom, a keymap and a command palette.
-//!
-//! `run` opens it for a [`Launch`]; the loader thread does the git work, so the first frame
-//! shows a loading state and the diff arrives through `poll`.
+//! The Rune review window. A worker loads Git data while the window draws its first frame.
+//! [App::poll] installs the result and synchronizes the reader with the shared session.
 
 mod app;
 mod design;

@@ -659,7 +659,9 @@ fn linguist_generated(repo: &Path, r: &Resolved, paths: &[&str]) -> Result<HashS
     proc.finish()?;
     let fields: Vec<&[u8]> = out.split(|&b| b == 0).collect();
     Ok(fields
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .filter(|c| c[1] == b"linguist-generated" && c[2] == b"true")
         .map(|c| String::from_utf8_lossy(c[0]).into_owned())
         .collect())
