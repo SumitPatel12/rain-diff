@@ -43,7 +43,6 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rain_core::{Launch, RepoLaunch, Shared};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -121,11 +120,25 @@ pub(crate) fn overview() -> PathBuf {
     workspace("fixtures/overview/sample-overview-schema.json")
 }
 
+// Keep fixtures alive through teardown of the app and its workers, even when a test panics.
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 pub(crate) fn temp_dir() -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("rain-app-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
-    let _ = std::fs::remove_dir_all(&d);
-    d
+    use rain_comments::clock::new_id;
+    thread_local! {
+        static ROOT: ScratchDir = {
+            let root = std::env::temp_dir().join(format!("rain-app-test-{}", new_id()));
+            std::fs::create_dir(&root).unwrap();
+            ScratchDir(root)
+        };
+    }
+    ROOT.with(|root| root.0.join(new_id()))
 }
 
 /// A scene's setup by name.
