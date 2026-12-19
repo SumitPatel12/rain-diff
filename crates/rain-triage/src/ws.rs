@@ -65,9 +65,8 @@ fn squash(s: &str, keep_indent: bool) -> u64 {
     h.finish()
 }
 
-/// The `(a, b)` index pairs of a longest common subsequence (in order), or `None` when the run is
-/// too big to pair.
-fn pair(a: &[u64], b: &[u64]) -> Option<Vec<(usize, usize)>> {
+/// Pair equal lines in order. Oversized runs keep every line as a real change.
+fn pair(a: &[u64], b: &[u64]) -> Vec<(usize, usize)> {
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let tail = a[head..]
         .iter()
@@ -79,17 +78,17 @@ fn pair(a: &[u64], b: &[u64]) -> Option<Vec<(usize, usize)>> {
     out.extend((0..tail).map(|i| (a.len() - 1 - i, b.len() - 1 - i)));
     let (a_mid, b_mid) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
     if a_mid.is_empty() || b_mid.is_empty() {
-        return Some(out);
+        return out;
     }
     // Only lines found on both sides can pair; a plain rewrite then needs no table at all.
     let (in_a, in_b): (HashSet<u64>, HashSet<u64>) = (a_mid.iter().copied().collect(), b_mid.iter().copied().collect());
     let xi: Vec<usize> = (0..a_mid.len()).filter(|&i| in_b.contains(&a_mid[i])).collect();
     let yi: Vec<usize> = (0..b_mid.len()).filter(|&j| in_a.contains(&b_mid[j])).collect();
     if xi.is_empty() {
-        return Some(out);
+        return out;
     }
     if xi.len().saturating_mul(yi.len()) > PAIR_CELLS {
-        return None;
+        return Vec::new();
     }
     let x: Vec<u64> = xi.iter().map(|&i| a_mid[i]).collect();
     let y: Vec<u64> = yi.iter().map(|&j| b_mid[j]).collect();
@@ -115,60 +114,61 @@ fn pair(a: &[u64], b: &[u64]) -> Option<Vec<(usize, usize)>> {
             j += 1;
         }
     }
-    Some(out)
+    out
 }
 
 /// A removed or added line: its squashed hash, its line number, its index in the file's lines.
 type Run = Vec<(u64, u32, u32)>;
 
+/// Count whitespace edits and real changes, keeping the first real line for navigation.
 pub fn analyse(f: &FileDiff) -> Ws {
     let keep_indent = indent_sensitive(&f.path);
     let mut out = Ws::default();
+    let (mut removed, mut added): (Run, Run) = (Vec::new(), Vec::new());
     for h in &f.hunks {
-        let (mut lone_added, mut lone_removed) = (Vec::new(), Vec::new());
-        let (mut removed, mut added): (Run, Run) = (Vec::new(), Vec::new());
+        let (mut first_added, mut first_removed) = (None, None);
         let mut flush = |removed: &mut Run, added: &mut Run, out: &mut Ws| {
-            let ra: Vec<u64> = removed.iter().map(|r| r.0).collect();
-            let aa: Vec<u64> = added.iter().map(|a| a.0).collect();
-            let (mut mr, mut ma) = (vec![false; ra.len()], vec![false; aa.len()]);
-            for (r, a) in pair(&ra, &aa).unwrap_or_default() {
-                (mr[r], ma[a]) = (true, true);
+            if removed.is_empty() && added.is_empty() {
+                return;
+            }
+            let old_hashes: Vec<u64> = removed.iter().map(|r| r.0).collect();
+            let new_hashes: Vec<u64> = added.iter().map(|a| a.0).collect();
+            let (mut removed_matches, mut added_matches) = (vec![false; old_hashes.len()], vec![false; new_hashes.len()]);
+            let pairs = pair(&old_hashes, &new_hashes);
+            let (added_count, removed_count) = (added.len() - pairs.len(), removed.len() - pairs.len());
+            for (r, a) in pairs {
+                (removed_matches[r], added_matches[a]) = (true, true);
                 // An identical pair is a line moved within the run, not a whitespace edit.
                 out.matched += u32::from(f.line_text(removed[r].2) != f.line_text(added[a].2));
             }
-            let la: Vec<u32> = added.iter().zip(&ma).filter(|(_, m)| !**m).map(|(a, _)| a.1).collect();
-            let lr: Vec<u32> = removed.iter().zip(&mr).filter(|(_, m)| !**m).map(|(r, _)| r.1).collect();
             let lines = |run: &Run| run.first().map_or(0..0, |l| l.2..l.2 + run.len() as u32);
             let (rl, al) = (lines(removed), lines(added));
             let together = rl.end == al.start && removed.last().map(|l| l.2 + 1) == Some(rl.end);
-            if la.len() + lr.len() > 0 && together && formatting_only(f, rl, al) {
-                out.rewrapped += (la.len() + lr.len()) as u32;
+            if added_count + removed_count > 0 && together && formatting_only(f, rl, al) {
+                out.rewrapped += (added_count + removed_count) as u32;
             } else {
-                out.real += la.len().max(lr.len()) as u32;
-                lone_added.extend(la);
-                lone_removed.extend(lr);
+                out.real += added_count.max(removed_count) as u32;
+                first_added = first_added.or_else(|| added_matches.iter().position(|m| !m).map(|i| added[i].1));
+                first_removed = first_removed.or_else(|| removed_matches.iter().position(|m| !m).map(|i| removed[i].1));
             }
             removed.clear();
             added.clear();
         };
         for i in h.lines.clone() {
             let rec = &f.lines[i as usize];
-            match rec.kind {
-                LineKind::Added => {
-                    out.changed += 1;
-                    added.push((squash(f.line_text(i), keep_indent), rec.new, i));
+            let (run, number) = match rec.kind {
+                LineKind::Added => (&mut added, rec.new),
+                LineKind::Removed => (&mut removed, rec.old),
+                LineKind::Context => {
+                    flush(&mut removed, &mut added, &mut out);
+                    continue;
                 }
-                LineKind::Removed => {
-                    out.changed += 1;
-                    removed.push((squash(f.line_text(i), keep_indent), rec.old, i));
-                }
-                LineKind::Context => flush(&mut removed, &mut added, &mut out),
-            }
+            };
+            out.changed += 1;
+            run.push((squash(f.line_text(i), keep_indent), number, i));
         }
         flush(&mut removed, &mut added, &mut out);
-        if out.real_line.is_none() {
-            out.real_line = lone_added.first().or(lone_removed.first()).copied();
-        }
+        out.real_line = out.real_line.or(first_added).or(first_removed);
     }
     out
 }
