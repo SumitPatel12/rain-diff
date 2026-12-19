@@ -211,6 +211,33 @@ fn space_three_times_from_step_one_lands_on_step_four_spotlit_in_the_top_third()
 }
 
 #[test]
+fn only_later_steps_still_in_the_brief_keep_a_file_unviewed() {
+    let mut a = with_brief(app(story(), true));
+    a.mutate(|s| {
+        let steps = &mut s.brief.as_mut().unwrap().tour;
+        steps[4].cite = steps[0].cite.clone();
+        s.bump_brief();
+    });
+    let mut rt = runtime(a);
+    begin(&mut rt);
+    let file = rt.state.index_of(VOUCHERS).unwrap();
+    press(&mut rt, key(" "), Mods::default());
+    assert!(!rt.state.is_viewed(file));
+    rt.update(|s, tx| {
+        s.mutate(|session| {
+            session.brief.as_mut().unwrap().tour.truncate(1);
+            session.bump_brief();
+        });
+        s.tour_goto(0, tx);
+    });
+    assert_eq!(rt.state.tour_minutes(), 1);
+    assert!(rt.state.tour_uncovered().contains(&rt.state.index_of(SERVICE).unwrap()));
+    press(&mut rt, key(" "), Mods::default());
+    assert!(rt.state.is_viewed(file));
+    assert_eq!(rt.state.tour.stage, TourStage::End);
+}
+
+#[test]
 fn tour_progress_is_saved_whole_and_a_failed_save_says_so() {
     let mut rt = runtime(with_brief(app(story(), true)));
     begin(&mut rt);
@@ -235,6 +262,22 @@ fn n_and_p_move_without_marking() {
     assert_eq!(rt.state.tour.step, 1);
     assert!(rt.state.tour.understood.is_empty());
     assert_eq!(rt.state.active().spotlight().unwrap().lines, (26, 30));
+}
+
+#[test]
+fn a_whitespace_author_counts_as_the_reviewers_finding() {
+    let mut a = with_brief(app(story(), true));
+    let ids = seed_findings(&mut a);
+    a.mutate(|s| {
+        let first = s.threads.iter_mut().find(|t| t.id == ids[0]).unwrap();
+        first.messages[0].author = Some(" \t ".into());
+        s.bump_comments();
+    });
+    let mut rt = runtime(a);
+    begin(&mut rt);
+    let findings = rt.state.tour_findings(1);
+    assert_eq!(findings[0].who, crate::app::FoundBy::You);
+    assert_eq!(findings[1].who, crate::app::FoundBy::Agent);
 }
 
 #[test]
@@ -445,7 +488,7 @@ fn a_highlight_with_a_step_opens_the_tour_at_that_step() {
     rt.state.shared.push_request(UiRequest::Highlight {
         path: SERVICE.into(),
         lines: (27, 29),
-        side: Side::New,
+        side: Side::Old,
         caption: Some("The save".into()),
         step: Some((2, 5)),
     });
@@ -454,6 +497,7 @@ fn a_highlight_with_a_step_opens_the_tour_at_that_step() {
     assert_eq!((rt.state.tour.stage, rt.state.tour.step), (TourStage::Step, 1));
     let spot = rt.state.active().spotlight().cloned().unwrap();
     assert_eq!((spot.lines, spot.step), ((27, 29), Some((2, 5))));
+    assert_eq!(spot.side, Side::New, "a matching Brief step keeps its side");
     assert!(in_top_third(&rt));
 
     rt.state.shared.push_request(UiRequest::Highlight {

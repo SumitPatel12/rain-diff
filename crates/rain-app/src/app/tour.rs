@@ -17,6 +17,7 @@ use rune::{Key, KeyEvent, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::App;
+use super::conversation::by_agent;
 use super::layout::Overlay;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,15 +270,14 @@ impl App {
         })
     }
 
-    /// Brings the anchors in line with the steps and the loaded diff: new steps anchor fresh; a
-    /// step whose text moved follows it, one whose cite changed re-anchors from the cite, and both
-    /// read "Diff changed".
+    /// Follow moved text unless the cite itself changed. Both cases show "Diff changed".
     fn reanchor_tour(&mut self) {
         let steps = self.tour_steps();
+        let mut previous = std::mem::take(&mut self.tour.anchors).into_iter();
         let mut out: Vec<Option<Anchored>> = Vec::with_capacity(steps.len());
-        for (i, st) in steps.iter().enumerate() {
+        for st in steps {
             let fresh = self.anchor_cite(st.key.as_deref(), &st.step.cite);
-            let Some(old) = self.tour.anchors.get(i).cloned().flatten() else {
+            let Some(old) = previous.next().flatten() else {
                 out.push(fresh);
                 continue;
             };
@@ -317,14 +317,16 @@ impl App {
         }
     }
 
+    fn step_anchor(&self, i: usize) -> Option<&Anchored> {
+        match &self.tour.live {
+            Some(live) => live.at.as_ref(),
+            None => self.tour.anchors.get(i)?.as_ref(),
+        }
+    }
+
     /// Line threads on step `i`'s range, open or addressed, oldest first.
     pub fn tour_findings(&self, i: usize) -> Vec<Finding> {
-        let at = if self.tour.live.is_some() {
-            self.tour.live.as_ref().and_then(|l| l.at.clone())
-        } else {
-            self.tour.anchors.get(i).cloned().flatten()
-        };
-        let Some(at) = at else { return Vec::new() };
+        let Some(at) = self.step_anchor(i) else { return Vec::new() };
         let Some(g) = self.index_of(&at.key) else {
             return Vec::new();
         };
@@ -340,11 +342,6 @@ impl App {
             })
             .filter(|t| self.file_of_thread(t) == Some(g))
             .collect();
-        let by_agent = |t: &Thread| {
-            t.messages
-                .first()
-                .is_some_and(|m| m.author.as_deref().is_some_and(|a| !a.is_empty()))
-        };
         let overlaps = |x: &Thread, y: &Thread| {
             let ((a, b), (c, d)) = (x.anchor.lines(), y.anchor.lines());
             a <= d && c <= b
@@ -572,23 +569,27 @@ impl App {
             self.tour_next(tx);
             return;
         }
-        if self.tour_findings_hidden(i) && !self.tour_findings(i).is_empty() {
+        let n = if self.tour_findings_hidden(i) {
+            self.tour_findings(i).len()
+        } else {
+            0
+        };
+        if n > 0 {
             self.tour.revealed.insert(i);
             self.want(Scroll::Never);
             self.apply_tour(tx);
-            let n = self.tour_findings(i).len();
             let s = if n == 1 { "" } else { "s" };
             self.status = format!("{n} finding{s} on this step · Space {}", self.tour_space_does());
             self.save_tour();
             return;
         }
         self.tour.understood.insert(i);
-        let views = self.tour_views();
-        if let Some(at) = views.get(i).and_then(|v| v.at.clone()) {
-            let later = views[i + 1..].iter().any(|v| v.at.as_ref().is_some_and(|x| x.key == at.key));
-            if !later && let Some(g) = self.index_of(&at.key) {
-                self.set_viewed(g, true);
-            }
+        let anchors = self.brief_anchors();
+        if let Some(Some(at)) = anchors.get(i)
+            && !anchors[i + 1..].iter().flatten().any(|later| later.key == at.key)
+            && let Some(g) = self.index_of(&at.key)
+        {
+            self.set_viewed(g, true);
         }
         self.tour_next(tx);
     }
@@ -633,14 +634,20 @@ impl App {
         self.save_tour();
     }
 
+    /// A shorter replacement Brief can arrive before the next reanchor.
+    fn brief_anchors(&self) -> &[Option<Anchored>] {
+        let anchors = &self.tour.anchors;
+        &anchors[..anchors.len().min(self.tour_step_count())]
+    }
+
     /// Real changes no step cites, in list order.
     pub fn tour_uncovered(&self) -> Vec<usize> {
-        let cited: BTreeSet<String> = self.tour_views().into_iter().filter_map(|v| v.at.map(|a| a.key)).collect();
+        let cited: BTreeSet<&str> = self.brief_anchors().iter().flatten().map(|a| a.key.as_str()).collect();
         let mut seen = BTreeSet::new();
         self.list_order()
             .into_iter()
             .chain(0..self.keys.len())
-            .filter(|&g| seen.insert(g) && !cited.contains(&self.keys[g]) && !self.is_noise(&self.keys[g]))
+            .filter(|&g| seen.insert(g) && !cited.contains(self.keys[g].as_str()) && !self.is_noise(&self.keys[g]))
             .collect()
     }
 
@@ -676,7 +683,8 @@ impl App {
             }
             TourStage::Step => {
                 let n = self.tour_step_count();
-                let changed = self.tour_current().and_then(|v| v.at).is_some_and(|a| a.changed);
+                let changed =
+                    (self.tour.live.is_some() || self.tour.step < n) && self.step_anchor(self.tour.step).is_some_and(|a| a.changed);
                 let steps = [Command::NextHunk, Command::PrevHunk].map(|c| c.hint()).join(" ");
                 let mut s = format!("Tour {}/{n} · Space {}", self.tour.step + 1, self.tour_space_does());
                 if !steps.trim().is_empty() {
@@ -705,26 +713,20 @@ impl App {
         let Some((i, n)) = step else { return false };
         self.load_tour();
         self.reanchor_tour();
-        let key = rain_overview::brief::resolve(path, &self.keys).map(str::to_owned);
         let (a, b) = (lines.0.min(lines.1), lines.0.max(lines.1));
         let idx = (i as usize).saturating_sub(1);
-        let views = self.tour_views();
         self.open_overlay(Overlay::Tour);
         self.tour.resumable = false;
         self.tour.stage = TourStage::Step;
-        let brief_step = views
-            .get(idx)
-            .filter(|v| key.is_some() && v.at.as_ref().map(|x| &x.key) == key.as_ref());
-        if let Some(v) = brief_step {
-            let side = v.at.as_ref().map_or(side, |x| x.side);
+        let key = rain_overview::brief::resolve(path, &self.keys);
+        if let Some(Some(at)) = self.tour.anchors.get_mut(idx)
+            && key == Some(at.key.as_str())
+        {
             self.tour.step = idx;
-            if let Some(Some(at)) = self.tour.anchors.get_mut(idx) {
-                at.lines = (a, b);
-                at.side = side;
-            }
+            at.lines = (a, b);
             self.show_step(Scroll::Always, tx);
         } else {
-            let at = key.as_deref().map(|k| Anchored {
+            let at = key.map(|k| Anchored {
                 key: k.to_owned(),
                 side,
                 lines: (a, b),
@@ -789,10 +791,10 @@ impl App {
             }
             return changed;
         }
-        if let Some((g, spot)) = self.tour.spot.clone()
+        if let Some((g, spot)) = &self.tour.spot
             && self
-                .local(g)
-                .is_some_and(|l| l != spot.file || self.active().spotlight() != Some(&spot))
+                .local(*g)
+                .is_some_and(|l| l != spot.file || self.active().spotlight() != Some(spot))
         {
             self.want(Scroll::Never);
         }
