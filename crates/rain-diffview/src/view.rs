@@ -311,8 +311,9 @@ impl<S: 'static> DiffView<S> {
         self
     }
 
-    /// Build each [`Annotation`] under its last line. Rows holding annotations are built every
-    /// commit, so a widget can read app state (a composer's text) freely.
+    /// Build each [`Annotation`] under its last line, in the same pane as its anchor.
+    /// On paired lines each side stacks independently. The next line starts below both
+    /// stacks. Widgets rebuild on every commit so they can read live state such as drafts.
     pub fn annotation(mut self, f: impl Fn(&S, &Annotation) -> El + 'static) -> Self {
         self.annotation = Some(Rc::new(f));
         self
@@ -1038,26 +1039,33 @@ impl<S: 'static> View<S> {
         }
         .key("line");
         let build = self.d.annotation.as_ref().expect("an annotated row has a builder");
-        // Annotations run the reader's full width under the line, in unified and split alike.
-        let mut c = col().key("notes").w_full();
-        if let Some(w) = self.view_w(st) {
-            c = c.w(w).sticky_left(0.0);
-        }
+        let annotations = |side| {
+            st.row_line(r, side)
+                .into_iter()
+                .flat_map(move |n| st.annotations_at(f, LineRef::new(side, n)))
+        };
         let mut seen = std::collections::HashSet::new();
-        let all = st
-            .row_line(r, Side::Old)
-            .into_iter()
-            .flat_map(|n| st.annotations_at(f, LineRef::new(Side::Old, n)))
-            .chain(
-                st.row_line(r, Side::New)
-                    .into_iter()
-                    .flat_map(|n| st.annotations_at(f, LineRef::new(Side::New, n))),
-            )
-            .filter(|a| seen.insert(a.id.clone()));
+        let mut stack = |column: El, side| column.children(annotations(side).filter(|a| seen.insert(&a.id)).map(|a| note(build(s, a), a)));
+        let mut notes = if matches!(st.draw(f), Draw::Split) {
+            let half = |key: &'static str| col().key(key).w_frac(0.5).min_w(0.0);
+            row()
+                .items_start()
+                .child(stack(half("old"), Side::Old))
+                .child(el().w(1.0).self_stretch().fill(self.look.border))
+                .child(stack(half("new"), Side::New))
+        } else {
+            let old = stack(col(), Side::Old);
+            stack(old, Side::New)
+        }
+        .key("notes")
+        .w_full();
+        if let Some(w) = self.view_w(st) {
+            notes = notes.w(w).sticky_left(0.0);
+        }
         col()
             .w_full()
             .child(line)
-            .child(c.children(all.map(|a| note(build(s, a), a))))
+            .child(notes)
             .children(self.marks(st, i, r).cursor.then(|| self.reveal_box(st)))
     }
 

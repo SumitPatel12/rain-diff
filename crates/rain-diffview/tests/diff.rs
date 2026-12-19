@@ -290,15 +290,23 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
     assert_eq!(c2.rect[1], bottom(&c1), "the next under it");
     assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&c2), "the next line after both");
 
-    // Split: across both sides, as in unified.
+    // Opposite sides start together. The taller stack sets the next line's position.
+    let mut annotations = rt.state.diff.annotations().to_vec();
+    annotations.push(Annotation::line(0, LineRef::new(Side::Old, 10), "left"));
+    rt.state.diff.set_annotations(annotations);
     rt.state.diff.set_mode(DiffMode::Split);
     rt.invalidate();
-    rt.frame(1.0);
+    settle(&mut rt);
     let line = find(&rt, "df0.o10/line");
     let c1 = find(&rt, "note-c1");
     assert_eq!(c1.rect[1], bottom(&line));
-    assert!(c1.rect[0] == 0.0 && c1.rect[2] == 900.0, "the full width: {:?}", c1.rect);
-    assert!(rt.state.diff.annotations().len() == 2);
+    let left = find(&rt, "note-left");
+    assert_eq!(left.rect[1], c1.rect[1]);
+    for (card, side) in [(&left, "old"), (&c1, "new")] {
+        let pane = find(&rt, &format!("df0.o10/line/{side}"));
+        assert_eq!((card.rect[0], card.rect[2]), (pane.rect[0], pane.rect[2]));
+    }
+    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&find(&rt, "note-c2")));
 }
 
 #[test]
