@@ -2,6 +2,7 @@
 //! Sections keep their discussion anchors, cites open Peek or the diff, and a graph preview
 //! opens its matching Map tab. Story notes stand in when there is no Brief.
 
+use rain_comments::ComposerMode;
 use rain_comments::{Composer, ThreadCard};
 use rain_core::brief::{BriefDoc, Cite};
 use rain_core::command::Command;
@@ -11,7 +12,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, SegmentedContr
 
 use super::ui::{Activate, outline, sr};
 use super::{icons, messages, muted, notes};
-use crate::app::{App, ArtifactDraft, ComposeMode, OverviewDepth, PeekTarget};
+use crate::app::{App, ArtifactDraft, OverviewDepth, PeekTarget};
 use crate::theme::{TYPE, radius};
 
 /// The scheme of a cite link the page rewrites a code span into.
@@ -617,11 +618,11 @@ fn mode_buttons(k: &Kit, id: String) -> El {
                 22.0,
                 k,
             )
-            .on_activate(move |s: &mut App| s.comment_on_section(&id, None, ComposeMode::Comment)),
+            .on_activate(move |s: &mut App| s.comment_on_section(&id, None, ComposerMode::Comment)),
         )
         .child(
             outline("sec-ask", "Ask", Command::Ask.chord().map(|c| c.display()).as_deref(), 22.0, k)
-                .on_activate(move |s: &mut App| s.comment_on_section(&ask, None, ComposeMode::Question)),
+                .on_activate(move |s: &mut App| s.comment_on_section(&ask, None, ComposerMode::Question)),
         )
 }
 
@@ -1010,20 +1011,20 @@ fn orphan_card(s: &App, t: &Thread, k: &Kit) -> El {
 /// The artifact composer: Comment or Question, then the text area.
 pub(super) fn artifact_composer(_s: &App, d: &ArtifactDraft, k: &Kit) -> El {
     let i = match d.mode {
-        ComposeMode::Comment => 0,
-        ComposeMode::Question => 1,
+        ComposerMode::Comment => 0,
+        ComposerMode::Question => 1,
     };
     let modes = SegmentedControl::new(&["Comment", "Question"], Some(i))
         .label("Mode")
-        .on_pick(|s: &mut App, i, _: &mut Tx| s.set_artifact_mode(if i == 0 { ComposeMode::Comment } else { ComposeMode::Question }))
+        .on_pick(|s: &mut App, i, _: &mut Tx| s.set_artifact_mode(if i == 0 { ComposerMode::Comment } else { ComposerMode::Question }))
         .build(k);
     let hint = match d.mode {
-        ComposeMode::Comment => "A review comment on this part of the brief",
-        ComposeMode::Question => "Claude answers here, as a reply",
+        ComposerMode::Comment => "A review comment on this part of the brief",
+        ComposerMode::Question => "Claude answers here, as a reply",
     };
     let placeholder = match d.mode {
-        ComposeMode::Comment => "Comment… (Ctrl+Enter to send, Esc to cancel)",
-        ComposeMode::Question => "Ask Claude… (Ctrl+Enter to send, Esc to cancel)",
+        ComposerMode::Comment => "Comment… (Ctrl+Enter to send, Esc to cancel)",
+        ComposerMode::Question => "Ask Claude… (Ctrl+Enter to send, Esc to cancel)",
     };
     let edit = &_s.brief.edit;
     col()
@@ -1166,7 +1167,7 @@ fn fallback(s: &App, k: &Kit) -> El {
                     Button::new("Comment")
                         .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Small)
-                        .on_press(move |s: &mut App| s.comment_on_note(&id, ComposeMode::Comment))
+                        .on_press(move |s: &mut App| s.comment_on_note(&id, ComposerMode::Comment))
                         .build(k)
                         .key("note-comment"),
                 )
@@ -1174,7 +1175,7 @@ fn fallback(s: &App, k: &Kit) -> El {
                     Button::new("Ask")
                         .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Small)
-                        .on_press(move |s: &mut App| s.comment_on_note(&ask, ComposeMode::Question))
+                        .on_press(move |s: &mut App| s.comment_on_note(&ask, ComposerMode::Question))
                         .build(k)
                         .key("note-ask"),
                 ),

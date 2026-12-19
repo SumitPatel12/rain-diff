@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rain_comments::ComposerMode;
 use rain_comments::ops::{self, ThreadExtra};
 use rain_core::brief::BriefDoc;
 use rain_core::command::Command;
@@ -29,20 +30,12 @@ pub const BRIEF_NUDGE_AFTER: Duration = Duration::from_secs(120);
 pub const NO_AGENT_FOR_BRIEF: &str =
     "No agent is attached, so nobody can write the brief. Open the review from Claude Code with the rain skill, then ask again.";
 
-/// The composer's two modes: a review comment, or a question the agent answers inline.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ComposeMode {
-    #[default]
-    Comment,
-    Question,
-}
-
 /// An open composer on an artifact: what it targets and the title it shows (`Brief › How 2`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtifactDraft {
     pub target: Target,
     pub title: String,
-    pub mode: ComposeMode,
+    pub mode: ComposerMode,
 }
 
 /// How much of the review narrative is shown in the Overview.
@@ -351,7 +344,7 @@ impl App {
 
     /// `c`/`?` on an artifact: the focused Brief section, else the Map's selected node. False
     /// when neither has the focus, so the key goes to the diff.
-    pub fn artifact_key(&mut self, mode: ComposeMode) -> bool {
+    pub fn artifact_key(&mut self, mode: ComposerMode) -> bool {
         if self.layout.is_open(Overlay::Map)
             && !self.diagram.lab_on
             && let Some(n) = self.diagram.selected.clone()
@@ -380,7 +373,7 @@ impl App {
     }
 
     /// Opens the composer on Brief section `id`; `quote` is selected text in it.
-    pub fn comment_on_section(&mut self, id: &str, quote: Option<String>, mode: ComposeMode) {
+    pub fn comment_on_section(&mut self, id: &str, quote: Option<String>, mode: ComposerMode) {
         let Some(doc) = self.brief_doc() else { return };
         let Some(sec) = doc.section(id) else { return };
         let title = rain_overview::brief::section_title(doc, id);
@@ -400,7 +393,7 @@ impl App {
     }
 
     /// Opens the composer on Map node `node` of the view on screen.
-    pub fn comment_on_node(&mut self, node: &str, mode: ComposeMode) {
+    pub fn comment_on_node(&mut self, node: &str, mode: ComposerMode) {
         let label = self
             .overview
             .as_ref()
@@ -425,7 +418,7 @@ impl App {
     }
 
     /// Opens the composer on note `id` (stored or the overview's).
-    pub fn comment_on_note(&mut self, id: &str, mode: ComposeMode) {
+    pub fn comment_on_note(&mut self, id: &str, mode: ComposerMode) {
         let Some(n) = self.note(id) else { return };
         let title = match n.title.as_deref().filter(|t| !t.trim().is_empty()) {
             Some(t) => format!("Note › {t}"),
@@ -443,17 +436,17 @@ impl App {
         );
     }
 
-    fn open_artifact(&mut self, target: Target, title: String, mode: ComposeMode) {
+    fn open_artifact(&mut self, target: Target, title: String, mode: ComposerMode) {
         self.brief.composer = Some(ArtifactDraft { target, title, mode });
         self.brief.edit = TextEdit::default();
         self.brief.edit.focused = true;
         self.status = match mode {
-            ComposeMode::Comment => "Comment · Ctrl+Enter sends · Esc cancels".into(),
-            ComposeMode::Question => "Question · Claude answers here · Ctrl+Enter sends".into(),
+            ComposerMode::Comment => "Comment · Ctrl+Enter sends · Esc cancels".into(),
+            ComposerMode::Question => "Question · Claude answers here · Ctrl+Enter sends".into(),
         };
     }
 
-    pub fn set_artifact_mode(&mut self, mode: ComposeMode) {
+    pub fn set_artifact_mode(&mut self, mode: ComposerMode) {
         if let Some(c) = &mut self.brief.composer {
             c.mode = mode;
             self.brief.edit.focused = true;
@@ -471,7 +464,7 @@ impl App {
     pub fn submit_artifact(&mut self, body: String) {
         let Some(c) = self.brief.composer.take() else { return };
         self.brief.edit = TextEdit::default();
-        let question = c.mode == ComposeMode::Question || body.contains("@claude");
+        let question = c.mode == ComposerMode::Question || body.contains("@claude");
         let file_path = match c.target.kind {
             TargetKind::Brief => BRIEF_PATH.to_owned(),
             TargetKind::Node => MAP_PATH.to_owned(),
@@ -627,9 +620,9 @@ impl App {
             s.brief = Some(doc);
             s.bump_brief();
         });
-        self.comment_on_section("how.2", Some("same unit of work".into()), ComposeMode::Comment);
+        self.comment_on_section("how.2", Some("same unit of work".into()), ComposerMode::Comment);
         self.submit_artifact("Is the payment saved in this unit of work too, or only the voucher?".into());
-        self.comment_on_section("how.1", None, ComposeMode::Question);
+        self.comment_on_section("how.1", None, ComposerMode::Question);
         self.submit_artifact("Where is a negative amount rejected?".into());
         if let Some(q) = self.mirror.threads.last().map(|t| t.id.clone()) {
             self.mutate(|s| {
@@ -642,7 +635,7 @@ impl App {
             });
         }
         self.focus_section("how.2");
-        self.comment_on_section("how.2", None, ComposeMode::Question);
+        self.comment_on_section("how.2", None, ComposerMode::Question);
         if !composer {
             self.cancel_artifact();
         }
@@ -660,7 +653,7 @@ impl App {
         }
         self.toggle_map();
         self.diagram.selected = Some("voucher-service".into());
-        self.comment_on_node("voucher-service", ComposeMode::Comment);
+        self.comment_on_node("voucher-service", ComposerMode::Comment);
         self.submit_artifact("Could this record the voucher asynchronously?".into());
         self.status.clear();
     }

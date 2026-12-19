@@ -1,13 +1,14 @@
 //! The Overview and Changes tabs: which one a session opens on, `o` and the palette, jumps that
 //! switch to Changes, and the Markdown a section body renders (demoted headings, cite links).
 
+use rain_comments::ComposerMode;
 use rain_core::Side;
 use rain_core::brief::BriefDoc;
 use rain_core::command::Command;
 use rune::{Mods, Runtime};
 
 use super::*;
-use crate::app::{ComposeMode, OverviewDepth, ReaderTab};
+use crate::app::{OverviewDepth, ReaderTab};
 use crate::view::{demote_headings, inline_cites, link_cites, parse_cite};
 
 /// A session that already holds the story brief when the window loads.
@@ -68,7 +69,7 @@ fn new_overview_opens_in_brief_and_keeps_its_depth_across_tabs() {
     assert_eq!(rt.state.brief.depth, OverviewDepth::Detailed);
     assert!(live(&rt, "brief-sec-verify"));
     rt.update(|s, _| {
-        s.comment_on_section("verify", None, ComposeMode::Comment);
+        s.comment_on_section("verify", None, ComposerMode::Comment);
         let _ = s.brief.edit.paste("Check a refund");
     });
     tap(&mut rt, "overview-depth-brief");
@@ -85,7 +86,7 @@ fn legacy_brief_shows_existing_prose_and_reveals_a_hidden_discussion() {
     assert!(live(&rt, "brief-sec-how.1"));
     assert!(!live(&rt, "brief-sec-how.2"));
     rt.update(|s, _| {
-        s.comment_on_section("how.2", None, ComposeMode::Comment);
+        s.comment_on_section("how.2", None, ComposerMode::Comment);
         s.submit_artifact("Is the save atomic?".into());
         s.set_reader_tab(ReaderTab::Changes);
         s.open_overlay(crate::app::Overlay::Conversation);
@@ -495,7 +496,7 @@ fn selected_overview_text_shows_the_toolbar_and_comment_quotes_it() {
     let d = rt.state.brief.composer.clone().expect("the section composer");
     assert_eq!(d.target.section.as_deref(), Some("intent"));
     assert_eq!(d.target.quote.as_deref(), Some(quoted.as_str()), "the selected text is quoted");
-    assert_eq!(d.mode, ComposeMode::Comment);
+    assert_eq!(d.mode, ComposerMode::Comment);
     assert!(live(&rt, "artifact-composer"));
     assert!(!live(&rt, "sel-toolbar"), "the composer replaces the toolbar");
     typed(&mut rt, "Which payments?");
@@ -509,7 +510,7 @@ fn selected_overview_text_shows_the_toolbar_and_comment_quotes_it() {
 fn ask_and_copy_on_overview_text_and_esc_hides_the_toolbar() {
     let mut rt = intent_selected();
     tap(&mut rt, "sel-ask");
-    assert_eq!(rt.state.brief.composer.as_ref().map(|d| d.mode), Some(ComposeMode::Question));
+    assert_eq!(rt.state.brief.composer.as_ref().map(|d| d.mode), Some(ComposerMode::Question));
 
     let mut rt = intent_selected();
     let clipboard = rune::clipboard::memory();
@@ -552,7 +553,7 @@ fn right_click_on_an_overview_section_comments_asks_or_copies() {
     assert!(!live(&rt, "section-menu-menu"), "an item closes it");
     let d = rt.state.brief.composer.clone().expect("a composer");
     assert_eq!(d.target.section.as_deref(), Some("how.1"));
-    assert_eq!(d.mode, ComposeMode::Question);
+    assert_eq!(d.mode, ComposerMode::Question);
 
     let mut rt = intent_selected();
     let r = rect(&rt, "md-intent");

@@ -1,11 +1,12 @@
 //! The Brief on the Overview tab, its cites and check, comments and questions on Brief sections,
 //! Map nodes and notes, and the Map's marks.
 
+use rain_comments::ComposerMode;
 use rain_core::{AnchorState, AnswerStatus, EventKind, OrphanReason, Side, TargetKind, ThreadKind};
 use rune::{Key, Mods, Runtime};
 
 use super::*;
-use crate::app::{ComposeMode, OverviewDepth, PeekTarget, ReaderTab};
+use crate::app::{OverviewDepth, PeekTarget, ReaderTab};
 
 /// A window narrow enough that the no-brief card can't fit its title and ask on one line.
 const NARROW_CARD: (f32, f32) = (600.0, 900.0);
@@ -151,7 +152,7 @@ fn c_on_a_focused_section_comments_on_it_and_the_card_sits_under_it() {
     assert_eq!(rt.state.brief.focus.as_deref(), Some("how.2"));
     typed(&mut rt, "c");
     let d = rt.state.brief.composer.clone().expect("the artifact composer");
-    assert_eq!(d.mode, ComposeMode::Comment);
+    assert_eq!(d.mode, ComposerMode::Comment);
     assert_eq!(d.title, "Brief › How 2");
     assert!(rt.find("artifact-composer").is_some());
     assert!(rt.state.composer.is_none(), "not the diff's composer");
@@ -185,7 +186,7 @@ fn question_mode_queues_an_answer_and_tells_the_agent() {
     let mut rt = with_brief(false);
     click(&mut rt, "sec-head-how.1");
     typed(&mut rt, "?");
-    assert_eq!(rt.state.brief.composer.as_ref().map(|d| d.mode), Some(ComposeMode::Question));
+    assert_eq!(rt.state.brief.composer.as_ref().map(|d| d.mode), Some(ComposerMode::Question));
     typed(&mut rt, "Where is the amount checked?");
     press(&mut rt, Key::Enter, ctrl());
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
@@ -200,11 +201,11 @@ fn question_mode_queues_an_answer_and_tells_the_agent() {
 #[test]
 fn at_claude_in_a_comment_makes_it_a_question_and_esc_cancels() {
     let mut rt = with_brief(false);
-    rt.update(|s, _| s.comment_on_section("verify", None, ComposeMode::Comment));
+    rt.update(|s, _| s.comment_on_section("verify", None, ComposerMode::Comment));
     settle(&mut rt);
     press(&mut rt, Key::Escape, Mods::default());
     assert!(rt.state.brief.composer.is_none());
-    rt.update(|s, _| s.comment_on_section("verify", None, ComposeMode::Comment));
+    rt.update(|s, _| s.comment_on_section("verify", None, ComposerMode::Comment));
     rt.update(|s, _| s.submit_artifact("@claude is a 0 voucher allowed?".into()));
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
     assert_eq!(t.kind, Some(ThreadKind::Question));
@@ -223,7 +224,7 @@ fn moving_the_cursor_takes_c_back_to_the_diff() {
 #[test]
 fn a_removed_section_orphans_its_thread_with_the_text_it_was_on() {
     let mut rt = with_brief(false);
-    rt.update(|s, _| s.comment_on_section("how.2", None, ComposeMode::Comment));
+    rt.update(|s, _| s.comment_on_section("how.2", None, ComposerMode::Comment));
     rt.update(|s, _| s.submit_artifact("Is this really one transaction?".into()));
     let id = rt.state.shared.lock().threads.last().unwrap().id.clone();
     rt.update(|s, _| {

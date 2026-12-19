@@ -3,6 +3,7 @@
 //! is viewed and badged with their threads, a side pane for the selected node (its files,
 //! threads, Comment / Ask), and a legend. Lanes stack under [`STACK_WIDTH`].
 
+use rain_comments::ComposerMode;
 use rain_core::command::Command;
 use rain_diagram::{Diagram, DiagramStyle, Zoom};
 use rune::{Cursor, Cx, El, Tx, col, el, row, text};
@@ -13,7 +14,7 @@ use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
 use super::ui::{Activate, Ghost, outline, sr};
-use crate::app::{App, ComposeMode, MapTab, Overlay, OverviewDepth};
+use crate::app::{App, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
 pub(super) const PANE_WIDTH: f32 = 300.0;
@@ -477,7 +478,7 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
                 26.0,
                 k,
             )
-            .on_activate(move |s: &mut App| s.comment_on_node(&id, ComposeMode::Comment)),
+            .on_activate(move |s: &mut App| s.comment_on_node(&id, ComposerMode::Comment)),
         )
         .child(
             outline(
@@ -487,7 +488,7 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
                 26.0,
                 k,
             )
-            .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposeMode::Question)),
+            .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposerMode::Question)),
         )
         .child(
             el().pin(Some(0.0), Some(0.0), Some(0.0), None)

@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
-use rain_comments::Autosave;
+use rain_comments::{Autosave, ComposerMode};
 use rain_core::command::Command;
 use rain_core::{Anchor, Disposition, FileTag, Launch, RepoInfo, Session, Shared, Thread};
 use rain_diagram::Layout;
@@ -57,7 +57,7 @@ use crate::theme::Scheme;
 
 pub use ask::AskState;
 pub use board::BoardState;
-pub use brief::{ArtifactDraft, BriefState, ComposeMode, OverviewDepth};
+pub use brief::{ArtifactDraft, BriefState, OverviewDepth};
 #[cfg(test)]
 pub use brief::{BRIEF_NUDGE_AFTER, NO_AGENT_FOR_BRIEF};
 pub use chapters::Subset;
@@ -1025,13 +1025,13 @@ impl App {
             Command::Find => self.open_find(),
             Command::ToggleFindFuzzy => self.toggle_find_fuzzy(),
             Command::Comment => {
-                if !self.artifact_key(ComposeMode::Comment) {
+                if !self.artifact_key(ComposerMode::Comment) {
                     self.active_mut().take_visual_selection();
                     self.comment(tx);
                 }
             }
             Command::Ask => {
-                if !self.artifact_key(ComposeMode::Question) {
+                if !self.artifact_key(ComposerMode::Question) {
                     self.active_mut().take_visual_selection();
                     self.ask_question(tx);
                 }

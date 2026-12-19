@@ -4,11 +4,12 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
+use rain_comments::ComposerMode;
 use rain_core::command::Command;
 use rain_core::{LineKind, Side};
 use rune::Tx;
 
-use super::{App, ComposeMode};
+use super::App;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ReaderTab {
@@ -142,20 +143,21 @@ impl App {
         self.set_reader_tab(ReaderTab::Overview);
     }
 
-    /// Whether text selected in an Overview section shows its toolbar: nothing covers it.
-    pub fn overview_toolbar_shown(&self) -> bool {
-        self.brief.selection.is_some()
-            && self.brief.menu.is_none()
+    /// The selected section when the Overview toolbar is visible.
+    pub fn overview_toolbar_section(&self) -> Option<&str> {
+        let (id, _) = self.brief.selection.as_ref()?;
+        (self.brief.menu.is_none()
             && self.reader_tab() == ReaderTab::Overview
             && self.phase == super::Phase::Ready
             && self.brief.composer.is_none()
             && self.composer.is_none()
-            && self.layout.overlays.is_empty()
+            && self.layout.overlays.is_empty())
+        .then_some(id)
     }
 
     /// Comment or Ask from the toolbar or the menu: the composer on the section, quoting the
     /// selected text when there is one in it.
-    pub fn compose_on_section_selection(&mut self, id: &str, mode: ComposeMode) {
+    pub fn compose_on_section_selection(&mut self, id: &str, mode: ComposerMode) {
         self.brief.menu = None;
         let quote = self.brief.selection.take_if(|(at, _)| at.as_str() == id).map(|(_, t)| t);
         self.comment_on_section(id, quote, mode);
@@ -192,7 +194,7 @@ impl App {
         if self.brief.menu.take().is_some() {
             return true;
         }
-        let shown = self.overview_toolbar_shown();
+        let shown = self.overview_toolbar_section().is_some();
         if shown {
             self.brief.selection = None;
         }

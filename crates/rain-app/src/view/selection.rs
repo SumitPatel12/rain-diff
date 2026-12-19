@@ -7,7 +7,7 @@ use rain_diffview::{Layout, LineRef};
 use rune::{Cx, El, PointerPress, Tx, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, MenuItem, context_menu, popover};
 
-use crate::app::{App, ComposeMode};
+use crate::app::App;
 
 /// Between the selection and what floats beside it.
 const GAP: f32 = 6.0;
@@ -24,8 +24,8 @@ pub(super) fn toolbar(s: &App, k: &Kit, cx: &mut Cx<App>) -> Vec<El> {
         layer.insert(0, trigger);
         return layer;
     }
-    if s.overview_toolbar_shown() {
-        layer.extend(overview_bar(s, k, cx));
+    if let Some(id) = s.overview_toolbar_section() {
+        layer.extend(bar(s, k, cx, Some(id)));
         return layer;
     }
     match s.composer_ui.sel.menu {
@@ -33,7 +33,7 @@ pub(super) fn toolbar(s: &App, k: &Kit, cx: &mut Cx<App>) -> Vec<El> {
             let trigger = menu(s, k, cx, at, &mut layer);
             layer.insert(0, trigger);
         }
-        None if s.selection_toolbar_shown() => layer.extend(bar(s, k, cx)),
+        None if s.selection_toolbar_shown() => layer.extend(bar(s, k, cx, None)),
         None => {}
     }
     layer
@@ -95,16 +95,31 @@ fn place_bar(b: &Boxes, size: [f32; 2]) -> (f32, f32) {
     (x, y)
 }
 
-fn bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
+fn bar(s: &App, k: &Kit, cx: &Cx<App>, section: Option<&str>) -> Option<El> {
     let size = cx.layout_size("sel-toolbar").unwrap_or(BAR);
-    let boxes = selection_boxes(s, cx, size[0])?;
+    let boxes = if section.is_some() {
+        let column = cx.window_layout("overview")?;
+        let rects = cx.selection_rects();
+        let (first, last) = (*rects.first()?, *rects.last()?);
+        if last[1] + last[3] <= column[1] || first[1] >= column[1] + column[3] {
+            return None;
+        }
+        Boxes {
+            first,
+            last,
+            column,
+            lines: false,
+        }
+    } else {
+        let boxes = selection_boxes(s, cx, size[0])?;
+        if s.composer_ui.sel.later == Some(crate::app::composer::Later::Menu) {
+            let [x, y, w, h] = boxes.last;
+            s.composer_ui.sel.seen.set(Some((x + w / 2.0, y + h / 2.0)));
+        }
+        boxes
+    };
     let (x, y) = place_bar(&boxes, size);
-    if s.composer_ui.sel.later == Some(crate::app::composer::Later::Menu) {
-        let [x, y, w, h] = boxes.last;
-        s.composer_ui.sel.seen.set(Some((x + w / 2.0, y + h / 2.0)));
-    }
-    let button = |label: &'static str, hint: String| {
-        let glyph = glyph_of(label);
+    let button = |label: &'static str, glyph: &'static rune::Icon, hint: &str| {
         Button::new(label)
             .help(format!("{label}  {hint}"))
             .variant(ButtonVariant::Ghost)
@@ -117,84 +132,32 @@ fn bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
                     .child(text(label).font(font).color(ink))
             })
     };
-    let comment = button("Comment", chord(Command::Comment))
-        .on_press(|s: &mut App, tx: &mut Tx| s.comment_in(ComposerMode::Comment, tx))
+    let compose = |mode| {
+        let id = section.map(str::to_owned);
+        move |s: &mut App, tx: &mut Tx| match &id {
+            Some(id) => s.compose_on_section_selection(id, mode),
+            None => s.comment_in(mode, tx),
+        }
+    };
+    let comment_key = section.is_none().then(|| Command::Comment.hint());
+    let ask_key = section.is_none().then(|| Command::Ask.hint());
+    let comment = button("Comment", &super::icons::CHAT, comment_key.as_deref().unwrap_or("c"))
+        .on_press(compose(ComposerMode::Comment))
         .build(k)
         .key("sel-comment");
-    let ask = button("Ask", chord(Command::Ask))
-        .on_press(|s: &mut App, tx: &mut Tx| s.comment_in(ComposerMode::Question, tx))
+    let ask = button("Ask", &super::icons::QUESTION, ask_key.as_deref().unwrap_or("?"))
+        .on_press(compose(ComposerMode::Question))
         .build(k)
         .key("sel-ask");
-    let copy = button("Copy", "Ctrl+C".into())
-        .on_press(|s: &mut App, tx: &mut Tx| s.copy_selection(tx))
+    let id = section.map(str::to_owned);
+    let copy = button("Copy", &super::icons::COPY, "Ctrl+C")
+        .on_press(move |s: &mut App, tx: &mut Tx| match &id {
+            Some(id) => s.copy_section_selection(id, tx),
+            None => s.copy_selection(tx),
+        })
         .build(k)
         .key("sel-copy");
     let pill = row().gap(2.0).padding(4.0).items_center().child(comment).child(ask).child(copy);
-    Some(
-        popover::raised(k, pill, k.radius.xl)
-            .key("sel-toolbar")
-            .role("toolbar")
-            .label("Selection")
-            .keeps_text_selection()
-            .absolute(x, y),
-    )
-}
-
-/// The toolbar over text selected in an Overview section: Comment and Ask open the section's
-/// composer quoting it, Copy copies it.
-fn overview_bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
-    let (id, _) = s.brief.selection.clone()?;
-    let column = cx.window_layout("overview")?;
-    let rects = cx.selection_rects();
-    let (first, last) = (*rects.first()?, *rects.last()?);
-    if last[1] + last[3] <= column[1] || first[1] >= column[1] + column[3] {
-        return None;
-    }
-    let size = cx.layout_size("sel-toolbar").unwrap_or(BAR);
-    let boxes = Boxes {
-        first,
-        last,
-        column,
-        lines: false,
-    };
-    let (x, y) = place_bar(&boxes, size);
-    let button = |label: &'static str, hint: &'static str| {
-        let glyph = glyph_of(label);
-        Button::new(label)
-            .help(format!("{label}  {hint}"))
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .label_with(move |font, ink| {
-                row()
-                    .gap(6.0)
-                    .items_center()
-                    .child(super::icons::draw(glyph, 14.0, ink))
-                    .child(text(label).font(font).color(ink))
-            })
-    };
-    let (c_id, a_id, y_id) = (id.clone(), id.clone(), id);
-    let pill = row()
-        .gap(2.0)
-        .padding(4.0)
-        .items_center()
-        .child(
-            button("Comment", "c")
-                .on_press(move |s: &mut App| s.compose_on_section_selection(&c_id, ComposeMode::Comment))
-                .build(k)
-                .key("sel-comment"),
-        )
-        .child(
-            button("Ask", "?")
-                .on_press(move |s: &mut App| s.compose_on_section_selection(&a_id, ComposeMode::Question))
-                .build(k)
-                .key("sel-ask"),
-        )
-        .child(
-            button("Copy", "Ctrl+C")
-                .on_press(move |s: &mut App, tx: &mut Tx| s.copy_section_selection(&y_id, tx))
-                .build(k)
-                .key("sel-copy"),
-        );
     Some(
         popover::raised(k, pill, k.radius.xl)
             .key("sel-toolbar")
@@ -217,12 +180,12 @@ fn section_menu(s: &App, k: &Kit, id: String, at: (f32, f32), layer: &mut Vec<El
         .item(
             MenuItem::new(format!("Comment on {what}"))
                 .shortcut("c")
-                .on_select(move |s: &mut App| s.compose_on_section_selection(&c_id, ComposeMode::Comment)),
+                .on_select(move |s: &mut App| s.compose_on_section_selection(&c_id, ComposerMode::Comment)),
         )
         .item(
             MenuItem::new(format!("Ask about {what}"))
                 .shortcut("?")
-                .on_select(move |s: &mut App| s.compose_on_section_selection(&a_id, ComposeMode::Question)),
+                .on_select(move |s: &mut App| s.compose_on_section_selection(&a_id, ComposerMode::Question)),
         )
         .item(
             MenuItem::new(format!("Copy {what}"))
@@ -230,19 +193,6 @@ fn section_menu(s: &App, k: &Kit, id: String, at: (f32, f32), layer: &mut Vec<El
                 .on_select_tx(move |s: &mut App, tx: &mut Tx| s.copy_section_selection(&y_id, tx)),
         )
         .build(k, layer)
-}
-
-/// The selection toolbar's icon for each of its buttons.
-fn glyph_of(label: &str) -> &'static rune::Icon {
-    match label {
-        "Comment" => &super::icons::CHAT,
-        "Ask" => &super::icons::QUESTION,
-        _ => &super::icons::COPY,
-    }
-}
-
-fn chord(c: Command) -> String {
-    c.chord().map(|k| k.display()).unwrap_or_default()
 }
 
 /// The right-click menu at `at`: Comment, Ask and Copy on the selection (else the clicked line),
@@ -258,7 +208,7 @@ fn menu(s: &App, k: &Kit, cx: &Cx<App>, at: (f32, f32), layer: &mut Vec<El>) -> 
     };
     let run = |label: String, cmd: Command| {
         MenuItem::new(label)
-            .shortcut(chord(cmd))
+            .shortcut(cmd.hint())
             .on_select_tx(move |s: &mut App, tx: &mut Tx| s.diff_menu_run(line, cmd, tx))
     };
     context_menu("diff-menu", el(), Some(PointerPress { x: at.0, y: at.1 }))
