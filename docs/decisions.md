@@ -32,7 +32,7 @@ at `MAX_IN_FLIGHT`; past it a client gets a 503 and must retry.
 - `crates/rain-app/src/lib.rs:1` has `A worker loads Git data`
 - `crates/rain-core/src/session.rs:441` has `The session behind a mutex`
 - `rain-server::requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees`
-- `rain-server::health_answers_while_long_polls_fill_every_request_slot`
+- `rain-server::requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees`
 
 ## 2. Nothing leaves the machine
 
