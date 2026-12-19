@@ -24,7 +24,7 @@ fn place(s: &App) -> Option<String> {
         return Some(if v.line { "-- VISUAL LINE --" } else { "-- VISUAL --" }.into());
     }
     if s.layout.is_open(crate::app::Overlay::Tour) && s.tour.stage == crate::app::TourStage::Step {
-        let n = s.tour_views().len();
+        let n = s.tour_step_count();
         return Some(format!("Tour · step {} of {n}", (s.tour.step + 1).min(n)));
     }
     if s.layout.is_open(crate::app::Overlay::Conversation) {

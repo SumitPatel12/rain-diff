@@ -101,7 +101,7 @@ fn button(label: &str, key: &str, variant: ButtonVariant, k: &Kit, f: impl Fn(&m
 }
 
 fn start(s: &App, k: &Kit) -> El {
-    let n = s.tour_views().len();
+    let n = s.tour_step_count();
     let title = s
         .brief_doc()
         .map(|d| d.title.clone())
@@ -149,9 +149,12 @@ fn start(s: &App, k: &Kit) -> El {
 
 fn step(s: &App, k: &Kit) -> Option<El> {
     let v = s.tour_current()?;
-    let n = s.tour_views().len();
     let i = s.tour.step;
-    let place = if v.live { "Claude".to_owned() } else { format!("{}/{n}", i + 1) };
+    let place = if v.live {
+        "Claude".to_owned()
+    } else {
+        format!("{}/{}", i + 1, s.tour_step_count())
+    };
     let mut count = row().gap(8.0).items_center().child(pill(place, "tour-count", k));
     if s.tour.understood.contains(&i) && !v.live {
         count = count.child(muted("understood", k));
@@ -331,7 +334,7 @@ fn findings(s: &App, i: usize, k: &Kit) -> El {
 }
 
 fn end(s: &App, k: &Kit) -> El {
-    let n = s.tour_views().len();
+    let n = s.tour_step_count();
     let left = s.tour_uncovered();
     let mut c = col()
         .key("tour-end")

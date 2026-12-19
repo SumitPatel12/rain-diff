@@ -88,6 +88,34 @@ fn annotated(rt: &Runtime<App>, id: &str) -> bool {
 }
 
 #[test]
+fn reading_one_step_does_not_allocate_for_the_rest_of_the_tour() {
+    let mut a = app(story(), false);
+    for authored in [true, false] {
+        let mut read_last = |n: usize| {
+            let mut doc = story_brief();
+            doc.how.truncate(1);
+            doc.how[0].cites = vec![doc.how[0].cites[0].clone(); n];
+            if authored {
+                doc.tour = doc.tour_steps();
+            }
+            a.mirror.brief = Some(doc);
+            a.tour.step = n - 1;
+            let before = allocations();
+            assert_eq!(a.tour_step_count(), n);
+            assert_eq!(a.tour_minutes(), (n as u32).div_ceil(2));
+            assert_eq!(allocations(), before);
+            let step = a.tour_current().unwrap();
+            let cost = allocations() - before;
+            assert_eq!(step.id, format!("tour.{n}"));
+            cost
+        };
+        let one = read_last(1);
+        let many = read_last(512);
+        assert!(many <= one, "authored={authored}, 1 step: {one}, 512 steps: {many}");
+    }
+}
+
+#[test]
 fn step_text_draws_backticked_code_as_code_spans() {
     let mut a = with_brief(app(story(), true));
     a.mutate(|s| {
@@ -146,8 +174,7 @@ fn the_start_card_says_how_long_and_my_pass_first_is_on() {
     press(&mut rt, key("T"), shift());
     assert!(rt.find("tour-start").is_some());
     assert!(rt.state.tour.my_pass_first);
-    let len = rt.state.tour_minutes();
-    assert!(len >= 1);
+    assert_eq!(rt.state.tour_minutes(), 4, "five steps and 37 anchored lines");
     assert!(rt.state.active().spotlight().is_none(), "nothing is spotlit before Start");
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!rt.state.layout.is_open(Overlay::Tour), "Skip to the reader");

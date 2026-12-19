@@ -415,11 +415,23 @@ fn the_brief_and_map_scenes_seed_what_they_show() {
 
 #[test]
 fn tour_steps_follow_the_brief() {
-    let rt = with_brief(false);
+    let mut rt = with_brief(false);
     let steps = rt.state.tour_steps();
     assert_eq!(steps.len(), 6, "one per how[] cite without a tour");
+    assert_eq!(live_el(&rt, "brief-tour").unwrap().label.as_deref(), Some("Start tour, 6 steps"));
     assert_eq!(steps[0].key.as_deref(), Some("server/src/Api/VouchersController.cs"));
     assert_eq!(steps[5].key, None, "a cite to no diff file");
+    rt.update(|s, tx| {
+        s.start_tour(tx);
+        s.tour_goto(5, tx);
+    });
+    settle(&mut rt);
+    let last = rt.state.tour_current().unwrap();
+    assert_eq!(last.title, steps[5].step.title);
+    assert_eq!(last.cite.path, "server/src/Services/Missing.cs");
+    assert!(last.at.is_none());
+    assert!(rt.find("tour-cite-missing").is_some());
+    assert!(rt.state.active().spotlight().is_none());
 }
 
 fn brief_asks(rt: &Runtime<App>) -> Vec<rain_core::Event> {

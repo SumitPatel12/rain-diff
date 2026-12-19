@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use rain_core::brief::Cite;
+use rain_core::brief::{Cite, TourStep};
 use rain_core::command::Command;
 use rain_core::{FileDiff, Side, Thread, ThreadState};
 use rain_diffview::{Align, LineRef, Spot};
@@ -211,28 +211,34 @@ fn end_closes() -> String {
 }
 
 impl App {
-    /// The steps with where each sits in the loaded diff.
+    fn tour_view(&self, i: usize, step: TourStep) -> TourView {
+        TourView {
+            id: step.id,
+            title: step.title,
+            text: step.text,
+            cite: step.cite,
+            at: self.tour.anchors.get(i).cloned().flatten(),
+            live: false,
+        }
+    }
+
+    /// All Brief steps with their current positions in the diff.
     pub fn tour_views(&self) -> Vec<TourView> {
-        self.tour_steps()
+        let Some(doc) = self.brief_doc() else { return Vec::new() };
+        doc.tour_steps()
             .into_iter()
             .enumerate()
-            .map(|(i, s)| TourView {
-                id: s.step.id,
-                title: s.step.title,
-                text: s.step.text,
-                cite: s.step.cite,
-                at: self.tour.anchors.get(i).cloned().flatten(),
-                live: false,
-            })
+            .map(|(i, step)| self.tour_view(i, step))
             .collect()
     }
 
-    /// The step the card shows: the agent's live step, else the current one.
+    /// The agent's live step takes precedence over the current Brief step.
     pub fn tour_current(&self) -> Option<TourView> {
-        if let Some(l) = &self.tour.live {
-            return Some(l.clone());
+        if let Some(live) = &self.tour.live {
+            return Some(live.clone());
         }
-        self.tour_views().into_iter().nth(self.tour.step)
+        let i = self.tour.step;
+        Some(self.tour_view(i, self.brief_doc()?.tour_step(i)?))
     }
 
     pub fn tour_open(&self) -> bool {
@@ -385,7 +391,7 @@ impl App {
     /// `T` or the Brief's button: the start card, or straight back to the step left with `Esc`.
     pub fn start_tour(&mut self, tx: &mut Tx) {
         self.load_tour();
-        if self.tour_steps().is_empty() {
+        if self.tour_step_count() == 0 {
             self.status = "No tour: the brief has no steps or cites".into();
             return;
         }
@@ -408,7 +414,7 @@ impl App {
 
     /// The start card's "Start": step 1, or the step the tour was left at.
     pub fn begin_tour(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if n == 0 {
             return;
         }
@@ -469,12 +475,12 @@ impl App {
             }
         }
         let Some(l) = self.local(g) else { return };
-        let step = (!v.live).then(|| (self.tour.step as u32 + 1, self.tour_views().len() as u32));
+        let step = (!v.live).then(|| (self.tour.step as u32 + 1, self.tour_step_count() as u32));
         let spot = Spot {
             file: l,
             side: at.side,
             lines: (a, b),
-            caption: Some(v.title.clone()),
+            caption: Some(v.title),
             step,
         };
         self.active_mut().set_spotlight(Some(spot.clone()));
@@ -501,7 +507,7 @@ impl App {
 
     /// `n`: the next step without marking this one understood; past the last, the end card.
     pub fn tour_next(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if self.tour.live.take().is_some() && n == 0 {
             self.leave_tour();
             return;
@@ -516,7 +522,7 @@ impl App {
 
     /// `p`: the previous step (from the end card, the last one).
     pub fn tour_prev(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if n == 0 {
             return;
         }
@@ -535,7 +541,7 @@ impl App {
 
     /// Goes to step `i` (0-based).
     pub fn tour_goto(&mut self, i: usize, tx: &mut Tx) {
-        if i >= self.tour_views().len() {
+        if i >= self.tour_step_count() {
             return;
         }
         self.tour.step = i;
@@ -551,7 +557,7 @@ impl App {
             "next"
         } else if self.tour_findings_hidden(i) && !self.tour_findings(i).is_empty() {
             "show findings"
-        } else if i + 1 >= self.tour_views().len() {
+        } else if i + 1 >= self.tour_step_count() {
             "understood · finish"
         } else {
             "understood · next"
@@ -608,7 +614,7 @@ impl App {
         match self.tour.stage {
             TourStage::Step => {
                 self.tour.resumable = true;
-                self.status = format!("Resume tour {}/{} · Enter", self.tour.step + 1, self.tour_views().len());
+                self.status = format!("Resume tour {}/{} · Enter", self.tour.step + 1, self.tour_step_count());
             }
             TourStage::Start => self.status = crate::keys::with_hints("Tour skipped", &[(Command::Tour, "opens it")]),
             TourStage::End => {
@@ -646,12 +652,16 @@ impl App {
 
     /// `~M min`: half a minute a step and a second and a half a cited line.
     pub fn tour_minutes(&self) -> u32 {
-        let views = self.tour_views();
-        let lines: u32 = views
+        let steps = self.tour_step_count();
+        let lines: u32 = self
+            .tour
+            .anchors
             .iter()
-            .filter_map(|v| v.at.as_ref().map(|a| a.lines.1.saturating_sub(a.lines.0) + 1))
+            .take(steps)
+            .flatten()
+            .map(|a| a.lines.1.saturating_sub(a.lines.0) + 1)
             .sum();
-        ((views.len() as u32 * 30 + lines * 3 / 2).div_ceil(60)).max(1)
+        ((steps as u32 * 30 + lines * 3 / 2).div_ceil(60)).max(1)
     }
 
     fn tour_status(&self) -> String {
@@ -665,7 +675,7 @@ impl App {
                 )
             }
             TourStage::Step => {
-                let n = self.tour_views().len();
+                let n = self.tour_step_count();
                 let changed = self.tour_current().and_then(|v| v.at).is_some_and(|a| a.changed);
                 let steps = [Command::NextHunk, Command::PrevHunk].map(|c| c.hint()).join(" ");
                 let mut s = format!("Tour {}/{n} · Space {}", self.tour.step + 1, self.tour_space_does());
@@ -934,7 +944,7 @@ impl App {
                 self.want(Scroll::Always);
             }
             TourStage::End => {
-                self.tour.understood = (0..self.tour_views().len()).collect();
+                self.tour.understood = (0..self.tour_step_count()).collect();
             }
         }
         self.status.clear();

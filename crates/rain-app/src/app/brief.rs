@@ -297,7 +297,11 @@ impl App {
         Some(check)
     }
 
-    /// The tour: the brief's own steps, else one per `how[]` cite, each resolved to a key.
+    pub(crate) fn tour_step_count(&self) -> usize {
+        self.brief_doc().map_or(0, BriefDoc::tour_step_count)
+    }
+
+    /// All steps with their cites resolved against the loaded diff.
     pub fn tour_steps(&self) -> Vec<Step> {
         self.brief_doc()
             .map(|d| rain_overview::brief::tour(d, &self.keys))

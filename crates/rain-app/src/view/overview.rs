@@ -155,7 +155,7 @@ fn title_row(s: &App, doc: Option<&BriefDoc>, k: &Kit) -> El {
         .pb(2.0)
         .child(h1(title.to_owned(), k).grow(1.0).shrink().min_w(0.0));
     {
-        let steps = s.tour_steps().len();
+        let steps = s.tour_step_count();
         let label = match steps {
             1 => "Start tour, 1 step".to_owned(),
             n => format!("Start tour, {n} steps"),
@@ -166,7 +166,7 @@ fn title_row(s: &App, doc: Option<&BriefDoc>, k: &Kit) -> El {
                 row()
                     .key("brief-tour")
                     .role("button")
-                    .label(label.clone())
+                    .label(label)
                     .help(crate::keys::tip(
                         &format!("A guided pass over {steps} steps, the code spotlit"),
                         Command::Tour,
