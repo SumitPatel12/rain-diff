@@ -40,7 +40,7 @@ try {
         Write-Host "==> perf tests -> $file" -ForegroundColor Cyan
         $sw = [Diagnostics.Stopwatch]::StartNew()
         "# $(Get-Date -Format o) $(git -C $root rev-parse --short HEAD)" | Out-File -Append -Encoding utf8 $file
-        & cargo test --workspace --release -- --ignored --nocapture 2>&1 | Tee-Object -Variable perfOut | Out-Host
+        & cargo test --workspace --release -- --ignored --nocapture --test-threads=1 2>&1 | Tee-Object -Variable perfOut | Out-Host
         $code = $LASTEXITCODE
         $perfOut | Out-File -Append -Encoding utf8 $file
         $sw.Stop()

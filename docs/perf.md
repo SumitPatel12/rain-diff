@@ -9,8 +9,9 @@ budget below is a limit a change must stay inside, not a record of how fast Rain
    allocations and bytes. A count repeats exactly, so these are ordinary tests and they fail the
    build. How they are counted: [perf-counts.md](perf-counts.md).
 2. **Clocks, alone, in a release build.** Times move by 10% or more between two runs of the same
-   code, so no normal test asserts one. The `#[ignore]` tests print them; run them with nothing
-   else building or testing, and compare against the table.
+   code, so ordinary tests check behavior and counts. Run ignored timing tests with
+   `--test-threads=1` and no other builds or tests running. This includes tree filtering on
+   302 files, Vim motions on minified lines and traversal across 50,000 blank lines.
 3. **By hand, before a release.** What no test can see: the time from a key to the screen in a
    real window, and the memory of the whole process.
 

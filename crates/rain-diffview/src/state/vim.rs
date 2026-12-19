@@ -881,6 +881,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "release-only timing"]
     fn motions_on_a_minified_line_stay_well_under_a_frame() {
         let line: String = "var a=b.c(d,e)+f[g];".repeat(10_000);
         let mut st = added(&format!("{line}\n{}\n", "x".repeat(200_000)));
@@ -919,6 +920,9 @@ mod tests {
         assert_eq!(go("b"), (2, last - 1), "b comes back to the last drawn word");
         assert_eq!(go("0"), (2, 0));
         assert_eq!(go("w"), (2, 4));
+        assert_eq!(go("f]"), (2, 18));
+        assert_eq!(go(";"), (2, 38));
+        assert_eq!(go(","), (2, 18));
         assert_eq!(go("j$k"), (2, last), "k from a line's end lands on the cut, not past it");
         assert_eq!(go("0"), (2, 0));
         assert_eq!(go("99999l"), (3, 7), "a count walks the drawn part only");
@@ -939,10 +943,21 @@ mod tests {
         assert_eq!(st.selected_text().map(|t| t.len()), Some(long.len()));
     }
 
+    fn many_blank_lines() -> DiffState {
+        added(&format!("start\n{}end\n", "   \n\t\n".repeat(25_000)))
+    }
+
     #[test]
+    fn three_w_crosses_blank_lines_and_stops_at_the_last_character() {
+        let mut st = many_blank_lines();
+        keys(&mut st, "3w");
+        assert_eq!(at(&st), (50_002, 2));
+    }
+
+    #[test]
+    #[ignore = "release-only timing"]
     fn three_w_over_many_blank_lines_is_fast() {
-        let text = format!("start\n{}end\n", "   \n\t\n".repeat(25_000));
-        let mut st = added(&text);
+        let mut st = many_blank_lines();
         let ms = timed(&mut st, "3w");
         println!("3w over 50k blank lines: {ms:.2} ms");
         assert_eq!(at(&st), (50_002, 2), "past every blank line to the last character");
