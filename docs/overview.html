@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Rain works</title>
+<style>
+/* Everforest — dark, medium contrast. Canonical palette — do not alter. */
+:root {
+  /* Backgrounds (dark, medium contrast) */
+  --ef-bg-dim:    #232a2e;
+  --ef-bg0:       #2d353b;  /* main background */
+  --ef-bg1:       #343f44;
+  --ef-bg2:       #3d484d;
+  --ef-bg3:       #475258;
+  --ef-bg4:       #4f585e;
+  --ef-bg5:       #56635f;
+  --ef-bg-visual: #543a48;  /* selection */
+  --ef-bg-red:    #514045;
+  --ef-bg-green:  #425047;
+  --ef-bg-blue:   #3a515d;
+  --ef-bg-yellow: #4d4c43;
+
+  /* Foreground */
+  --ef-fg:     #d3c6aa;  /* main text */
+  --ef-red:    #e67e80;
+  --ef-orange: #e69875;
+  --ef-yellow: #dbbc7f;
+  --ef-green:  #a7c080;
+  --ef-aqua:   #83c092;
+  --ef-blue:   #7fbbb3;
+  --ef-purple: #d699b6;
+
+  /* Greys / comments */
+  --ef-grey0: #7a8478;
+  --ef-grey1: #859289;
+  --ef-grey2: #9da9a0;
+
+  /* One background borrowed from the Everforest *hard* dark variant — the chosen
+     page colour. The only hex here that is not from the medium palette above. */
+  --ef-bg-hard-dim: #1e2326;
+
+  /* Derived tokens (safe to extend; all reference the palette above) */
+  --ef-page:        var(--ef-bg-hard-dim);  /* darkest, so cards separate */
+  --ef-well:        var(--ef-bg0);     /* inputs, code blocks, table base */
+  --ef-surface:     var(--ef-bg1);     /* cards, panels */
+  --ef-surface-alt: var(--ef-bg2);     /* raised: table headers, kbd, inline code */
+  --ef-border:      var(--ef-bg3);
+  --ef-border-soft: var(--ef-bg2);
+  --ef-text:        var(--ef-fg);
+  --ef-text-muted:  var(--ef-grey2);
+  --ef-text-faint:  var(--ef-grey1);
+  --ef-link:        var(--ef-blue);
+  --ef-link-hover:  var(--ef-aqua);
+  --ef-code:        var(--ef-aqua);
+  --ef-focus:       var(--ef-green);
+  --ef-shadow:      0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+/* Dark-only: force the ground so a light viewer theme can't bleed through. */
+html, body {
+  background: var(--ef-page);
+  color: var(--ef-fg);
+}
+
+::selection { background: var(--ef-bg-visual); color: var(--ef-fg); }
+
+:focus-visible { outline: 2px solid var(--ef-focus); outline-offset: 2px; }
+
+/* ---------- Page ---------- */
+:root {
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --measure: 66ch;
+  --wide: 1040px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body { margin: 0; font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--ef-link); text-underline-offset: 3px; }
+a:hover { color: var(--ef-link-hover); }
+code { font: 0.86em var(--mono); color: var(--ef-code); background: var(--ef-surface-alt); padding: 1px 5px; border-radius: 4px; }
+
+nav.top {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; align-items: center;
+  padding: 10px max(20px, calc((100vw - var(--wide)) / 2));
+  background: var(--ef-page); border-bottom: 1px solid var(--ef-border-soft);
+  overflow-x: auto; white-space: nowrap;
+}
+nav.top b { font: 600 17px var(--serif); margin-right: 14px; display: flex; align-items: center; gap: 8px; }
+nav.top a { color: var(--ef-text-muted); text-decoration: none; font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+nav.top a:hover, nav.top a.here { color: var(--ef-fg); background: var(--ef-surface); }
+
+main { padding: 0 20px 96px; }
+section { max-width: var(--wide); margin: 0 auto; padding-top: 88px; }
+section > h2 { font: 600 34px/1.15 var(--serif); margin: 0 0 14px; letter-spacing: -0.01em; }
+section > p, section > ul { max-width: var(--measure); margin: 0 0 16px; }
+section > p.lede { font-size: 19px; color: var(--ef-fg); }
+h3 { font: 600 20px/1.3 var(--serif); margin: 0 0 6px; }
+.muted { color: var(--ef-text-muted); }
+
+figure { margin: 28px 0 0; background: var(--ef-surface); border: 1px solid var(--ef-border); border-radius: 12px; box-shadow: var(--ef-shadow); overflow: hidden; }
+figure > .pad { padding: 20px; }
+figcaption { padding: 12px 20px; border-top: 1px solid var(--ef-border); color: var(--ef-text-muted); font-size: 14.5px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--sans); fill: var(--ef-fg); }
+.scrollx { overflow-x: auto; }
+.scrollx > svg { min-width: 760px; }
+
+/* ---------- Hero ---------- */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding-top: 72px; }
+.hero h1 { font: 600 clamp(40px, 5.4vw, 64px)/1.04 var(--serif); margin: 0 0 20px; letter-spacing: -0.02em; }
+.hero p { font-size: 19px; margin: 0 0 14px; max-width: 34em; }
+.hero .cmd { font: 15px var(--mono); background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; padding: 10px 14px; display: inline-block; margin-top: 8px; color: var(--ef-fg); }
+.hero .cmd span { color: var(--ef-text-faint); user-select: none; }
+
+.win { background: var(--ef-surface); border: 1px solid var(--ef-border); border-radius: 12px; box-shadow: var(--ef-shadow); overflow: hidden; font: 13.5px/1.75 var(--mono); }
+.win .bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--ef-surface-alt); border-bottom: 1px solid var(--ef-border); font: 13.5px var(--sans); }
+.win .bar .path { color: var(--ef-fg); font-family: var(--mono); }
+.win .bar .viewed { margin-left: auto; color: var(--ef-green); display: flex; gap: 6px; align-items: center; }
+.ln { display: grid; grid-template-columns: 44px 44px 22px 1fr; white-space: pre; }
+.ln i { font-style: normal; color: var(--ef-text-faint); text-align: right; padding-right: 10px; user-select: none; }
+.ln b { font-weight: 400; text-align: center; user-select: none; }
+.ln.add { background: var(--ef-bg-green); } .ln.add b { color: var(--ef-green); }
+.ln.del { background: var(--ef-bg-red); }   .ln.del b { color: var(--ef-red); }
+.ln mark { background: none; color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--ef-green) inset; padding: 0 2px; }
+.ln.del mark { box-shadow: 0 0 0 1px var(--ef-red) inset; }
+.thread { margin: 8px 14px 12px 110px; border: 1px solid var(--ef-border); border-left: 3px solid var(--ef-yellow); border-radius: 8px; background: var(--ef-well); font: 14px/1.5 var(--sans); }
+.thread p { margin: 0; padding: 9px 12px; }
+.thread p + p { border-top: 1px solid var(--ef-border-soft); }
+.thread .who { font-weight: 600; margin-right: 6px; }
+.thread .you { color: var(--ef-yellow); } .thread .agent { color: var(--ef-orange); }
+.thread .kind { font-size: 12.5px; color: var(--ef-text-muted); border: 1px solid var(--ef-border); border-radius: 999px; padding: 0 8px; margin-left: 4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .win .ln, .win .thread { animation: settle .5s both cubic-bezier(.2,.7,.2,1); }
+  .win .ln:nth-child(2){animation-delay:.05s}.win .ln:nth-child(3){animation-delay:.1s}.win .ln:nth-child(4){animation-delay:.15s}
+  .win .ln:nth-child(5){animation-delay:.2s}.win .ln:nth-child(6){animation-delay:.25s}.win .ln:nth-child(7){animation-delay:.3s}
+  .win .thread { animation-delay: .55s; }
+  @keyframes settle { from { opacity: 0; transform: translateY(-8px); } }
+}
+
+/* ---------- Three jobs ---------- */
+.jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 28px; border-top: 1px solid var(--ef-border); }
+.jobs > div { padding: 20px 24px 4px 0; }
+.jobs > div + div { padding-left: 24px; border-left: 1px solid var(--ef-border); }
+.jobs p { margin: 0; color: var(--ef-text-muted); font-size: 16px; }
+.jobs svg { width: 28px; height: 28px; margin-bottom: 10px; }
+
+/* ---------- System map ---------- */
+.map .node rect { fill: var(--ef-well); stroke: var(--ef-border); stroke-width: 1.5; transition: fill .25s, stroke .25s; }
+.map .node text.t { font-size: 16px; font-weight: 600; }
+.map .node text.s { font-size: 12.5px; fill: var(--ef-text-muted); }
+.map .node { opacity: .55; transition: opacity .25s; }
+.map .node.on { opacity: 1; }
+.map .node.on rect { stroke: var(--c); stroke-width: 2; fill: var(--f); }
+.map .edge { fill: none; stroke: var(--ef-bg4); stroke-width: 2; marker-end: url(#arr); transition: stroke .25s; }
+.map .edge.both { marker-start: url(#arr-s); }
+.map .edge.on { stroke: var(--ef-fg); marker-end: url(#arr-on); stroke-dasharray: 7 6; }
+.map .edge.both.on { marker-start: url(#arr-s-on); }
+.map .elabel { font-size: 12.5px; fill: var(--ef-text-faint); transition: fill .25s; }
+.map .elabel.on { fill: var(--ef-fg); }
+@media (prefers-reduced-motion: no-preference) {
+  .map .edge.on { animation: flow .9s linear infinite; }
+  .map .edge.on.rev { animation-direction: reverse; }
+  @keyframes flow { to { stroke-dashoffset: -13; } }
+}
+.n-cli { --c: var(--ef-grey2); --f: var(--ef-bg2); }
+.n-git, .n-loader { --c: var(--ef-blue); --f: var(--ef-bg-blue); }
+.n-window { --c: var(--ef-green); --f: var(--ef-bg-green); }
+.n-shared, .n-file { --c: var(--ef-yellow); --f: var(--ef-bg-yellow); }
+.n-server { --c: var(--ef-aqua); --f: var(--ef-bg-green); }
+.n-agent { --c: var(--ef-orange); --f: var(--ef-bg-red); }
+
+.stepper { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: start; padding: 16px 20px 20px; border-top: 1px solid var(--ef-border); }
+.stepper .say { min-height: 5.4em; }
+.stepper .say h3 { margin-bottom: 4px; }
+.stepper .say p { margin: 0; color: var(--ef-text-muted); max-width: 60ch; font-size: 16px; }
+.stepper .say .count { font: 13px var(--mono); color: var(--ef-text-faint); }
+button.step {
+  font: 600 15px var(--sans); color: var(--ef-fg); background: var(--ef-surface-alt); border: 1px solid var(--ef-border);
+  border-radius: 8px; padding: 9px 16px; cursor: pointer; min-width: 92px;
+}
+button.step:hover:not(:disabled) { background: var(--ef-bg3); }
+button.step:disabled { color: var(--ef-text-faint); cursor: default; }
+button.step.go { background: var(--ef-bg-green); border-color: var(--ef-green); }
+.dots { display: flex; gap: 6px; margin-top: 12px; }
+.dots button { width: 26px; height: 6px; padding: 0; border: 0; border-radius: 3px; background: var(--ef-bg4); cursor: pointer; }
+.dots button.on { background: var(--ef-green); }
+
+/* ---------- Startup lanes ---------- */
+.lanes text { font-size: 13.5px; }
+.lanes .h { font-size: 15px; font-weight: 600; }
+.lanes .lane { fill: var(--ef-text-muted); }
+.lanes .axis { stroke: var(--ef-border); stroke-width: 1; }
+.lanes .tick { fill: var(--ef-text-faint); font-size: 12px; }
+.lanes .ui { fill: var(--ef-bg-green); stroke: var(--ef-green); }
+.lanes .git { fill: var(--ef-bg-blue); stroke: var(--ef-blue); }
+.lanes .inst { fill: var(--ef-bg-yellow); stroke: var(--ef-yellow); }
+.lanes .idle { fill: none; stroke: var(--ef-bg4); stroke-dasharray: 4 4; }
+.lanes rect { stroke-width: 1.5; }
+.lanes .end { stroke: var(--ef-fg); stroke-width: 2; }
+.lanes .ms { font: 600 17px var(--mono); }
+
+/* ---------- Reader ---------- */
+.reader { display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: center; }
+.reader .ctl { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; font-size: 15px; color: var(--ef-text-muted); }
+.reader input[type=range] { flex: 1; accent-color: var(--ef-green); }
+.strip rect.r { fill: var(--ef-bg3); }
+.strip rect.r.m { fill: var(--ef-yellow); }
+.strip rect.r.v { fill: var(--ef-green); }
+.strip .vp { fill: none; stroke: var(--ef-fg); stroke-width: 1.5; }
+.strip text { font-size: 12.5px; fill: var(--ef-text-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14.5px; color: var(--ef-text-muted); margin: 0 0 14px; padding: 0; list-style: none; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+.pipe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; counter-reset: p; margin: 0; padding: 0; list-style: none; }
+.pipe li { background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; padding: 12px 14px; font-size: 15px; color: var(--ef-text-muted); position: relative; }
+.pipe li b { display: block; color: var(--ef-fg); font: 600 14px var(--mono); margin-bottom: 4px; }
+.pipe li + li::before { content: ""; position: absolute; left: -11px; top: 50%; width: 10px; height: 2px; background: var(--ef-bg5); }
+
+/* ---------- Reload demo ---------- */
+.reload { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
+.reload .code { background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; overflow: hidden; font: 13.5px/1.8 var(--mono); }
+.reload .row { display: grid; grid-template-columns: 48px 1fr; white-space: pre; }
+.reload .row i { font-style: normal; color: var(--ef-text-faint); text-align: right; padding-right: 12px; }
+.reload .row.new { background: var(--ef-bg-green); }
+.reload .row.hit { box-shadow: 3px 0 0 var(--ef-yellow) inset; }
+.reload .note { margin: 4px 12px 8px 60px; padding: 7px 11px; border: 1px solid var(--ef-border); border-left: 3px solid var(--ef-yellow); border-radius: 6px; background: var(--ef-surface); font: 14px/1.4 var(--sans); white-space: normal; }
+.reload .ins { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2,.7,.2,1); }
+.reload .ins > div { overflow: hidden; }
+.reload.after .ins { grid-template-rows: 1fr; }
+@media (prefers-reduced-motion: reduce) { .reload .ins { transition: none; } }
+.facts { margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.facts li { padding: 10px 0; border-top: 1px solid var(--ef-border); display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.facts li:first-child { border-top: 0; padding-top: 0; }
+.facts span { color: var(--ef-text-muted); }
+.facts b { font: 600 14px var(--mono); }
+.ok { color: var(--ef-green); } .warn { color: var(--ef-yellow); }
+.twolives { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.life { border-radius: 10px; padding: 16px 18px; border: 1px solid; }
+.life p { margin: 0; font-size: 16px; }
+.life h3 { font-size: 18px; }
+.life.diff { background: var(--ef-bg-blue); border-color: var(--ef-blue); } .life.diff h3 { color: var(--ef-blue); }
+.life.sess { background: var(--ef-bg-yellow); border-color: var(--ef-yellow); } .life.sess h3 { color: var(--ef-yellow); }
+
+/* ---------- Sequence ---------- */
+.seq text { font-size: 13.5px; }
+.seq .head rect { fill: var(--ef-well); stroke-width: 1.5; }
+.seq .head text { font-size: 15px; font-weight: 600; }
+.seq .life { stroke: var(--ef-bg4); stroke-width: 1.5; stroke-dasharray: 3 5; }
+.seq .msg { fill: none; stroke: var(--ef-grey2); stroke-width: 1.75; marker-end: url(#arr2); }
+.seq .ret { stroke-dasharray: 6 5; }
+.seq .lbl { fill: var(--ef-fg); }
+.seq .api { font-family: var(--mono); font-size: 12px; fill: var(--ef-text-faint); }
+.seq .band { fill: var(--ef-bg-dim); }
+.seq .bandt { font-size: 12.5px; fill: var(--ef-text-faint); }
+
+/* ---------- Crates ---------- */
+.layers { display: grid; gap: 10px; }
+.layer { display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: stretch; }
+.layer > span { font: 600 15px var(--serif); color: var(--ef-text-muted); padding-top: 12px; }
+.layer > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.crate { flex: 1 1 200px; text-align: left; font: inherit; color: var(--ef-fg); background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s; }
+.crate b { font: 600 14.5px var(--mono); display: block; }
+.crate small { color: var(--ef-text-muted); font-size: 13.5px; line-height: 1.4; display: block; margin-top: 3px; }
+.layers.picked .crate { opacity: .35; }
+.layers.picked .crate.sel { opacity: 1; border-color: var(--ef-green); background: var(--ef-bg-green); }
+.layers.picked .crate.dep { opacity: 1; border-color: var(--ef-blue); background: var(--ef-bg-blue); }
+.layers.picked .crate.usedby { opacity: 1; border-color: var(--ef-yellow); }
+
+/* ---------- Numbers ---------- */
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+th, td { text-align: left; padding: 11px 16px; border-top: 1px solid var(--ef-border); vertical-align: top; }
+thead th { background: var(--ef-surface-alt); border-top: 0; font-weight: 600; font-size: 14px; color: var(--ef-text-muted); }
+td.n { font-family: var(--mono); white-space: nowrap; }
+td small { color: var(--ef-text-muted); }
+.callout { margin-top: 20px; max-width: var(--measure); background: var(--ef-bg-yellow); border: 1px solid var(--ef-yellow); border-radius: 10px; padding: 14px 18px; }
+.callout b { color: var(--ef-yellow); display: block; margin-bottom: 2px; }
+.next { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.next a { display: block; flex: 1 1 280px; text-decoration: none; color: var(--ef-fg); background: var(--ef-surface); border: 1px solid var(--ef-border); border-radius: 10px; padding: 16px 18px; }
+.next a:hover { border-color: var(--ef-blue); }
+.next a b { color: var(--ef-link); display: block; font: 600 18px var(--serif); margin-bottom: 2px; }
+.next a span { color: var(--ef-text-muted); font-size: 15px; }
+
+@media (max-width: 820px) {
+  body { font-size: 16px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 40px; }
+  .jobs { grid-template-columns: 1fr; }
+  .jobs > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--ef-border); }
+  .reader, .reload, .twolives { grid-template-columns: minmax(0, 1fr); }
+  .reload .code, .win { overflow-x: auto; }
+  .pipe { grid-template-columns: 1fr 1fr; }
+  .pipe li + li::before { display: none; }
+  .layer { grid-template-columns: 1fr; gap: 4px; }
+  .stepper { grid-template-columns: 1fr 1fr; }
+  .stepper .say { grid-column: 1 / -1; grid-row: 1; }
+  .thread { margin-left: 14px; }
+  section { padding-top: 64px; }
+  section > h2 { font-size: 28px; }
+}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections">
+  <b><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 2 2 12M13 2 6 20M20 2 13 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg>Rain</b>
+  <a href="#what">What it does</a>
+  <a href="#parts">The parts</a>
+  <a href="#startup">Opening a review</a>
+  <a href="#reader">Drawing the diff</a>
+  <a href="#reload">Surviving a reload</a>
+  <a href="#agent">Working with an agent</a>
+  <a href="#crates">The code</a>
+  <a href="#numbers">Measured</a>
+</nav>
+
+<main>
+<section class="hero" id="top">
+  <div>
+    <h1>How Rain works</h1>
+    <p>Rain is a native desktop app for reviewing Git diffs. It runs <code>git diff</code> itself, draws very large diffs smoothly, and remembers your comments and what you have already read.</p>
+    <p class="muted">This page is the short, visual tour. It follows one review from the command line to the screen, then shows what happens when the code changes underneath you.</p>
+    <div class="cmd"><span>$ </span>rain HEAD main --merge-base</div>
+  </div>
+  <div class="win" role="img" aria-label="A Rain window showing a changed file with one removed line, two added lines, and a question thread answered by an agent.">
+    <div class="bar"><span class="path">src/voucher/apply.rs</span><span class="viewed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7.5 5.5 11 12 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Viewed</span></div>
+    <div class="ln"><i>21</i><i>21</i><b> </b><span>fn apply(v: &amp;Voucher, cart: &amp;mut Cart) {</span></div>
+    <div class="ln"><i>22</i><i>22</i><b> </b><span>    let amount = v.amount();</span></div>
+    <div class="ln del"><i>23</i><i></i><b>−</b><span>    cart.total -= <mark>amount</mark>;</span></div>
+    <div class="ln add"><i></i><i>23</i><b>+</b><span>    cart.total -= <mark>amount.min(cart.total)</mark>;</span></div>
+    <div class="ln add"><i></i><i>24</i><b>+</b><span>    cart.vouchers.push(v.id);</span></div>
+    <div class="ln"><i>24</i><i>25</i><b> </b><span>}</span></div>
+    <div class="thread">
+      <p><span class="who you">You</span><span class="kind">question</span><br>Can the total still go negative with two vouchers?</p>
+      <p><span class="who agent">Agent</span><br>No. Each one is clamped to what is left, so the second applies zero.</p>
+    </div>
+  </div>
+</section>
+
+<section id="what">
+  <h2>Three jobs</h2>
+  <p class="lede">Everything in Rain serves one of three jobs. The rest of this page takes them in order.</p>
+  <div class="jobs">
+    <div>
+      <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="4" width="22" height="20" rx="3" fill="none" stroke="var(--ef-green)" stroke-width="2"/><path d="M8 10h12M8 14h8M8 18h10" stroke="var(--ef-green)" stroke-width="2" stroke-linecap="round"/></svg>
+      <h3>Read</h3>
+      <p>Load a diff from Git, sort the files into a sensible reading order, and draw it without stalling, even at more than a million lines.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 4h14v20l-7-5-7 5z" fill="none" stroke="var(--ef-yellow)" stroke-width="2" stroke-linejoin="round"/></svg>
+      <h3>Remember</h3>
+      <p>Keep comments, viewed marks and your place in a session file, and keep them attached to the right lines when the code moves.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6h20v13H13l-5 4v-4H4z" fill="none" stroke="var(--ef-orange)" stroke-width="2" stroke-linejoin="round"/></svg>
+      <h3>Collaborate</h3>
+      <p>Let a coding agent drive the same window over a local HTTP server: write a brief, answer questions, jump to a line.</p>
+    </div>
+  </div>
+</section>
+
+<section id="parts">
+  <h2>The parts, and one review passing through them</h2>
+  <p>Rain is one process with a few threads. Step through a launch to see which parts talk to each other, and in what order.</p>
+  <figure class="map">
+    <div class="pad scrollx">
+    <svg viewBox="0 0 990 450" role="img" aria-labelledby="mapt mapd">
+      <title id="mapt">Rain system map</title>
+      <desc id="mapd">The CLI starts Git and the local server. Git feeds the loader thread. The loader hands files to the window and reconciles the shared session. The window, server and loader all share the session, which is saved to a file. An agent talks to the server over HTTP.</desc>
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#4f585e"/></marker>
+        <marker id="arr-s" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 0 5 10 10z" fill="#4f585e"/></marker>
+        <marker id="arr-on" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#d3c6aa"/></marker>
+        <marker id="arr-s-on" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 0 5 10 10z" fill="#d3c6aa"/></marker>
+      </defs>
+
+      <path class="edge" id="e-cli-git" d="M200 200H355V112"/>
+      <path class="edge" id="e-cli-server" d="M200 224H355V352"/>
+      <path class="edge" id="e-git-loader" d="M440 72H502"/>
+      <path class="edge" id="e-loader-window" d="M680 72H782"/>
+      <path class="edge both" id="e-loader-shared" d="M595 112V192"/>
+      <path class="edge both" id="e-window-shared" d="M875 112V232H688"/>
+      <path class="edge both" id="e-server-shared" d="M448 392H560V272"/>
+      <path class="edge both" id="e-agent-server" d="M208 392H262"/>
+      <path class="edge" id="e-shared-file" d="M630 264V392H782"/>
+
+      <text class="elabel" data-e="e-cli-git" x="212" y="192">start Git</text>
+      <text class="elabel" data-e="e-cli-server" x="212" y="244">start server</text>
+      <text class="elabel" data-e="e-git-loader" x="471" y="60" text-anchor="middle">patch</text>
+      <text class="elabel" data-e="e-loader-window" x="731" y="60" text-anchor="middle">files</text>
+      <text class="elabel" data-e="e-loader-shared" x="605" y="156">re-attach comments</text>
+      <text class="elabel" data-e="e-window-shared" x="780" y="222" text-anchor="middle">sync</text>
+      <text class="elabel" data-e="e-server-shared" x="504" y="382" text-anchor="middle">read, write</text>
+      <text class="elabel" data-e="e-agent-server" x="235" y="380" text-anchor="middle">HTTP</text>
+      <text class="elabel" data-e="e-shared-file" x="706" y="382" text-anchor="middle">load, save</text>
+
+      <g class="node n-cli" id="n-cli"><rect x="30" y="180" width="170" height="64" rx="8"/><text class="t" x="46" y="207">Command line</text><text class="s" x="46" y="227">picks the session</text></g>
+      <g class="node n-git" id="n-git"><rect x="270" y="40" width="170" height="64" rx="8"/><text class="t" x="286" y="67">Git</text><text class="s" x="286" y="87">git diff, child process</text></g>
+      <g class="node n-loader" id="n-loader"><rect x="510" y="40" width="170" height="64" rx="8"/><text class="t" x="526" y="67">Loader thread</text><text class="s" x="526" y="87">parse, order, hash</text></g>
+      <g class="node n-window" id="n-window"><rect x="790" y="40" width="170" height="64" rx="8"/><text class="t" x="806" y="67">Window</text><text class="s" x="806" y="87">draws the review</text></g>
+      <g class="node n-shared" id="n-shared"><rect x="510" y="200" width="170" height="64" rx="8"/><text class="t" x="526" y="227">Shared session</text><text class="s" x="526" y="247">behind one lock</text></g>
+      <g class="node n-server" id="n-server"><rect x="270" y="360" width="170" height="64" rx="8"/><text class="t" x="286" y="387">Local server</text><text class="s" x="286" y="407">loopback only</text></g>
+      <g class="node n-agent" id="n-agent"><rect x="30" y="360" width="170" height="64" rx="8"/><text class="t" x="46" y="387">Agent</text><text class="s" x="46" y="407">or any script</text></g>
+      <g class="node n-file" id="n-file"><rect x="790" y="360" width="170" height="64" rx="8"/><text class="t" x="806" y="387">Session file</text><text class="s" x="806" y="407">JSON on disk</text></g>
+    </svg>
+    </div>
+    <div class="stepper">
+      <button class="step" id="prev" type="button">Back</button>
+      <div class="say" aria-live="polite">
+        <span class="count" id="count"></span>
+        <h3 id="sayh"></h3>
+        <p id="sayp"></p>
+        <div class="dots" id="dots"></div>
+      </div>
+      <button class="step go" id="next" type="button">Next</button>
+    </div>
+  </figure>
+</section>
+
+<section id="startup">
+  <h2>Opening a review</h2>
+  <p>Git is the slow part of a large launch, and creating a window is not free either. Rain used to do them one after the other. It now starts Git first and builds the window while Git is still running.</p>
+  <figure class="lanes">
+    <div class="pad scrollx">
+    <svg viewBox="0 0 960 330" role="img" aria-labelledby="lt ld">
+      <title id="lt">Startup before and after starting Git early</title>
+      <desc id="ld">Before, Git started only after the window was set up, and the review was readable at 854 milliseconds. After, Git runs while the window is created, and the review is readable at 588 milliseconds.</desc>
+      <g>
+        <text class="h" x="20" y="30">Before</text>
+        <text class="lane" x="20" y="66">Window</text>
+        <text class="lane" x="20" y="104">Loader</text>
+        <rect class="ui" x="110" y="50" width="150" height="24" rx="4"/><text x="120" y="67">create window</text>
+        <rect class="idle" x="262" y="50" width="520" height="24" rx="4"/><text class="lane" x="272" y="67">loading screen</text>
+        <rect class="git" x="262" y="88" width="520" height="24" rx="4"/><text x="272" y="105">git diff, parse, order</text>
+        <rect class="inst" x="784" y="50" width="84" height="24" rx="4"/><text x="794" y="67">install</text>
+        <line class="end" x1="868" y1="40" x2="868" y2="120"/>
+        <text class="ms" x="876" y="88">854 ms</text>
+      </g>
+      <g transform="translate(0 150)">
+        <text class="h" x="20" y="30">After</text>
+        <text class="lane" x="20" y="66">Window</text>
+        <text class="lane" x="20" y="104">Loader</text>
+        <rect class="ui" x="110" y="50" width="150" height="24" rx="4"/><text x="120" y="67">create window</text>
+        <rect class="idle" x="262" y="50" width="284" height="24" rx="4"/><text class="lane" x="272" y="67">loading screen</text>
+        <rect class="git" x="110" y="88" width="436" height="24" rx="4"/><text x="120" y="105">git diff, parse, order</text>
+        <rect class="inst" x="548" y="50" width="84" height="24" rx="4"/><text x="558" y="67">install</text>
+        <line class="end" x1="632" y1="40" x2="632" y2="120"/>
+        <text class="ms" x="640" y="88">588 ms</text>
+      </g>
+      <line class="axis" x1="110" y1="296" x2="910" y2="296"/>
+      <g class="tick">
+        <text x="110" y="314" text-anchor="middle">0</text>
+        <text x="288" y="314" text-anchor="middle">200</text>
+        <text x="465" y="314" text-anchor="middle">400</text>
+        <text x="643" y="314" text-anchor="middle">600</text>
+        <text x="821" y="314" text-anchor="middle">800 ms</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Time from process launch to a readable review, on a 1.36-million-line test review. The two end points are measured medians of five launches each. The widths of the stages inside each lane are drawn for order, not to scale.</figcaption>
+  </figure>
+  <p style="margin-top:24px">While Git runs, the loader also does the bookkeeping that makes the review usable:</p>
+  <ul>
+    <li><b>Triage</b> sorts files into groups (changes, tests, moves, formatting-only, generated, lockfiles) and one reading order.</li>
+    <li><b>Hashing</b> fingerprints each file's changes, so a "viewed" mark can tell whether the file changed since you read it.</li>
+    <li><b>Folding</b> collapses huge and generated files before any rows are built, so they cost almost nothing until opened.</li>
+  </ul>
+</section>
+
+<section id="reader">
+  <h2>Drawing a million lines</h2>
+  <p>The window never builds a million line widgets. It keeps a compact list of rows and turns only the rows near your viewport into real interface elements.</p>
+  <figure>
+    <div class="pad">
+      <ul class="legend">
+        <li><i style="background:var(--ef-green)"></i>On screen</li>
+        <li><i style="background:var(--ef-yellow)"></i>Built just off screen, ready for the next scroll</li>
+        <li><i style="background:var(--ef-bg3)"></i>Known only as a 16-byte row record</li>
+      </ul>
+      <div class="reader">
+        <svg class="strip" id="strip" viewBox="0 0 220 300" role="img" aria-label="A tall column of rows with a small window of built rows that moves as you scroll."></svg>
+        <div>
+          <ol class="pipe">
+            <li><b>Files</b>Text and line records from the patch, shared, never copied.</li>
+            <li><b>Index</b>Where each old and new line number lives, stored as runs.</li>
+            <li><b>Rows</b>Headers, lines, split pairs and gaps, in order, with offsets.</li>
+            <li><b>Elements</b>Only the rows in and around the viewport.</li>
+          </ol>
+          <p class="muted" style="margin:16px 0 0;font-size:15.5px" id="stripsay"></p>
+        </div>
+        <label class="ctl">Scroll<input type="range" id="scroll" min="0" max="100" value="18" aria-label="Scroll position"></label>
+      </div>
+    </div>
+    <figcaption>The margin of pre-built rows is a quarter of the viewport. A wider margin was tried and cost more work per frame without making scrolling smoother.</figcaption>
+  </figure>
+  <p style="margin-top:24px">The same idea applies to colour. Syntax highlighting runs in chunks of 128 lines, only for what you are looking at, and a background worker fills in the rest. Word-level change marks are computed when a line is first drawn.</p>
+</section>
+
+<section id="reload">
+  <h2>What survives a reload</h2>
+  <p>A review has two lifetimes. Rain keeps them apart, which is why you can reload as often as you like without losing work.</p>
+  <div class="twolives">
+    <div class="life diff"><h3>The diff</h3><p>Rebuilt from Git whenever a commit lands or a file is edited. Nothing in it is precious.</p></div>
+    <div class="life sess"><h3>The session</h3><p>Your comments, viewed marks, notes and place. Saved to disk and carried across every rebuild.</p></div>
+  </div>
+  <p style="margin-top:24px">The link between them is an anchor: a file, a side and a line, plus a snapshot of the text. After a reload Rain finds each anchor again. Try it.</p>
+  <figure>
+    <div class="pad">
+      <div class="reload" id="reload">
+        <div class="code" id="rcode"></div>
+        <div>
+          <ul class="facts">
+            <li><span>Comment anchored at</span><b id="f-line">line 23</b></li>
+            <li><span>Thread and replies</span><b class="ok">kept</b></li>
+            <li><span>Viewed mark</span><b id="f-view" class="ok">still valid</b></li>
+          </ul>
+          <button class="step go" id="rbtn" type="button" style="margin-top:16px;width:100%">Reload after an edit</button>
+        </div>
+      </div>
+    </div>
+    <figcaption>Eight lines were added above the comment. Rain uses Git's own line maps to follow the line, and falls back to the saved text if the line was rewritten. The viewed mark is a hash of the file's changes, so it expires when those changes differ.</figcaption>
+  </figure>
+  <p style="margin-top:24px">If the line is gone, the thread is not deleted. It is marked outdated or orphaned with a reason, and stays in the conversation list.</p>
+</section>
+
+<section id="agent">
+  <h2>Working with an agent</h2>
+  <p>The window runs a small HTTP server that listens only on this machine. A coding agent, or any script, uses it to read and change the same session you see. Every command line subcommand is a thin wrapper over one of these routes.</p>
+  <figure class="seq">
+    <div class="pad scrollx">
+    <svg viewBox="0 0 960 470" role="img" aria-labelledby="st sd">
+      <title id="st">A question answered by an agent</title>
+      <desc id="sd">The agent posts a brief. The reviewer asks a question on a line. The agent, waiting on the events route, receives it, posts a reply, and the window shows the answer.</desc>
+      <defs><marker id="arr2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9da9a0"/></marker></defs>
+      <rect class="band" x="0" y="78" width="960" height="92"/>
+      <rect class="band" x="0" y="270" width="960" height="186"/>
+      <text class="bandt" x="16" y="98">Before you start</text>
+      <text class="bandt" x="16" y="190">You ask</text>
+      <text class="bandt" x="16" y="290">The agent answers</text>
+      <g class="head">
+        <rect x="150" y="16" width="140" height="42" rx="8" stroke="var(--ef-yellow)"/><text x="220" y="43" text-anchor="middle">You</text>
+        <rect x="350" y="16" width="140" height="42" rx="8" stroke="var(--ef-green)"/><text x="420" y="43" text-anchor="middle">Window</text>
+        <rect x="550" y="16" width="140" height="42" rx="8" stroke="var(--ef-aqua)"/><text x="620" y="43" text-anchor="middle">Local server</text>
+        <rect x="750" y="16" width="140" height="42" rx="8" stroke="var(--ef-orange)"/><text x="820" y="43" text-anchor="middle">Agent</text>
+      </g>
+      <path class="life" d="M220 58V456M420 58V456M620 58V456M820 58V456"/>
+
+      <path class="msg" d="M820 120H628"/><text class="lbl" x="724" y="110" text-anchor="middle">writes a brief</text><text class="api" x="724" y="138" text-anchor="middle">PUT /api/brief</text>
+      <path class="msg" d="M620 150H428"/><text class="lbl" x="524" y="142" text-anchor="middle">wakes the window</text>
+
+      <path class="msg" d="M220 216H412"/><text class="lbl" x="316" y="206" text-anchor="middle">asks on line 23</text>
+      <path class="msg" d="M820 240H628"/><text class="lbl" x="724" y="230" text-anchor="middle">waits for events</text><text class="api" x="724" y="256" text-anchor="middle">GET /api/events</text>
+
+      <path class="msg ret" d="M620 312H812"/><text class="lbl" x="716" y="302" text-anchor="middle">here is a question</text>
+      <path class="msg" d="M820 360H628"/><text class="lbl" x="724" y="350" text-anchor="middle">posts the reply</text><text class="api" x="724" y="376" text-anchor="middle">POST /api/comment-imports</text>
+      <path class="msg" d="M620 410H428"/><text class="lbl" x="524" y="400" text-anchor="middle">thread updates</text>
+      <path class="msg" d="M420 440H228"/><text class="lbl" x="324" y="430" text-anchor="middle">you see the answer</text>
+    </svg>
+    </div>
+    <figcaption>Both sides change the session through the same lock and version counter, so neither overwrites the other. Opening the same session again reuses the window that already has it.</figcaption>
+  </figure>
+</section>
+
+<section id="crates">
+  <h2>Where the code lives</h2>
+  <p>Sixteen crates in four layers. The window and the server do not depend on each other; the command line wires them together. Select a crate to see what it uses and what uses it.</p>
+  <figure>
+    <div class="pad">
+      <ul class="legend">
+        <li><i style="background:var(--ef-green)"></i>Selected</li>
+        <li><i style="background:var(--ef-blue)"></i>It uses these</li>
+        <li><i style="border:2px solid var(--ef-yellow);background:none"></i>These use it</li>
+      </ul>
+      <div class="layers" id="layers"></div>
+    </div>
+  </figure>
+</section>
+
+<section id="numbers">
+  <h2>What was measured</h2>
+  <p>The recent performance work was measured on two generated reviews: a large one of 61,325 lines and an extra-large one of 1,361,361 lines. These are the results that held up when recomputed from the raw records.</p>
+  <figure>
+    <div class="scrollx">
+    <table>
+      <thead><tr><th>Change</th><th>Before</th><th>After</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>Start Git before the window exists</td><td class="n">854 ms</td><td class="n">588 ms</td><td>Launch to a readable extra-large review. <small>Five launches per build.</small></td></tr>
+        <tr><td>Borrow patch lines instead of copying them</td><td class="n">43.9 ms</td><td class="n">38.3 ms</td><td>Parsing a million-line patch. <small>Faster in 11 of 11 rounds.</small></td></tr>
+        <tr><td>Fold large files before building rows</td><td class="n">181.5 MiB</td><td class="n">156.3 MiB</td><td>Memory when the extra-large review opens. <small>The saving shrinks to 17.7 MiB once the largest file is expanded.</small></td></tr>
+        <tr><td>Search forward through line ends</td><td class="n">6.06 ms</td><td class="n">5.23 ms</td><td>A common-letter search through to the next frame. <small>Most of that time is the frame, not the search.</small></td></tr>
+      </tbody>
+    </table>
+    </div>
+  </figure>
+  <div class="callout"><b>Read these with care</b>One machine, warm caches, scripted input. On the smaller review the startup gain is within run-to-run noise. Scrolling smoothness did not change in a way the test could detect.</div>
+  <div class="next">
+    <a href="architecture/index.html"><b>Engineering guide</b><span>The detailed reference: every boundary, data model, route and source link.</span></a>
+    <a href="architecture/comparison.html"><b>Performance findings</b><span>The benchmarks behind the table above, with interactive charts.</span></a>
+  </div>
+</section>
+</main>
+
+<script>
+// ---- System map stepper ----
+const steps = [
+  { h: 'You run a command', p: 'The command line works out which session this is and loads its saved comments and viewed marks from disk. If a window for that session is already open, it hands your request to that window and exits.',
+    n: ['cli', 'shared', 'file'], e: [['shared-file', 1]] },
+  { h: 'Git and the server start first', p: 'Before any window exists, Rain starts the local server and launches Git on a background thread. The window is created while Git is already working.',
+    n: ['cli', 'git', 'server', 'loader'], e: [['cli-git'], ['cli-server']] },
+  { h: 'The loader reads the patch', p: 'Git streams the diff. The loader parses it as it arrives, sorts files into a reading order, and fingerprints each file. None of this touches the window thread.',
+    n: ['git', 'loader'], e: [['git-loader']] },
+  { h: 'Old comments find their lines', p: 'Your saved threads point at lines in an earlier version. The loader works out where those lines are now, on a copy, then merges the result into the shared session.',
+    n: ['loader', 'shared'], e: [['loader-shared']] },
+  { h: 'The window installs the review', p: 'The loader sends one message with everything. The window swaps it in during a single frame and the review becomes readable.',
+    n: ['loader', 'window'], e: [['loader-window']] },
+  { h: 'You review', p: 'Comments, viewed marks and your reading position go into the shared session. A saver writes it to disk a moment later, so closing the window loses nothing.',
+    n: ['window', 'shared', 'file'], e: [['window-shared'], ['shared-file']] },
+  { h: 'An agent joins in', p: 'An agent reads and writes the same session through the local server. Each change bumps a version number, which wakes the window so it redraws with the new reply.',
+    n: ['agent', 'server', 'shared', 'window'], e: [['agent-server'], ['server-shared'], ['window-shared', 1]] },
+];
+const $ = id => document.getElementById(id);
+let at = 0;
+const dots = $('dots');
+steps.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.h);
+  b.onclick = () => show(i);
+  dots.append(b);
+});
+function show(i) {
+  at = Math.max(0, Math.min(steps.length - 1, i));
+  const s = steps[at];
+  document.querySelectorAll('.map .node').forEach(n => n.classList.toggle('on', s.n.includes(n.id.slice(2))));
+  document.querySelectorAll('.map .edge').forEach(e => {
+    const hit = s.e.find(x => 'e-' + x[0] === e.id);
+    e.classList.toggle('on', !!hit);
+    e.classList.toggle('rev', !!(hit && hit[1]));
+  });
+  document.querySelectorAll('.map .elabel').forEach(t => t.classList.toggle('on', s.e.some(x => 'e-' + x[0] === t.dataset.e)));
+  $('count').textContent = 'Step ' + (at + 1) + ' of ' + steps.length;
+  $('sayh').textContent = s.h;
+  $('sayp').textContent = s.p;
+  $('prev').disabled = at === 0;
+  $('next').textContent = at === steps.length - 1 ? 'Restart' : 'Next';
+  [...dots.children].forEach((d, j) => d.classList.toggle('on', j === at));
+}
+$('prev').onclick = () => show(at - 1);
+$('next').onclick = () => show(at === steps.length - 1 ? 0 : at + 1);
+show(0);
+
+// ---- Virtual list ----
+const strip = $('strip'), NS = 'http://www.w3.org/2000/svg';
+const ROWS = 56, VIEW = 8, MARGIN = 2;
+const rects = [];
+for (let i = 0; i < ROWS; i++) {
+  const r = document.createElementNS(NS, 'rect');
+  r.setAttribute('x', 8); r.setAttribute('y', 6 + i * 5.15); r.setAttribute('width', 96 - (i * 37 % 41)); r.setAttribute('height', 3.4); r.setAttribute('rx', 1.2);
+  r.setAttribute('class', 'r');
+  strip.append(r); rects.push(r);
+}
+const vp = document.createElementNS(NS, 'rect');
+vp.setAttribute('class', 'vp'); vp.setAttribute('x', 3); vp.setAttribute('width', 110); vp.setAttribute('rx', 3);
+strip.append(vp);
+const mk = (y, t) => { const e = document.createElementNS(NS, 'text'); e.setAttribute('x', 124); e.textContent = t; strip.append(e); return e; };
+const tView = mk(0, 'your viewport'), tTop = mk(0, 'margin'), tBot = mk(0, 'margin');
+function scrollTo(v) {
+  const first = Math.round(v / 100 * (ROWS - VIEW));
+  rects.forEach((r, i) => {
+    const inView = i >= first && i < first + VIEW;
+    const near = i >= first - MARGIN && i < first + VIEW + MARGIN;
+    r.setAttribute('class', 'r' + (inView ? ' v' : near ? ' m' : ''));
+  });
+  const y = 6 + first * 5.15 - 2.6;
+  vp.setAttribute('y', y); vp.setAttribute('height', VIEW * 5.15 + 1.6);
+  tView.setAttribute('y', y + VIEW * 5.15 / 2 + 5);
+  tTop.setAttribute('y', Math.max(12, y - 4)); tTop.style.display = first >= MARGIN ? '' : 'none';
+  tBot.setAttribute('y', Math.min(296, y + VIEW * 5.15 + 15)); tBot.style.display = first + VIEW + MARGIN <= ROWS ? '' : 'none';
+  const built = Math.min(ROWS, first + VIEW + MARGIN) - Math.max(0, first - MARGIN);
+  $('stripsay').textContent = built + ' of ' + ROWS + ' rows are built here. In the real app it is about a screenful out of as many as 1.36 million lines.';
+}
+$('scroll').oninput = e => scrollTo(+e.target.value);
+scrollTo(18);
+
+// ---- Reload demo ----
+const base = [
+  [20, ''], [21, 'fn apply(v: &Voucher, cart: &mut Cart) {'], [22, '    let amount = v.amount();'],
+  [23, '    cart.total -= amount.min(cart.total);', 1], [24, '    cart.vouchers.push(v.id);'], [25, '}'],
+];
+const added = ['/// Applies one voucher to the cart.', '///', '/// The discount never exceeds what is', '/// left to pay, so stacking vouchers', '/// cannot push the total below zero.', '#[inline]', '#[must_use]', ''];
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function drawReload(after) {
+  const shift = after ? added.length : 0;
+  let h = '<div class="row"><i>19</i><span>use crate::cart::Cart;</span></div>';
+  h += '<div class="ins"><div>' + added.map((t, i) => '<div class="row new"><i>' + (20 + i) + '</i><span>' + esc(t) + ' </span></div>').join('') + '</div></div>';
+  for (const [n, t, hit] of base) {
+    h += '<div class="row' + (hit ? ' hit' : '') + '"><i>' + (n + shift) + '</i><span>' + esc(t) + ' </span></div>';
+    if (hit) h += '<div class="note"><b style="color:var(--ef-yellow)">You</b> Can the total still go negative with two vouchers?</div>';
+  }
+  $('rcode').innerHTML = h;
+}
+let after = false;
+drawReload(false);
+$('rbtn').onclick = () => {
+  after = !after;
+  if (after) { drawReload(true); requestAnimationFrame(() => $('reload').classList.add('after')); }
+  else { $('reload').classList.remove('after'); drawReload(false); }
+  $('f-line').textContent = after ? 'line 23 → 31' : 'line 23';
+  $('f-view').textContent = after ? 'expired, file changed' : 'still valid';
+  $('f-view').className = after ? 'warn' : 'ok';
+  $('rbtn').textContent = after ? 'Undo the edit' : 'Reload after an edit';
+};
+
+// ---- Crate layers ----
+const crates = {
+  'rain': ['Entry', 'The executable. Hands off to the command line.', ['rain-cli']],
+  'rain-cli': ['Entry', 'Arguments, session reuse, background launch, HTTP client.', ['rain-core', 'rain-comments', 'rain-overview', 'rain-server', 'rain-app']],
+  'rain-app': ['Surfaces', 'The window: loader, input, feature state and views.', ['rain-core', 'rain-git', 'rain-diffview', 'rain-syntax', 'rain-comments', 'rain-tree', 'rain-diagram', 'rain-overview', 'rain-lab', 'rain-triage', 'rain-ask']],
+  'rain-server': ['Surfaces', 'Loopback routes, the session lock, shutdown.', ['rain-core', 'rain-comments', 'rain-overview']],
+  'rain-diffview': ['Features', 'Row index, virtual list, selection, split pairing.', ['rain-core']],
+  'rain-comments': ['Features', 'Threads, imports, re-anchoring, saving.', ['rain-core']],
+  'rain-triage': ['Features', 'Grouping, risk and a stable reading order.', ['rain-core', 'rain-git', 'rain-overview']],
+  'rain-overview': ['Features', 'Brief checks, overview validation, coverage.', ['rain-core']],
+  'rain-tree': ['Features', 'The file list: metadata, filtering, icons.', ['rain-core']],
+  'rain-ask': ['Features', 'Prompt context and redaction for inline questions.', ['rain-core']],
+  'rain-diagram': ['Features', 'Native graph layout and drawing for the Map.', ['rain-core']],
+  'rain-lab': ['Features', 'Animated diagrams of a change.', ['rain-core', 'rain-diagram', 'rain-overview']],
+  'rain-syntax': ['Features', 'Highlighting engines and colours.', []],
+  'rain-git': ['Foundation', 'Git processes, the patch parser, line maps, watches.', ['rain-core']],
+  'rain-core': ['Foundation', 'Shared models, commands, hashing, move detection.', []],
+  'xtask': ['Foundation', 'Development commands for fixtures and icons.', []],
+};
+const layers = $('layers');
+for (const name of ['Entry', 'Surfaces', 'Features', 'Foundation']) {
+  const row = document.createElement('div'); row.className = 'layer';
+  const label = document.createElement('span'); label.textContent = name;
+  const box = document.createElement('div');
+  for (const [c, [layer, role]] of Object.entries(crates)) {
+    if (layer !== name) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'crate'; b.dataset.c = c; b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = '<b>' + c + '</b><small>' + role + '</small>';
+    b.onclick = () => pick(b.classList.contains('sel') ? null : c);
+    box.append(b);
+  }
+  row.append(label, box); layers.append(row);
+}
+function pick(c) {
+  layers.classList.toggle('picked', !!c);
+  layers.querySelectorAll('.crate').forEach(b => {
+    const n = b.dataset.c;
+    b.classList.toggle('sel', n === c);
+    b.setAttribute('aria-pressed', n === c);
+    b.classList.toggle('dep', !!c && crates[c][2].includes(n));
+    b.classList.toggle('usedby', !!c && crates[n][2].includes(c));
+  });
+}
+
+// ---- Nav highlight ----
+const links = [...document.querySelectorAll('nav.top a')];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) links.forEach(l => l.classList.toggle('here', l.getAttribute('href') === '#' + e.target.id));
+}), { rootMargin: '-30% 0px -60% 0px' });
+document.querySelectorAll('main section[id]').forEach(s => io.observe(s));
+</script>
+</body>
+</html>
