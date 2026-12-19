@@ -179,6 +179,10 @@ fn the_start_card_says_how_long_and_my_pass_first_is_on() {
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!rt.state.layout.is_open(Overlay::Tour), "Skip to the reader");
     assert!(!rt.state.tour.resumable);
+    press(&mut rt, key("T"), shift());
+    click(&mut rt, "tour-skip");
+    assert!(!rt.state.tour_open());
+    assert!(!rt.state.tour.resumable);
 }
 
 #[test]
@@ -498,6 +502,7 @@ fn a_highlight_with_a_step_opens_the_tour_at_that_step() {
     let spot = rt.state.active().spotlight().cloned().unwrap();
     assert_eq!((spot.lines, spot.step), ((27, 29), Some((2, 5))));
     assert_eq!(spot.side, Side::New, "a matching Brief step keeps its side");
+    assert_eq!(button_text(&rt, "tour-cite").0, "VoucherService.cs:27-29");
     assert!(in_top_third(&rt));
 
     rt.state.shared.push_request(UiRequest::Highlight {

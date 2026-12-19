@@ -3,10 +3,10 @@
 //! reader stays usable.
 
 use rune::{Cursor, El, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, Checkbox, Kit};
+use rune_kit::{Checkbox, Kit};
 
 use super::icons;
-use super::ui::{Activate, outline, sr};
+use super::ui::{Activate, outline, sentence, sr};
 use super::{STATUS_HEIGHT, TOOLBAR_HEIGHT, muted};
 use crate::app::{App, FoundBy, TourStage};
 use crate::theme::{TYPE, radius};
@@ -14,7 +14,6 @@ use crate::theme::{TYPE, radius};
 const CARD_W: f32 = 440.0;
 /// Room at the right for the diff's overview ruler.
 const RULER_CLEAR: f32 = 30.0;
-const STATUS_H: f32 = STATUS_HEIGHT;
 
 /// The card, with the reader's toasts stacked above it so neither covers the other.
 pub(super) fn tour(s: &App, k: &Kit) -> Option<El> {
@@ -33,7 +32,7 @@ pub(super) fn tour(s: &App, k: &Kit) -> Option<El> {
         .h_full()
         .gap(12.0)
         .pt(TOOLBAR_HEIGHT + 8.0)
-        .pb(STATUS_H + 12.0)
+        .pb(STATUS_HEIGHT + 12.0)
         .pr(RULER_CLEAR)
         .items_end()
         .justify_end();
@@ -57,34 +56,21 @@ pub(super) fn tour(s: &App, k: &Kit) -> Option<El> {
     Some(layer)
 }
 
-fn heading(t: impl Into<String>, k: &Kit) -> El {
-    text(t.into())
+fn heading(t: impl rune::IntoTextStr, k: &Kit) -> El {
+    text(t)
         .font(rune::tok::TextStyle::new(15.0, 600.0).lh(22.0))
         .color(k.c.text_base)
         .wrap()
 }
 
-fn body(t: impl Into<String>, k: &Kit) -> El {
-    text(t.into()).font(k.ty.ui).color(k.c.text_base).wrap()
-}
-
-/// The step's place, `2 / 6`, in the accent.
-fn pill(t: impl Into<String>, key: &str, k: &Kit) -> El {
+fn primary(key: &'static str, label: impl Into<String>, k: &Kit) -> El {
+    let label = label.into();
     let (_, r) = sr(k);
-    text(t.into()).key(key.to_owned()).font(TYPE.label).color(r.accent)
-}
-
-/// The card's one filled action (`Contrast`), else an outlined one.
-fn button(label: &str, key: &str, variant: ButtonVariant, k: &Kit, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    let (_, r) = sr(k);
-    if variant != ButtonVariant::Contrast {
-        return outline(key.to_owned(), label.to_owned(), None, 26.0, k).on_activate_tx(f);
-    }
     k.interactive_with(
         row()
-            .key(key.to_owned())
+            .key(key)
             .role("button")
-            .label(label.to_owned())
+            .label(label.clone())
             .h(26.0)
             .px(10.0)
             .center()
@@ -92,32 +78,46 @@ fn button(label: &str, key: &str, variant: ButtonVariant, k: &Kit, f: impl Fn(&m
             .fill(r.accent)
             .cursor(Cursor::Pointer)
             .focusable(true)
-            .child(text(label.to_owned()).font(TYPE.small).color(r.on_accent).a11y_hidden()),
+            .child(text(label).font(TYPE.small).color(r.on_accent).a11y_hidden()),
         k.c.contrast_hover,
         k.c.contrast_pressed,
     )
     .press_scale(0.97)
-    .on_activate_tx(f)
 }
 
 fn start(s: &App, k: &Kit) -> El {
     let n = s.tour_step_count();
     let title = s
         .brief_doc()
-        .map(|d| d.title.clone())
+        .map(|d| d.title.as_str())
         .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| "The brief".into());
+        .unwrap_or("The brief");
     let resume = s.tour.step > 0 && s.tour.step < n && !s.tour.understood.is_empty();
-    let mut c = col()
+    let go = if resume {
+        format!("Resume at {}/{n}", s.tour.step + 1)
+    } else {
+        "Start".to_owned()
+    };
+    let actions = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(primary("tour-begin", go, k).on_activate_tx(App::begin_tour))
+        .child(outline("tour-skip", "Skip to the reader", None, 26.0, k).on_activate(|s| {
+            s.leave_tour();
+        }));
+    col()
         .key("tour-start")
         .w_full()
         .gap(8.0)
         .child(heading(format!("Tour · {title}"), k))
         .child(muted(format!("{n} steps · ~{} min", s.tour_minutes()), k).key("tour-length"))
-        .child(body(
-            "Each step points at a range of the code; the rest of the diff dims while you read it.",
-            k,
-        ))
+        .child(
+            text("Each step points at a range of the code; the rest of the diff dims while you read it.")
+                .font(k.ty.ui)
+                .color(k.c.text_base)
+                .wrap(),
+        )
         .child(
             Checkbox::new(s.tour.my_pass_first)
                 .label("My pass first")
@@ -131,20 +131,8 @@ fn start(s: &App, k: &Kit) -> El {
                 k,
             )
             .wrap(),
-        );
-    let mut actions = row().w_full().gap(8.0).items_center();
-    let go = if resume {
-        format!("Resume at {}/{n}", s.tour.step + 1)
-    } else {
-        "Start".to_owned()
-    };
-    actions = actions
-        .child(button(&go, "tour-begin", ButtonVariant::Contrast, k, |s, tx| s.begin_tour(tx)))
-        .child(button("Skip to the reader", "tour-skip", ButtonVariant::Ghost, k, |s, _| {
-            s.leave_tour();
-        }));
-    c = c.child(actions);
-    c
+        )
+        .child(actions)
 }
 
 fn step(s: &App, k: &Kit) -> Option<El> {
@@ -155,7 +143,11 @@ fn step(s: &App, k: &Kit) -> Option<El> {
     } else {
         format!("{}/{}", i + 1, s.tour_step_count())
     };
-    let mut count = row().gap(8.0).items_center().child(pill(place, "tour-count", k));
+    let (_, r) = sr(k);
+    let mut count = row()
+        .gap(8.0)
+        .items_center()
+        .child(text(place).key("tour-count").font(TYPE.label).color(r.accent));
     if s.tour.understood.contains(&i) && !v.live {
         count = count.child(muted("understood", k));
     }
@@ -187,20 +179,19 @@ fn step(s: &App, k: &Kit) -> Option<El> {
             col()
                 .key("tour-text")
                 .w_full()
-                .child(super::overview::md_body(s, "tour", &sentences(&v.text, 3), k)),
+                .child(super::overview::md_body(s, "tour", sentences(&v.text, 3), k)),
         );
     }
-    let chip = match &v.at {
+    let chip = match v.at {
         Some(a) => {
-            let spec = format!("{}:{}-{}", a.key, a.lines.0, a.lines.1);
-            let label = rain_overview::brief::cite_labels(&[spec.as_str()], &s.keys).remove(0);
+            let label = rain_overview::brief::cite_label(&a.key, Some(a.lines), &s.keys);
             let cite = rain_core::brief::Cite {
                 path: a.key.clone(),
                 lines: Some(a.lines),
                 side: Some(a.side),
                 ..Default::default()
             };
-            super::overview::cite_chip(label, a.key.clone(), Some(a.key.clone()), &cite, "tour-cite".into(), k)
+            super::overview::cite_chip(label, a.key.clone(), Some(a.key), &cite, "tour-cite".into(), k)
         }
         None => muted(format!("{} is not in this diff", v.cite.path), k)
             .wrap()
@@ -208,7 +199,9 @@ fn step(s: &App, k: &Kit) -> Option<El> {
     };
     c = c.child(row().w_full().gap(6.0).flex_wrap().child(chip));
     c = c.child(findings(s, i, k));
-    let mut nav = row()
+    let action = sentence(s.tour_space_does());
+    let help = format!("{action}  Space");
+    let nav = row()
         .w_full()
         .gap(6.0)
         .items_center()
@@ -217,25 +210,18 @@ fn step(s: &App, k: &Kit) -> Option<El> {
             "tour-prev",
             rain_core::Command::PrevHunk,
             k,
-            |s, tx| s.tour_prev(tx),
+            App::tour_prev,
         ))
-        .child(el().grow(1.0));
-    let primary = capitalized(s.tour_space_does());
-    nav = nav
-        .child(button(&primary, "tour-space", ButtonVariant::Contrast, k, |s, tx| s.tour_space(tx)).help(format!("{primary}  Space")))
+        .child(el().grow(1.0))
+        .child(primary("tour-space", action, k).on_activate_tx(App::tour_space).help(help))
         .child(nav_button(
             Nav::Forward("Next", "Next step, not marked understood"),
             "tour-next",
             rain_core::Command::NextHunk,
             k,
-            |s, tx| s.tour_next(tx),
+            App::tour_next,
         ));
     Some(c.child(nav))
-}
-
-fn capitalized(t: &str) -> String {
-    let mut c = t.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// A nav button's label, tooltip and which side its chevron sits on.
@@ -245,7 +231,7 @@ enum Nav {
 }
 
 /// An outlined nav button with a chevron; its key lives in the tooltip only.
-fn nav_button(nav: Nav, key: &str, cmd: rain_core::Command, k: &Kit, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+fn nav_button(nav: Nav, key: &'static str, cmd: rain_core::Command, k: &Kit, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let (surf, _) = sr(k);
     let (label, help, back) = match nav {
         Nav::Back(l, h) => (l, h, true),
@@ -254,7 +240,7 @@ fn nav_button(nav: Nav, key: &str, cmd: rain_core::Command, k: &Kit, f: impl Fn(
     let chev = icons::draw(if back { &icons::CHEV_L } else { &icons::CHEV_R }, 14.0, k.c.text_muted);
     let word = text(label).font(TYPE.small).color(k.c.text_base).a11y_hidden();
     let b = row()
-        .key(key.to_owned())
+        .key(key)
         .role("button")
         .label(label)
         .help(crate::keys::tip(help, cmd))
@@ -382,28 +368,29 @@ fn end(s: &App, k: &Kit) -> El {
                 "tour-back",
                 rain_core::Command::PrevHunk,
                 k,
-                |s, tx| s.tour_prev(tx),
+                App::tour_prev,
             ))
             .child(el().grow(1.0))
             .child(
-                button("Close", "tour-close", ButtonVariant::Contrast, k, |s, _| {
-                    s.leave_tour();
-                })
-                .help(crate::keys::tip("Close the tour", rain_core::Command::NextHunk)),
+                primary("tour-close", "Close", k)
+                    .on_activate(|s| {
+                        s.leave_tour();
+                    })
+                    .help(crate::keys::tip("Close the tour", rain_core::Command::NextHunk)),
             ),
     )
 }
 
 /// The first `n` sentences of `t`.
-fn sentences(t: &str, n: usize) -> String {
+fn sentences(t: &str, n: usize) -> &str {
     let mut count = 0;
     for (i, c) in t.char_indices() {
         if matches!(c, '.' | '!' | '?') && t[i + 1..].starts_with(char::is_whitespace) {
             count += 1;
             if count == n {
-                return t[..=i].to_owned();
+                return &t[..=i];
             }
         }
     }
-    t.to_owned()
+    t
 }
