@@ -823,9 +823,9 @@ pub fn note_body(a: &NoteAdd, body: &str) -> Value {
 
 /// Gives every note object in `v` (one note or an array) `author` unless it names one.
 pub fn with_default_author(mut v: Value, author: &str) -> Value {
-    let notes: Vec<&mut Value> = match &mut v {
-        Value::Array(items) => items.iter_mut().collect(),
-        one => vec![one],
+    let notes = match &mut v {
+        Value::Array(items) => items.as_mut_slice(),
+        one => std::slice::from_mut(one),
     };
     for n in notes {
         if let Value::Object(o) = n
@@ -837,16 +837,16 @@ pub fn with_default_author(mut v: Value, author: &str) -> Value {
     v
 }
 
-fn note_add(a: NoteAdd, port: u16) -> Result<String, String> {
-    let payload = match &a.json {
+fn note_add(mut a: NoteAdd, port: u16) -> Result<String, String> {
+    let payload = match a.json.take() {
         Some(j) => {
-            let text = text_arg(Some(j.clone()), "note JSON")?;
+            let text = text_arg(Some(j), "note JSON")?;
             let v: Value = serde_json::from_str(&text).map_err(|_| "Invalid note JSON".to_owned())?;
-            rain_comments::notes::from_value(v.clone())?;
+            rain_comments::notes::validate(&v)?;
             with_default_author(v, a.author.as_deref().unwrap_or("claude"))
         }
         None => {
-            let body = text_arg(a.body.clone(), "the note text")?;
+            let body = text_arg(a.body.take(), "the note text")?;
             if body.trim().is_empty() {
                 return Err("The note text is empty".into());
             }
