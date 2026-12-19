@@ -1,7 +1,6 @@
 //! `GET /api/review`, `GET /api/review/:n`, `POST /api/review`: finished review rounds.
 
-use rain_core::session::ThreadOutcome;
-use rain_core::{EventKind, ReviewRound, Session, Verdict};
+use rain_core::{EventKind, Verdict};
 use serde_json::{Value, json};
 use tiny_http::Method;
 
@@ -25,37 +24,6 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
         (Method::Post, "/api/review") => post(ctx, r.body),
         _ => return None,
     })
-}
-
-/// The round a submit records: the verdict and summary given, and the session as it is now.
-pub(crate) fn round_now(s: &Session, verdict: Verdict, summary: String) -> ReviewRound {
-    ReviewRound {
-        n: s.round(),
-        at: rain_comments::clock::now_iso(),
-        verdict,
-        summary,
-        shas: s.repos.clone(),
-        viewed: s.viewed.clone(),
-        dispositions: s
-            .threads
-            .iter()
-            .filter(|t| t.disposition.is_some() || !t.is_open())
-            .map(|t| ThreadOutcome {
-                thread: t.id.clone(),
-                disposition: t.disposition,
-                state: t.state,
-                dismiss_reason: t.dismiss_reason,
-            })
-            .collect(),
-        questions_open: s
-            .threads
-            .iter()
-            .filter(|t| t.is_open() && t.kind() == rain_core::ThreadKind::Question)
-            .map(|t| t.id.clone())
-            .collect(),
-        drafts_unsent: s.drafts.len(),
-        accepted: s.accepted.clone(),
-    }
 }
 
 /// `{"verdict","summary"?,"target"?}` → appends a round; Finish review from the API. `target`
@@ -87,10 +55,8 @@ fn post(ctx: &Ctx, body: &str) -> Reply {
             ),
         );
     }
-    let round = round_now(&s, verdict, summary);
-    let n = round.n;
-    s.rounds.push(round);
-    s.version += 1;
+    let accepted = s.accepted.clone();
+    let n = rain_comments::ops::submit_review(&mut s, verdict, summary, accepted);
     let saved = ctx.save(&s);
     drop(s);
     ctx.write(saved);

@@ -4,8 +4,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use rain_core::session::ThreadOutcome;
-use rain_core::{Event, EventKind, FileDiff, FileDiffBuilder, FileTag, ReviewRound, Session, Side, ThreadKind, Verdict};
+use rain_core::{Event, EventKind, FileDiff, FileDiffBuilder, FileTag, ReviewRound, Side, ThreadKind, Verdict};
 use rain_diffview::DiffState;
 use rune::{TextEdit, Tx};
 
@@ -198,11 +197,8 @@ impl App {
         }
         let summary = self.review.summary.text.trim().to_owned();
         let round = self.mutate(|s| {
-            let r = round_record(s, verdict, summary);
-            let n = r.n;
-            s.rounds.push(r);
-            s.version += 1;
-            n
+            let accepted = s.accepted.iter().filter(|a| !a.undone).cloned().collect();
+            rain_comments::ops::submit_review(s, verdict, summary, accepted)
         });
         self.shared.push_event(Event {
             at: rain_comments::clock::now_iso(),
@@ -405,37 +401,6 @@ impl App {
             self.review.lens = None;
         }
         gone
-    }
-}
-
-/// The round a submit records: the verdict and summary given, and the session as it is now.
-pub fn round_record(s: &Session, verdict: Verdict, summary: String) -> ReviewRound {
-    ReviewRound {
-        n: s.round(),
-        at: rain_comments::clock::now_iso(),
-        verdict,
-        summary,
-        shas: s.repos.clone(),
-        viewed: s.viewed.clone(),
-        dispositions: s
-            .threads
-            .iter()
-            .filter(|t| t.disposition.is_some() || !t.is_open())
-            .map(|t| ThreadOutcome {
-                thread: t.id.clone(),
-                disposition: t.disposition,
-                state: t.state,
-                dismiss_reason: t.dismiss_reason,
-            })
-            .collect(),
-        questions_open: s
-            .threads
-            .iter()
-            .filter(|t| t.is_open() && t.kind() == ThreadKind::Question)
-            .map(|t| t.id.clone())
-            .collect(),
-        drafts_unsent: s.drafts.len(),
-        accepted: s.accepted.iter().filter(|a| !a.undone).cloned().collect(),
     }
 }
 

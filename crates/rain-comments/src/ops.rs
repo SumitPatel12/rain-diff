@@ -5,13 +5,49 @@ use std::collections::HashMap;
 use rain_core::brief::BriefDoc;
 use rain_core::comments::{BRIEF_PATH, MAP_PATH, NOTE_PATH_PREFIX, PR_PATH};
 use rain_core::overview::OverviewGraph;
+use rain_core::session::ThreadOutcome;
 use rain_core::{
-    Anchor, AnchorHow, AnchorState, Answer, AnswerStatus, Cite, CodeSnapshot, DiffSet, DismissReason, Disposition, Draft, FileDiff,
-    FileStatus, LineKind, Message, Note, NoteKind, Orphan, OrphanReason, Session, Side, Target, TargetKind, Thread, ThreadKind,
-    ThreadState, ViewedRecord,
+    AcceptedGroup, Anchor, AnchorHow, AnchorState, Answer, AnswerStatus, Cite, CodeSnapshot, DiffSet, DismissReason, Disposition, Draft,
+    FileDiff, FileStatus, LineKind, Message, Note, NoteKind, Orphan, OrphanReason, ReviewRound, Session, Side, Target, TargetKind, Thread,
+    ThreadKind, ThreadState, Verdict, ViewedRecord,
 };
 
 use crate::clock::{new_id, now_iso};
+
+/// Record the current review and return its round number. The window includes active
+/// acceptances only. The HTTP API includes the full history, including undone groups.
+pub fn submit_review(s: &mut Session, verdict: Verdict, summary: String, accepted: Vec<AcceptedGroup>) -> u32 {
+    let n = s.round();
+    let mut dispositions = Vec::new();
+    let mut questions_open = Vec::new();
+    for t in &s.threads {
+        if t.disposition.is_some() || !t.is_open() {
+            dispositions.push(ThreadOutcome {
+                thread: t.id.clone(),
+                disposition: t.disposition,
+                state: t.state,
+                dismiss_reason: t.dismiss_reason,
+            });
+        }
+        if t.is_open() && t.kind() == ThreadKind::Question {
+            questions_open.push(t.id.clone());
+        }
+    }
+    s.rounds.push(ReviewRound {
+        n,
+        at: now_iso(),
+        verdict,
+        summary,
+        shas: s.repos.clone(),
+        viewed: s.viewed.clone(),
+        dispositions,
+        questions_open,
+        drafts_unsent: s.drafts.len(),
+        accepted,
+    });
+    s.version += 1;
+    n
+}
 
 /// What a new thread is beyond its anchor and first message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
