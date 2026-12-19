@@ -730,5 +730,6 @@ static CLOSE_REQUESTED: AtomicBool = AtomicBool::new(false);
 pub(crate) fn on_close(s: &mut App, _: &mut Tx) {
     s.flush_place();
     s.ask_shutdown();
+    s.finish_tour_saves();
     CLOSE_REQUESTED.store(true, Ordering::SeqCst);
 }

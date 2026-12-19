@@ -96,15 +96,6 @@ pub enum Msg {
     Progress(String),
     Done(Box<Result<Data, String>>),
     Warm,
-    /// A file's whole texts, by file key, for expanding its unchanged ranges.
-    Texts {
-        installs: u32,
-        key: String,
-        old: Option<Arc<str>>,
-        new: Option<Arc<str>>,
-    },
-    /// Several [`Msg::Texts`] to install together, so the rows are laid out once for them all.
-    Batch(Vec<Msg>),
     /// Git's answer for the since-round lens, for the install it was asked under.
     Lens {
         round: u32,
@@ -112,23 +103,6 @@ pub enum Msg {
         announce: bool,
         maps: crate::app::LineMaps,
     },
-}
-
-/// Reads both sides of a file whole (what `git show` would print), for [`Msg::Texts`].
-pub fn read_texts(dir: &Path, r: &Resolved, f: &FileDiff, key: String, installs: u32) -> Msg {
-    use rain_core::{FileStatus, Side};
-    let read = |side, path: &str| {
-        rain_git::blob(dir, r.rev(side), path)
-            .ok()
-            .map(|b| Arc::<str>::from(String::from_utf8_lossy(&b).as_ref()))
-    };
-    let old_path = f.old_path.as_deref().unwrap_or(&f.path);
-    Msg::Texts {
-        installs,
-        key,
-        old: (f.status != FileStatus::Added).then(|| read(Side::Old, old_path)).flatten(),
-        new: (f.status != FileStatus::Deleted).then(|| read(Side::New, &f.path)).flatten(),
-    }
 }
 
 fn ms(since: Instant) -> f64 {

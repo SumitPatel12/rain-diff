@@ -149,7 +149,7 @@ impl App {
         let (tx, rx) = channel();
         self.reloader.loading = true;
         self.rx = Some(rx);
-        self.texts_tx = Some(tx.clone());
+        self.loader_tx = Some(tx.clone());
         load::spawn(self.launch.clone(), self.shared.clone(), tx, wake);
     }
 

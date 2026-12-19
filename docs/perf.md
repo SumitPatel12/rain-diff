@@ -48,6 +48,9 @@ or `xl`). In "Last measured", **before** is the build before this batch of perfo
 | Memory: the whole process | L and XL, opened and then scrolled | Tracked and reported, not enforced | | By hand | Release, before, peak working set: L 216 MB opened and 250 MB scrolled; XL 311 MB and 346 MB (no window); 269 MB for L and 364 MB for XL in a real window. Live heap of the diff view after XL's first frame, release: 312 MB before, 185 MB this batch. Release, this batch, peak working set: L 209 MB opened and 241 MB scrolled; XL 304 MB and 338 MB (no window); 251 MB for L and 346 MB for XL in a real window |
 | Key to screen | A real window | Tracked and reported, not enforced | | By hand | Not measured yet |
 
+[Resource limits for long reviews](architecture/resource-budgets.md) describes the
+current whole-file, loader and disk budgets and how to reproduce their tests.
+
 ## How to measure
 
 Run these one at a time, with no other build or test running. Each prints its numbers; a few

@@ -6,8 +6,8 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+mod save;
+use save::TourSaves;
 
 use rain_core::brief::Cite;
 use rain_core::command::Command;
@@ -134,15 +134,7 @@ pub struct TourState {
     /// The key list the anchors were checked against; a new allocation means a load installed.
     load_mark: usize,
     loaded: Option<PathBuf>,
-    saves: Arc<TourSaves>,
-}
-
-/// Tour writes off the UI thread: the newest wins, and a failure waits for the next poll.
-#[derive(Default)]
-struct TourSaves {
-    issued: AtomicU64,
-    written: Mutex<u64>,
-    error: Mutex<Option<String>>,
+    saves: TourSaves,
 }
 
 impl Default for TourState {
@@ -161,7 +153,7 @@ impl Default for TourState {
             spot: None,
             load_mark: 0,
             loaded: None,
-            saves: Arc::default(),
+            saves: TourSaves::default(),
         }
     }
 }
@@ -753,7 +745,7 @@ impl App {
     pub(crate) fn tour_tick(&mut self, tx: &mut Tx) -> bool {
         let mark = self.keys.as_ptr() as usize;
         let mut changed = false;
-        if let Some(e) = self.tour_save_error() {
+        if let Some(e) = self.tour.saves.notice() {
             self.status = e;
             changed = true;
         }
@@ -884,7 +876,7 @@ impl App {
         self.tour.resumable = saved.stage == TourStage::Step;
     }
 
-    fn save_tour(&self) {
+    fn save_tour(&mut self) {
         let Some(p) = self.tour_path() else { return };
         let saved = Saved {
             stage: self.tour.stage,
@@ -894,32 +886,11 @@ impl App {
             revealed: self.tour.revealed.iter().copied().collect(),
             anchors: self.tour.anchors.clone(),
         };
-        let Ok(bytes) = serde_json::to_vec_pretty(&saved) else { return };
-        let saves = self.tour.saves.clone();
-        let seq = saves.issued.fetch_add(1, Ordering::Relaxed) + 1;
-        let write = move || {
-            let mut written = saves.written.lock().unwrap_or_else(|e| e.into_inner());
-            if seq <= *written {
-                return;
-            }
-            *written = seq;
-            let err = rain_comments::store::write_atomic(&p, &bytes).err();
-            *saves.error.lock().unwrap_or_else(|e| e.into_inner()) = err.map(|e| format!("Tour progress not saved: {e}"));
-        };
-        match self.wake.clone() {
-            Some(wake) => {
-                let _ = std::thread::Builder::new().name("rain-tour-save".into()).spawn(move || {
-                    write();
-                    wake();
-                });
-            }
-            None => write(),
-        }
+        self.tour.saves.submit(p, saved, self.wake.clone());
     }
 
-    /// A tour save that failed since the last look, for the status line.
-    fn tour_save_error(&self) -> Option<String> {
-        self.tour.saves.error.lock().unwrap_or_else(|e| e.into_inner()).take()
+    pub(crate) fn finish_tour_saves(&mut self) {
+        self.tour.saves.finish();
     }
 
     /// Scenes: the story brief, the agent's two findings, the tour at `stage` (a step shows

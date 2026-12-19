@@ -47,8 +47,8 @@ real handlers. Only tests link the server into the app.
 | 5 | The loader rejects duplicate resolved repository IDs before publishing. | Open two distinct Git checkouts each named `repo`. Clients must use distinct IDs or separate windows. Automatically renaming persisted keys would change existing references. |
 | 6 | The attached reply wins over a late launcher result. | Inject an agent reply from `Job::try_wait` and verify a single answer. This protects state. It cannot undo external work already started by a command. |
 | 7 | The window admits up to 64 pending requests before rejecting more navigation with 503. Close and reload each have a coalescing exception and are consumed during loading and errors. | Saturate the queue, send 1,000 repeated controls, or stall a loader while asking for reload repeatedly. |
-| 8 | Confirmed a remaining memory risk. Whole-file text and failure messages now check their install generation. Disconnected batch workers stop at the next send. | A real two-commit fixture produced 13 diff lines including headers for 4,194,308 bytes of combined blob text. The 20,000-patch-line threshold cannot bound those bytes. See the next experiment below. |
-| 9 | The [runner](../../crates/rain-ask/src/runner.rs) drains both pipes and rejects a partial answer over 1 MiB. It keeps 64 KiB of stderr plus a marker. | Synthetic readers test exactly the limit, limit plus one and excess stderr. The limits count raw input. UTF-8 conversion can increase size. Log file count remains unbounded. |
+| 8 | The [resource follow-up](resource-budgets.md) limits reads and retained context. Each request now carries a cancellation token, including across same-path reloads. | A real two-commit fixture produced 13 diff lines including headers for 4,194,308 bytes of combined blob text. The 20,000-patch-line threshold cannot bound those bytes. |
+| 9 | The [runner](../../crates/rain-ask/src/runner.rs) drains both pipes and rejects a partial answer over 1 MiB. It keeps 64 KiB of stderr plus a marker. | Synthetic readers test exactly the limit, limit plus one and excess stderr. The limits count raw input. UTF-8 conversion can increase size. New answer diagnostics have separate age, count and byte limits. |
 | 10 | Session mutation routes emit events while holding the session guard. Each cursor orders delivery within one process. | Four of ten valid two-writer schedules could previously invert event order given writer A mutated first. Concurrent Brief PUTs now check emitted versions. Events signal in-memory state. A restart still requires rereading state. |
 | 11 | [Imports](../../crates/rain-comments/src/import.rs) index IDs and current and original path/anchor pairs at eight or more entries. The server stamps appended threads directly. | Compare 16, 32 and 64 distinct spans with one-at-a-time imports, move an anchor and replay. Many different comments on one position still share a candidate list. |
 | 12 | One lock owns watch targets, results and pending reports. A fresh allocation identifies each install. Workers run Git outside the lock and compare identities on return. | Queue an edit, reinstall the identical target list and return an old report. Both the pending banner and stale cache mutation must be absent. |
@@ -62,21 +62,14 @@ visits each appended thread once. These are operation counts inferred from the l
 exclude hashing, file lookups, event generation and snapshot serialization. No latency or
 frame-rate improvement is inferred from them.
 
-1. **Budget retained whole-file bytes.** Charge in-flight, completed and installed texts
-   against one per-window budget. Stream both Git blobs and working-tree files with a hard
-   read limit. Include lossy decoding and line indexes. Distinguish a skipped file from a
-   missing side. Test single expansion, expand-all, collapse, subsets, reload and cancellation
-   at a tiny injected limit. A per-file cutoff alone leaves the total unbounded.
-2. **Bound work per frame and disk growth.** [Whole-file batches](../../crates/rain-app/src/app/wholefile.rs)
-   grow geometrically. The window still drains the loader channel to completion. Measure
-   batch bytes and worst frame time before choosing a frame budget. Tour saves still spawn
-   per update. Measure a stalled filesystem, then share autosave's coalescing discipline.
-   Define retention separately for agent logs and the on-disk avatar cache.
-3. **Extend the oracle.** Model multiple pending questions per thread and process restarts.
-   Add generation-aware event cursors. A saved operation key expires after 128 newer keyed
-   successes. That window is deliberately narrower than the durable business IDs in
-   [TigerBeetle's submission protocol](https://docs.tigerbeetle.com/coding/reliable-transaction-submission/).
-   Exercise restore from an older backup before promising stronger retry semantics.
+The [resource follow-up](resource-budgets.md) covers the whole-file budget, loader
+frame work, disk retention and coalesced tour saves.
+
+**Extend the oracle.** Model multiple pending questions per thread and process restarts.
+Add generation-aware event cursors. A saved operation key expires after 128 newer keyed
+successes. That window is deliberately narrower than the durable business IDs in
+[TigerBeetle's submission protocol](https://docs.tigerbeetle.com/coding/reliable-transaction-submission/).
+Exercise restore from an older backup before promising stronger retry semantics.
 
 The surrounding crates already use several useful limits. Syntax caps source bytes and the
 diff view rejects old lexer epochs. Triage budgets whitespace comparisons. Tree materialization
@@ -98,7 +91,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 The socket and watcher tests need loopback and native filesystem notifications. Live agent
 credentials and external network services are unnecessary for the default suite.
 
-On Apple Silicon macOS with Rust 1.99.1, the final workspace run passed 1,304 tests with
+At `6555f25` on Apple Silicon macOS with Rust 1.99.1, the workspace run passed 1,304 tests with
 29 ignored. Both schedule variants, all nine retry and ordering integration tests and the
 loopback inventory check passed. Formatting and Clippy passed. The macOS linker warned that
 the app test binary exceeded its compact unwind table offset limit. This run used a temporary

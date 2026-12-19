@@ -734,36 +734,40 @@ fn worktree_path(repo: &Path, path: &str) -> Result<PathBuf, GitError> {
     Ok(repo.join(rel))
 }
 
-/// The bytes of `path` at `rev`; `.`/`WORKTREE`/`working` read the working tree, `staged`
-/// the index.
+/// Read the blob at a commit, the index or the working tree.
 pub fn blob(repo: &Path, rev: &str, path: &str) -> Result<Vec<u8>, GitError> {
-    match TargetKind::of(rev) {
+    let mut bytes = Vec::new();
+    copy_blob(repo, rev, path, &mut bytes)?;
+    Ok(bytes)
+}
+
+/// Stream a blob. A sink error stops the read and reaps any Git child.
+pub fn copy_blob(repo: &Path, rev: &str, path: &str, sink: &mut impl std::io::Write) -> Result<(), GitError> {
+    let file = worktree_path(repo, path)?;
+    let source = match TargetKind::of(rev) {
         TargetKind::WorkingTree | TargetKind::Unstaged => {
-            let path = worktree_path(repo, path)?;
-            match open_worktree(&path)? {
+            match open_worktree(&file)? {
                 Some(mut f) => {
-                    let mut bytes = Vec::new();
-                    f.read_to_end(&mut bytes)?;
-                    Ok(bytes)
+                    std::io::copy(&mut f, sink)?;
                 }
-                None => Ok(link_target(&path)?),
+                None => sink.write_all(&link_target(&file)?)?,
             }
+            return Ok(());
         }
-        TargetKind::Staged => {
-            worktree_path(repo, path)?;
-            cmd::run(repo, &["cat-file", "blob", &format!(":{path}")])
-        }
+        TargetKind::Staged => format!(":{path}"),
         TargetKind::Commit => {
-            worktree_path(repo, path)?;
             if rev.starts_with('-') {
                 return Err(GitError::BadRef {
                     rev: rev.to_owned(),
                     stderr: String::new(),
                 });
             }
-            cmd::run(repo, &["cat-file", "blob", &format!("{rev}:{path}")])
+            format!("{rev}:{path}")
         }
-    }
+    };
+    let (child, mut output) = Streaming::spawn(repo, &["cat-file", "blob", &source], None)?;
+    std::io::copy(&mut output, sink)?;
+    child.finish()
 }
 
 /// The commit one side of `r` shows, when that side is a commit (not the index or working tree).

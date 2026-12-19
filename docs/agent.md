@@ -680,6 +680,9 @@ what they have viewed (hunk-level).
   loaded sha).
 - **Log.** A `--background` window logs to `%LOCALAPPDATA%\Rain\logs\<session>-<pid>.log`: when it
   started and why it closed; no closing line means the process was killed.
+- Rain keeps answer runner diagnostics under `logs/answers/ask-<session>-<id>.log` in the Rain
+  data directory. It retains up to 128 files, 8 MiB total and 14 days of history. The
+  [retention policy](architecture/resource-budgets.md) leaves older logs in `logs/` alone.
 
 ## 10. Overview and the rest
 

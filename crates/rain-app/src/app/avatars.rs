@@ -15,7 +15,7 @@ const FRESH: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const PX: u32 = 64;
 const FETCHES: usize = 4;
 const SLOTS: usize = 256;
-const MAX_BYTES: u64 = 512 * 1024;
+pub(super) const MAX_BYTES: u64 = 512 * 1024;
 const LIMITS: rune::ImageLimits = rune::ImageLimits::new()
     .with_max_side(256)
     .with_max_alloc(4 * 1024 * 1024)
@@ -95,6 +95,8 @@ impl Avatars {
         self.wake = Some(waker.clone());
         let (tx, dir) = (self.tx.clone(), self.dir.clone());
         let _ = std::thread::Builder::new().name("rain-gh-login".into()).spawn(move || {
+            super::retention::AVATARS.sweep(&dir);
+            super::retention::ANSWERS.sweep(&super::retention::answer_dir());
             let _ = tx.send(Got::Me(my_login(&dir)));
             waker();
         });
@@ -248,7 +250,9 @@ fn picture_bytes(dir: &Path, login: &str) -> Option<Vec<u8>> {
     }
     match download(login) {
         Some(bytes) => {
-            let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&file, &bytes));
+            if rain_comments::store::write_atomic(&file, &bytes).is_ok() {
+                super::retention::AVATARS.after_write(dir);
+            }
             Some(bytes)
         }
         None => cached(),

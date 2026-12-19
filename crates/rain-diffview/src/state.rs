@@ -1058,6 +1058,9 @@ impl DiffState {
     /// Fold every unchanged range of `file` that [`DiffState::expand`] opened; a whole file
     /// stops being whole.
     pub fn collapse_expanded(&mut self, file: usize) {
+        if self.pending_expand.is_some_and(|p| p.0 == file) {
+            self.pending_expand = None;
+        }
         let Some(u) = self.ui.get_mut(file) else { return };
         u.whole = false;
         if u.revealed.iter().any(|&r| r != (0, 0)) {
@@ -1126,6 +1129,9 @@ impl DiffState {
         for f in 0..self.files.len() {
             if !pick(&self.files[f]) {
                 continue;
+            }
+            if !on && self.pending_expand.is_some_and(|p| p.0 == f) {
+                self.pending_expand = None;
             }
             self.ui[f].whole = on;
             changed |= if on { self.reveal_whole(f) } else { self.fold(f) };

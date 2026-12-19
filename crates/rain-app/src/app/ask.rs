@@ -688,6 +688,8 @@ impl App {
                 .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
                 .collect::<String>()
         };
+        let logs = super::retention::answer_dir();
+        let wake = self.wake.clone();
         let req = Request {
             argv: rain_ask::redact::deny_reads(runner::argv(&template, &subs), &self.settings.ask.redact),
             // Not the repo: a `.cmd` shim would find a planted `node.cmd` there. `--add-dir`
@@ -696,12 +698,13 @@ impl App {
             env,
             stdin: prompt,
             timeout: Duration::from_secs(self.settings.ask.timeout_sec.max(1)),
-            log: Some(
-                rain_comments::store::data_dir()
-                    .join("logs")
-                    .join(format!("ask-{}-{}.log", safe(&session), safe(id))),
-            ),
-            on_done: self.wake.clone(),
+            log: Some(logs.join(format!("ask-{}-{}.log", safe(&session), safe(id)))),
+            on_done: Some(std::sync::Arc::new(move || {
+                if let Some(wake) = &wake {
+                    wake();
+                }
+                super::retention::ANSWERS.sweep(&logs);
+            })),
         };
         let spawned = match self.ask.spawner.as_mut() {
             Some(s) => s(req),

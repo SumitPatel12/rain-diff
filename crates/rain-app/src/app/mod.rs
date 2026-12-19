@@ -24,6 +24,7 @@ pub(crate) mod playground;
 mod reload;
 mod remote;
 pub(crate) mod rest;
+mod retention;
 mod review;
 mod ruler;
 mod session;
@@ -209,7 +210,8 @@ pub struct App {
     pub avatars: avatars::Avatars,
     pending_goto: Option<String>,
     rx: Option<Receiver<Msg>>,
-    texts_tx: Option<Sender<Msg>>,
+    loader_tx: Option<Sender<Msg>>,
+    whole: wholefile::WholeFiles,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
     pub timings: Timings,
     pub launcher: Launcher,
@@ -367,7 +369,8 @@ impl App {
             avatars: avatars::Avatars::default(),
             pending_goto: goto,
             rx: None,
-            texts_tx: None,
+            loader_tx: None,
+            whole: Default::default(),
             wake: None,
             timings: Timings::default(),
             launcher: Box::new(|argv: &[String]| editor::spawn_detached(argv)),
@@ -384,7 +387,7 @@ impl App {
     pub(crate) fn attach_loader(&mut self, tx: Sender<Msg>, rx: Receiver<Msg>, wake: rune::Waker) {
         self.reloader.loading = true;
         self.rx = Some(rx);
-        self.texts_tx = Some(tx);
+        self.loader_tx = Some(tx);
         self.wake = Some(wake);
         self.phase = Phase::Loading("Starting".into());
     }
@@ -457,6 +460,7 @@ impl App {
         diff.set_moves(self.moves.clone(), (0..self.keys.len() as u32).collect());
         diff.set_repo_ids(self.repos.iter().map(|r| r.id.clone()).collect());
         self.diff = diff;
+        self.whole.clear();
         let excerpts = self.excerpt_source();
         let check = self.prepare_brief_check(&d.triage, &d.publication.repos);
         self.filter.subset = None;
@@ -563,7 +567,13 @@ impl App {
             }
         }
         if let Some(rx) = &self.rx {
-            let msgs: Vec<Msg> = rx.try_iter().collect();
+            const MESSAGES_PER_FRAME: usize = 32;
+            let msgs: Vec<Msg> = rx.try_iter().take(MESSAGES_PER_FRAME).collect();
+            if msgs.len() == MESSAGES_PER_FRAME
+                && let Some(wake) = &self.wake
+            {
+                wake();
+            }
             for m in msgs {
                 changed = true;
                 match m {
@@ -584,14 +594,6 @@ impl App {
                         self.warm = true;
                         self.hl_palette = None;
                     }
-                    texts @ Msg::Texts { .. } => {
-                        self.install_texts(texts);
-                        self.mount_waiting_composer(tx);
-                    }
-                    Msg::Batch(texts) => {
-                        self.install_texts_many(texts);
-                        self.mount_waiting_composer(tx);
-                    }
                     Msg::Lens {
                         round,
                         installs,
@@ -606,6 +608,7 @@ impl App {
         }
         if self.phase == Phase::Ready {
             changed |= self.sync_session();
+            changed |= self.poll_texts(tx);
             if self.filter.subset.is_some() && !self.tree.filter.is_empty() && self.filter_version != self.seen_version {
                 // Retags and comment counts refilter the tree without telling the subset.
                 self.filter_version = self.seen_version;
@@ -761,64 +764,6 @@ impl App {
 
     pub fn index_of(&self, key: &str) -> Option<usize> {
         self.by_key.get(key).copied()
-    }
-
-    /// Reads the active diff's file `local` whole from git, off the UI thread when the window
-    /// runs, so its unchanged ranges can open.
-    pub fn fetch_texts(&mut self, local: usize) {
-        let g = self.global(local);
-        let Some(f) = self.diff.files().get(g).cloned() else { return };
-        let r = f.repo as usize;
-        let (Some(Some(resolved)), Some(repo)) = (self.resolved.get(r).cloned(), self.repos.get(r)) else {
-            self.status = "No repository to read the whole file from".into();
-            return;
-        };
-        let (dir, key) = (repo.dir.clone(), self.keys[g].clone());
-        let installs = self.reloader.installs();
-        self.status = format!("Reading {}", f.path);
-        match (self.texts_tx.clone(), self.wake.clone()) {
-            (Some(tx), Some(wake)) => {
-                let _ = std::thread::Builder::new().name("rain-texts".into()).spawn(move || {
-                    let _ = tx.send(load::read_texts(&dir, &resolved, &f, key, installs));
-                    wake();
-                });
-            }
-            _ => {
-                let msg = load::read_texts(&dir, &resolved, &f, key, installs);
-                self.install_texts(msg);
-            }
-        }
-    }
-
-    pub(crate) fn install_texts(&mut self, msg: Msg) {
-        self.install_texts_many(vec![msg]);
-    }
-
-    /// Gives every file of `msgs` that still waits for them its texts, laying each diff out once.
-    pub(crate) fn install_texts_many(&mut self, msgs: Vec<Msg>) {
-        let mut texts = Vec::with_capacity(msgs.len());
-        for msg in msgs {
-            let Msg::Texts { key, old, new, installs } = msg else { continue };
-            if installs != self.reloader.installs() {
-                continue;
-            }
-            let Some(g) = self.index_of(&key) else { continue };
-            if old.is_none() && new.is_none() {
-                self.status = format!("Could not read {key}");
-                self.set_whole_everywhere(g, false);
-                continue;
-            }
-            let wanted = self.diff.needs_texts(g)
-                || self
-                    .subsets_mut()
-                    .any(|v| v.files.iter().position(|&x| x == g).is_some_and(|l| v.diff.needs_texts(l)));
-            if !wanted {
-                continue;
-            }
-            texts.push((g, old, new));
-            self.status.clear();
-        }
-        self.set_texts_everywhere(texts);
     }
 
     /// The file the reader is on: the cursor's, else the one at the top of the diff.

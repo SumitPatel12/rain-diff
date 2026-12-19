@@ -249,7 +249,7 @@ impl App {
         };
         let jobs = self.lens_jobs(&round);
         self.review.lens_pending = Some(n);
-        match (self.texts_tx.clone(), self.wake.clone()) {
+        match (self.loader_tx.clone(), self.wake.clone()) {
             (Some(sender), Some(wake)) if !jobs.is_empty() => {
                 let installs = self.reloader.installs();
                 self.status = format!("Finding what changed since round {n}");
