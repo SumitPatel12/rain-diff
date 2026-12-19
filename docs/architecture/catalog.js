@@ -2746,7 +2746,7 @@ const catalog = {
     ],
     [
      "AskItem",
-     1030,
+     1020,
      "/// Palette rows for the ask settings; `query` lets `ask command: …` set the command.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum AskItem {\n    Allow,\n    Toggle,\n    Prefer,\n    Timeout(u64),\n    EditCommand,\n    SetCommand(String),\n}"
     ]
    ],
@@ -2781,11 +2781,11 @@ const catalog = {
     [
      "Pick",
      155,
-     "/// What file-at-a-time shows.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub enum Pick {\n    /// Counts and the Accept row, before anything is chosen.\n    #[default]\n    Landing,\n    File(usize),\n    Group(Group),\n    Brief,\n}"
+     "/// What file-at-a-time shows.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub enum Pick {\n    /// Counts and the Accept row, before anything is chosen.\n    #[default]\n    Landing,\n    File(usize),\n    Group(Group),\n}"
     ],
     [
      "BoardState",
-     165,
+     164,
      "#[derive(Default)]\npub struct BoardState {\n    /// Triage's items in list order.\n    pub items: Vec<Item>,\n    /// Per full-list file, its item.\n    item_of: Vec<Option<usize>>,\n    /// Changes drawn as the folder tree instead of by group.\n    pub folders: bool,\n    /// File-at-a-time's one-file diff (empty for a card).\n    pub single: Option<Subset>,\n    pub pick: Pick,\n    /// The picked file's key, which a reload re-finds.\n    pick_key: Option<String>,\n    back: Vec<String>,\n    forward: Vec<String>,\n    /// The accept snackbar's text and when it appeared.\n    pub snack: Option<(String, Instant)>,\n    /// Accepted groups in Done opened to list their files, by index into `accepted`.\n    pub open_accepted: BTreeSet<usize>,\n    cache: RefCell<Option<(u64, Arc<Listing>)>>,\n}"
     ]
    ],
@@ -2921,54 +2921,54 @@ const catalog = {
    "app/layout.rs": [
     [
      "MoreSub",
-     28,
+     26,
      "/// A submenu of the top bar's `⋯` menu.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum MoreSub {\n    /// Theme and Density.\n    Appearance,\n}"
     ],
     [
      "Menus",
-     35,
+     33,
      "/// Which of the shell's menus and popovers is open; one at a time.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Menus {\n    /// The top bar's `⋯`, and which of its submenus.\n    pub more: bool,\n    pub more_sub: Option<MoreSub>,\n    /// The filter chips popover under the list's filter box.\n    pub chips: bool,\n    /// A file header's `⋯`, by full-list file.\n    pub file: Option<usize>,\n    /// The status bar's diff layout menu.\n    pub layout: bool,\n    pub conv_state: bool,\n}"
     ],
     [
      "Overlay",
-     58,
+     56,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum Overlay {\n    Files,\n    Conversation,\n    Map,\n    Tour,\n    Picker,\n    Composer,\n    Finish,\n}"
     ],
     [
      "LayoutSnapshot",
-     94,
+     82,
      "/// What zoom hides and `Shift+Esc` puts back.\n#[derive(Clone, Debug, PartialEq)]\npub struct LayoutSnapshot {\n    pub list_open: bool,\n    pub list_width: f32,\n    pub overlays: Vec<Overlay>,\n}"
     ],
     [
      "LayoutState",
-     101,
+     89,
      "#[derive(Clone, Debug, Default, PartialEq)]\npub struct LayoutState {\n    /// Open overlays, bottom first; the last is on top.\n    pub overlays: Vec<Overlay>,\n    /// The layout before zoom; `Some` while zoomed.\n    pub zoomed: Option<LayoutSnapshot>,\n}"
     ]
    ],
    "app/mod.rs": [
     [
      "Phase",
-     88,
+     86,
      "#[derive(Clone, Debug, PartialEq, Eq)]\npub enum Phase {\n    Loading(String),\n    Error(String),\n    Ready,\n}"
     ],
     [
      "ComposerState",
-     96,
+     94,
      "/// An open comment box: on which file and lines, and whether it edits a message.\n#[derive(Clone, Debug, PartialEq)]\npub struct ComposerState {\n    /// Index into the full file list.\n    pub file: usize,\n    pub anchor: Anchor,\n    pub preview: String,\n    /// `(thread, message)` when editing an existing message.\n    pub edit_of: Option<(String, String)>,\n}"
     ],
     [
      "PaletteState",
-     106,
+     104,
      "#[derive(Default)]\npub struct PaletteState {\n    pub open: bool,\n    pub edit: TextEdit,\n    pub sel: usize,\n    pub cache: std::cell::RefCell<crate::palette::Cache>,\n}"
     ],
     [
      "Timings",
-     114,
+     112,
      "#[derive(Clone, Copy, Debug, Default)]\npub struct Timings {\n    pub launch: Option<Instant>,\n    /// Launch → loader done, data → first frame drawn with it, launch → that frame.\n    pub load_ms: f64,\n    pub data_to_frame_ms: f64,\n    pub launch_to_frame_ms: f64,\n    pub installed: Option<Instant>,\n}"
     ],
     [
      "App",
-     123,
+     121,
      "pub struct App {\n    pub(crate) design: crate::design::Design,\n    pub launch: Launch,\n    pub shared: Arc<Shared>,\n    pub session_path: Option<PathBuf>,\n    pub settings_path: Option<PathBuf>,\n    pub settings: Settings,\n    /// The settings as this window last loaded or saved them: what a save diffs against.\n    settings_saved: Settings,\n    pub autosave: Option<Autosave>,\n    pub phase: Phase,\n    pub repos: Vec<RepoInfo>,\n    pub resolved: Vec<Option<Resolved>>,\n    pub diff: DiffState,\n    /// Blocks that moved within the diff, by full-list file index.\n    pub moves: Arc<rain_core::moves::Moves>,\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    by_key: BTreeMap<String, usize>,\n    pub tree: TreeState,\n    pub overview: Option<Loaded>,\n    pub overview_issues: Vec<String>,\n    pub tags: BTreeMap<String, FileTag>,\n    /// The overview's `why` per file key.\n    pub why: BTreeMap<String, String>,\n    /// Threads not on a hunk line, by file: their code changed, or their lines are outside the\n    /// diff. The strip shows them less those whose opened context shows ([`App::strip_threads`]).\n    pub unplaced: BTreeMap<usize, Vec<String>>,\n    pub chapters: Chapters,\n    /// The session as last seen, and its version.\n    pub mirror: Session,\n    /// Per file, whether the mirror has it viewed at its current hash (see [`App::is_viewed`]).\n    viewed_files: Vec<bool>,\n    pub seen_version: u64,\n    pub seen_overview_version: u64,\n    pub chapter: usize,\n    pub filter: FilterState,\n    /// The session version the filter subset was last checked against.\n    filter_version: u64,\n    pub composer: Option<ComposerState>,\n    pub composer_edit: TextEdit,\n    pub reply_to: Option<String>,\n    pub reply_edit: TextEdit,\n    /// Unsent reply text per thread, back when that thread's reply opens again; not saved.\n    pub reply_drafts: BTreeMap<String, String>,\n    pub expanded: BTreeSet<String>,\n    /// Threads and notes (`note:<id>`) folded into the gutter; kept across reloads, not saved.\n    pub folded: BTreeSet<String>,\n    /// The note open in the Intent window.\n    pub popped_note: Option<String>,\n    /// Active time toward the break reminder, and its rain.\n    pub rest: rest::Rest,\n    pub focused_thread: Option<String>,\n    pub palette: PaletteState,\n    pub find: Find,\n    pub diagram: DiagramPage,\n    diagram_layouts: Vec<std::cell::OnceCell<Option<Layout>>>,\n    /// The list pane; closed it draws as a rail.\n    pub sidebar: PaneState,\n    pub layout: LayoutState,\n    pub menus: Menus,\n    pub board: BoardState,\n    pub picker: PickerState,\n    pub conversation: ConversationState,\n    pub brief: BriefState,\n    pub tour: TourState,\n    pub ask: AskState,\n    pub review: ReviewState,\n    pub composer_ui: ComposerUi,\n    pub reloader: ReloadState,\n    pub ruler: RulerState,\n    pub verify_card: VerifyCard,\n    pub shortcuts: ShortcutsState,\n    pub playground: PlaygroundState,\n    /// Bumped whenever the active keymap is replaced, so cached hints rebuild.\n    pub keymap_gen: u64,\n    pub(crate) key_wait: crate::keys::KeyWait,\n    pub diff_width: f32,\n    pub window_width: f32,\n    pub window_height: f32,\n    /// A window size laid out since the last save.\n    window_size: Option<(f32, f32)>,\n    pub status: String,\n    pub warm: bool,\n    /// The code palette the highlighter was made for, and the scheme the view last drew.\n    hl_palette: Option<rain_syntax::Palette>,\n    pub seen_scheme: Cell<Scheme>,\n    pub file_icons: rain_tree::FileIcons,\n    pub avatars: avatars::Avatars,\n    pending_goto: Option<String>,\n    rx: Option<Receiver<Msg>>,\n    texts_tx: Option<Sender<Msg>>,\n    wake: Option<Arc<dyn Fn() + Send + Sync>>,\n    pub timings: Timings,\n    pub launcher: Launcher,\n}"
     ]
    ],
@@ -3019,7 +3019,7 @@ const catalog = {
     ],
     [
      "Cache",
-     76,
+     70,
      "/// The entries with the text each is matched on, kept while what they show stands; and the\n/// last query's rows, so a redraw or a move of the selection matches nothing again.\n#[derive(Default)]\npub struct Cache {\n    source: Option<Source>,\n    entries: Vec<Entry>,\n    /// The rows of an empty query, and whether the first is the file the last jump left.\n    blank: (Vec<u32>, bool),\n    /// `detail/label` per entry, and where the label starts: made at the first query, so\n    /// opening the picker costs no more than listing its entries.\n    hay: Vec<(String, usize)>,\n    /// Per entry, what orders equal scores: made at the first query, as `hay` is.\n    ties: Vec<Tie>,\n    query: Option<String>,\n    /// The entries holding all the query's letters: all that a query typed on from it can\n    /// match. `None` is every entry.\n    held: Option<Vec<u32>>,\n    rows: Vec<u32>,\n    /// Per row, the byte ranges of its label the query matched.\n    marks: Vec<Vec<Range<usize>>>,\n    /// Per file row, the byte ranges of its folder the query matched.\n    folder_marks: Vec<Vec<Range<usize>>>,\n    matcher: Matcher,\n    /// Passes over the entries so far.\n    pub scans: u32,\n    /// Rows whose matched letters were looked up so far.\n    pub marked: u32,\n}"
     ]
    ],
@@ -3270,7 +3270,7 @@ const catalog = {
    "lib.rs": [
     [
      "PendingLoad",
-     157,
+     156,
      "/// A normal CLI launch has already restored its session by the time we enter Rune.\n/// Start Git while the OS creates the window. Tooling and scenes keep their own load paths.\nstruct PendingLoad {\n    tx: std::sync::mpsc::Sender<load::Msg>,\n    rx: std::sync::mpsc::Receiver<load::Msg>,\n    wake: Arc<OnceLock<rune::Waker>>,\n}"
     ]
    ],
@@ -3425,16 +3425,16 @@ const catalog = {
     [
      "Type",
      160,
-     "/// Type styles the redesign names (Segoe UI 400/600/700, JetBrains Mono 400).\n#[derive(Clone, Copy, Debug)]\npub struct Type {\n    pub title: TextStyle,\n    pub ui: TextStyle,\n    pub strong: TextStyle,\n    pub small: TextStyle,\n    pub label: TextStyle,\n    pub micro: TextStyle,\n    pub micro_mono: TextStyle,\n    pub mark: TextStyle,\n    pub code: TextStyle,\n    pub gutter: TextStyle,\n    pub h1: TextStyle,\n    pub h2: TextStyle,\n    pub body: TextStyle,\n}"
+     "/// Type styles the redesign names (Segoe UI 400/600/700, JetBrains Mono 400).\n#[derive(Clone, Copy, Debug)]\npub struct Type {\n    pub title: TextStyle,\n    pub ui: TextStyle,\n    pub strong: TextStyle,\n    pub small: TextStyle,\n    pub label: TextStyle,\n    pub micro: TextStyle,\n    pub micro_mono: TextStyle,\n    pub mark: TextStyle,\n    pub h1: TextStyle,\n    pub h2: TextStyle,\n    pub body: TextStyle,\n}"
     ],
     [
      "Look",
-     219,
-     "#[derive(Clone, Debug)]\npub struct Look {\n    pub scheme: Scheme,\n    pub dark: bool,\n    /// What every view and rune-kit component builds with.\n    pub kit: Kit,\n    /// `kit` with square corners for shell parts that draw their own.\n    pub shell: Kit,\n    pub s: Surfaces,\n    pub r: Roles,\n}"
+     215,
+     "#[derive(Clone, Debug)]\npub struct Look {\n    pub scheme: Scheme,\n    /// What every view and rune-kit component builds with.\n    pub kit: Kit,\n    pub s: Surfaces,\n    pub r: Roles,\n}"
     ],
     [
      "Tones",
-     443,
+     436,
      "/// A palette's roles: raised layers, text, and the accents for each state.\nstruct Tones {\n    raised: [&'static str; 3],\n    text: [&'static str; 3],\n    primary: &'static str,\n    on_primary: &'static str,\n    link: &'static str,\n    /// (fg, opaque tint, border) for success, warning, danger and info; no tint mixes the fg\n    /// in at an alpha, no border uses the fg.\n    states: [(&'static str, Option<&'static str>, Option<&'static str>); 4],\n}"
     ]
    ],
