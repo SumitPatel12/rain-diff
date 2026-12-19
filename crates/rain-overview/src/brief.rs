@@ -15,7 +15,11 @@ use crate::coverage::glob_set;
 pub fn resolve<'k>(path: &str, keys: &'k [String]) -> Option<&'k str> {
     let path = path.trim();
     let windows = path.contains('\\').then(|| path.replace('\\', "/"));
-    let path = windows.as_deref().unwrap_or(path).trim_start_matches("./");
+    let path = windows
+        .as_deref()
+        .unwrap_or(path)
+        .trim_start_matches("./")
+        .trim_start_matches("../");
     if path.is_empty() {
         return None;
     }
@@ -222,8 +226,8 @@ pub fn code_refs(text: &str, keys: &[String]) -> Vec<CodeRef> {
     out
 }
 
-/// Display filenames with optional line numbers. When names collide, the label includes enough
-/// path segments to distinguish them, eliding shared segments when possible.
+/// Display filenames with optional line numbers. When names collide, include just the
+/// distinguishing folders as context, for example `api · lib.rs:12`. Keep full keys for navigation.
 pub fn cite_labels(paths: &[&str], keys: &[String]) -> Vec<String> {
     let full: Vec<(String, Option<(u32, u32)>)> = paths
         .iter()
@@ -247,29 +251,21 @@ pub fn cite_labels(paths: &[&str], keys: &[String]) -> Vec<String> {
 
 fn short_label<'a>(path: &str, all: impl Iterator<Item = &'a str>) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let others: Vec<Vec<&str>> = all
-        .filter(|o| *o != path && o.rsplit('/').next() == Some(name))
-        .map(|o| o.split('/').collect())
-        .collect();
-    if others.is_empty() {
-        return name.to_owned();
+    // For each namesake, keep the first folder that differs walking up from the file.
+    let mut context = BTreeSet::new();
+    for other in all.filter(|p| *p != path && p.rsplit('/').next() == Some(name)) {
+        let shared = path.rsplit('/').zip(other.rsplit('/')).take_while(|(a, b)| a == b).count();
+        context.insert(shared);
     }
-    let segs: Vec<&str> = path.split('/').collect();
-    let shares = |o: &Vec<&str>, k: usize| o.len() >= k && o[o.len() - k..] == segs[segs.len() - k..];
-    let k = (1..=segs.len())
-        .find(|&k| !others.iter().any(|o| shares(o, k)))
-        .unwrap_or(segs.len());
-    let first = segs[segs.len() - k];
-    let suffix = segs[segs.len() - k..].join("/");
-    if k < 3 || (k == segs.len() && path.len() <= 32 && !path.starts_with('/')) {
-        return suffix.trim_start_matches('/').to_owned();
+    let mut label = String::new();
+    for depth in context.into_iter().rev() {
+        if let Some(folder) = path.rsplit('/').nth(depth).filter(|s| !s.is_empty()) {
+            label.push_str(folder);
+            label.push_str(" · ");
+        }
     }
-    let elided_unique = !others.iter().any(|o| o.len() >= k && o[o.len() - k] == first);
-    if elided_unique && !first.is_empty() {
-        format!("{first}/…/{name}")
-    } else {
-        suffix.trim_start_matches('/').to_owned()
-    }
+    label.push_str(name);
+    label
 }
 
 /// A tour step whose cite resolved against the diff.
@@ -357,6 +353,7 @@ mod tests {
         assert_eq!(resolve(r"C:\review\worker\src\one.rs", &keys), Some("worker/src/one.rs"));
         assert_eq!(resolve("/home/review/src/one.rs", &keys), None);
         assert_eq!(resolve("src/one.rs", &keys), None);
+        assert_eq!(resolve("../../worker/src/one.rs", &keys), Some("worker/src/one.rs"));
         assert_eq!(
             cite_labels(
                 &[
@@ -367,7 +364,7 @@ mod tests {
                 ],
                 &keys
             ),
-            ["api/src/one.rs:12", "worker/src/one.rs:3-5", "two.rs", "lost.rs"]
+            ["api · one.rs:12", "worker · one.rs:3-5", "two.rs", "lost.rs"]
         );
     }
 
@@ -457,27 +454,27 @@ mod tests {
             &["rain-core/src/tags.rs:253-353", "crates/rain-overview/src/tags.rs", "lib.rs:7"],
             &keys,
         );
-        assert_eq!(labels, ["rain-core/…/tags.rs:253-353", "rain-overview/…/tags.rs", "lib.rs:7"]);
+        assert_eq!(labels, ["rain-core · tags.rs:253-353", "rain-overview · tags.rs", "lib.rs:7"]);
     }
 
     #[test]
-    fn cite_labels_keep_short_paths_whole_and_avoid_ambiguous_ellipses() {
+    fn cite_labels_only_show_distinguishing_folders() {
         let keys: Vec<String> = ["src/a/n.rs", "lib/a/n.rs", "x/a/m.rs", "y/a/m.rs", "x/b/m.rs", "one/two.rs"]
             .map(String::from)
             .to_vec();
-        assert_eq!(cite_labels(&["src/a/n.rs"], &keys), ["src/a/n.rs"], "the whole path, short");
-        assert_eq!(cite_labels(&["x/b/m.rs:4"], &keys), ["b/m.rs:4"], "two segments are enough");
+        assert_eq!(cite_labels(&["src/a/n.rs"], &keys), ["src · n.rs"]);
+        assert_eq!(cite_labels(&["x/b/m.rs:4"], &keys), ["b · m.rs:4"]);
         assert_eq!(
             cite_labels(&["x/a/m.rs"], &keys),
-            ["x/a/m.rs"],
-            "x/…/m.rs would also match x/b/m.rs"
+            ["x · a · m.rs"],
+            "both folders distinguish this file from its two namesakes"
         );
         assert_eq!(cite_labels(&["two.rs:3-3"], &keys), ["two.rs:3"]);
         assert_eq!(cite_labels(&["Nowhere.cs"], &keys), ["Nowhere.cs"], "unresolved keeps its name");
         let long: Vec<String> = ["repo/crates/alpha/src/deep/mod.rs", "repo/crates/beta/src/deep/mod.rs"]
             .map(String::from)
             .to_vec();
-        assert_eq!(cite_labels(&["repo/crates/alpha/src/deep/mod.rs"], &long), ["alpha/…/mod.rs"]);
+        assert_eq!(cite_labels(&["repo/crates/alpha/src/deep/mod.rs"], &long), ["alpha · mod.rs"]);
     }
 
     #[test]

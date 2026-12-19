@@ -174,6 +174,7 @@ pub fn cite_of(span: &str) -> Option<Cite> {
         .split_once(':')
         .filter(|(drive, rest)| drive.len() == 1 && drive.as_bytes()[0].is_ascii_alphabetic() && rest.starts_with(['/', '\\']))
         .map_or(path, |(_, rest)| rest);
+    let name = name.trim_start_matches("../");
     let pathlike =
         name.contains('.') && !name.starts_with('.') && !name.chars().any(|c| c.is_whitespace() || r#"()[]{}<>"'`,;:=!?|&$"#.contains(c));
     pathlike.then(|| Cite {
