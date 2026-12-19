@@ -95,29 +95,22 @@ fn browser_shaped_requests_are_refused() {
 #[test]
 fn requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees() {
     let t = serve(ServerOptions::default());
-    let polls: Vec<_> = (0..rain_server::MAX_IN_FLIGHT)
-        .map(|_| {
-            let (agent, url) = (t.agent.clone(), t.url("/api/events?kinds=&timeout=8"));
-            // A probe can hold a slot for an instant, so a poll refused then tries again.
-            std::thread::spawn(move || {
-                loop {
-                    let code = agent.get(&url).call().unwrap().status().as_u16();
-                    if code != 503 {
-                        return code;
-                    }
-                }
-            })
-        })
-        .collect();
-    let deadline = Instant::now() + Duration::from_secs(6);
-    let mut refused = false;
-    while !refused && Instant::now() < deadline {
-        // Not health: it is answered past the cap, so a busy window never reads as dead.
-        refused = t.get("/api/comments-json").0 == 503;
-    }
-    assert!(refused, "the cap refuses the request past it");
-    assert!(polls.into_iter().all(|p| p.join().unwrap() == 200));
-    assert_eq!(t.get("/api/health").0, 200);
+    std::thread::scope(|scope| {
+        let (send, replies) = std::sync::mpsc::channel();
+        for _ in 0..=rain_server::MAX_IN_FLIGHT {
+            let send = send.clone();
+            let poll = t.agent.get(t.url("/api/events?since=0&timeout=8")).header("Connection", "close");
+            scope.spawn(move || send.send(poll.call().unwrap().status().as_u16()).unwrap());
+        }
+        drop(send);
+        // Accepted polls wait for a version change. Only the excess request can finish first.
+        assert_eq!(replies.recv().unwrap(), 503);
+        assert_eq!(t.get("/api/health").0, 200);
+        t.shared.lock().version += 1;
+        t.shared.notify_waiters();
+        assert!(replies.into_iter().all(|status| status == 200));
+    });
+    assert_eq!(t.get("/api/comments-json").0, 200);
 }
 
 #[test]
