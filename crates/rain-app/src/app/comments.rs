@@ -202,6 +202,8 @@ impl App {
         }
     }
 
+    /// Place the editor after the anchor's last line. New comments resume the draft
+    /// for this exact selection. Edits start from the message supplied by the caller.
     pub fn open_composer(&mut self, file: usize, anchor: Anchor, preview: String, edit_of: Option<(String, String)>, tx: &mut Tx) {
         let key = &self.keys[file];
         let draft = if edit_of.is_none() {
@@ -227,18 +229,15 @@ impl App {
         self.composer_edit.focused = true;
         self.composer_ui.sel.toolbar = false;
         self.rebuild_annotations();
-        self.mount_composer_row(tx);
-    }
-
-    pub(crate) fn mount_waiting_composer(&mut self, tx: &mut Tx) {
-        if self.composer_ui.height.is_none() && self.composer.is_some() {
-            self.mount_composer_row(tx);
-        }
+        self.mount_waiting_composer(tx);
     }
 
     /// Makes the anchor available to layout. A row that is already mounted needs no scroll
     /// request here. An unseen virtual row must mount before its editor can measure itself.
-    fn mount_composer_row(&mut self, tx: &mut Tx) {
+    pub(super) fn mount_waiting_composer(&mut self, tx: &mut Tx) {
+        if self.composer_ui.height.is_some() {
+            return;
+        }
         let Some(c) = self.composer.as_ref() else { return };
         let Some(local) = self.local(c.file) else { return };
         let end = LineRef::new(c.anchor.side(), c.anchor.end_line());
@@ -329,7 +328,7 @@ impl App {
     }
 
     pub fn open_edit(&mut self, thread_id: &str, message_id: &str, tx: &mut Tx) {
-        let Some(t) = ops::thread(&self.mirror, thread_id).cloned() else {
+        let Some(t) = ops::thread(&self.mirror, thread_id) else {
             return;
         };
         let Some(m) = t.messages.iter().find(|m| m.id == message_id) else {
@@ -339,16 +338,14 @@ impl App {
             self.status = "Only your own messages can be edited".into();
             return;
         }
-        let body = m.body.clone();
-        let Some(g) = self.file_of_thread(&t) else {
+        let Some(g) = self.file_of_thread(t) else {
             self.status = "Edit artifact comments from the Conversation".into();
             return;
         };
+        let (anchor, body) = (t.anchor, m.body.clone());
         self.reset_composer_ui(ComposerMode::Comment);
-        self.open_composer(g, t.anchor, String::new(), Some((thread_id.to_owned(), message_id.to_owned())), tx);
-        self.composer_edit = TextEdit::default();
+        self.open_composer(g, anchor, String::new(), Some((thread_id.to_owned(), message_id.to_owned())), tx);
         let _ = self.composer_edit.paste(&body);
-        self.composer_edit.focused = true;
     }
 
     /// Closes the composer, keeping unsent text as a draft.
@@ -393,18 +390,18 @@ impl App {
             self.mutate(|s| ops::add_thread_with(s, "", &a.file_path, Anchor::default(), &body, None, snapshot, extra))
         } else {
             let Some(c) = self.composer.take() else { return };
+            if let Some((t, m)) = c.edit_of {
+                self.mutate(|s| ops::edit_message(s, &t, &m, &body));
+                self.after_send(t, "Message saved");
+                return;
+            }
             let repo = self.repo_tag(c.file).to_owned();
-            let f = self.diff.files()[c.file].clone();
+            let f = &self.diff.files()[c.file];
             let path = f.path.clone();
-            let snapshot = ops::snapshot_at(&f, &c.anchor, &path).map(|mut s| {
+            let snapshot = ops::snapshot_at(f, &c.anchor, &path).map(|mut s| {
                 s.language = rain_diffview::language(&path).map(str::to_owned);
                 s
             });
-            if let Some((t, m)) = &c.edit_of {
-                self.mutate(|s| ops::edit_message(s, t, m, &body));
-                self.after_send(t.clone(), "Message saved");
-                return;
-            }
             let id = self.mutate(|s| {
                 ops::take_draft(s, &repo, &path, c.anchor);
                 let id = ops::add_thread_with(s, &repo, &path, c.anchor, &body, None, snapshot, extra);
