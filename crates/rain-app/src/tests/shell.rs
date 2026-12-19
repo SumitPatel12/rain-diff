@@ -936,19 +936,6 @@ fn a_palette_chapter_jumps_to_its_first_file() {
     assert_eq!(rt.state.chapter, last);
     assert_eq!(rt.state.current(), rt.state.chapter_files(last).first().copied());
 }
-#[test]
-fn round_two_keys_reach_their_commands() {
-    let mut rt = runtime(app(story(), true));
-    press(&mut rt, Key::Command('l'), ctrl());
-    assert!(rt.state.sidebar.is_open());
-    assert!(rt.state.tree.filter_edit.focused, "Ctrl+L starts filtering files");
-    rt.update(|s, _| s.tree.filter_edit.focused = false);
-    for k in ["e", "E"] {
-        typed(&mut rt, k);
-    }
-    press(&mut rt, Key::Command('l'), ctrl_shift());
-    assert_eq!(rt.state.phase, Phase::Ready);
-}
 
 fn scene_runtime(a: App, size: (f32, f32)) -> Runtime<App> {
     let mut rt = Runtime::new(

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rain_ask::runner::{Job, Outcome, Request};
-use rain_comments::clock::{iso_from_millis, now_iso, now_ms};
+use rain_comments::clock::{iso_from_millis, now_ms};
 use rain_comments::{CardAction, ops};
 use rain_core::{Answer, AnswerStatus, EventKind, Presence, PresenceState, Thread, ThreadKind};
 
@@ -99,12 +99,7 @@ fn status(a: &App, id: &str) -> Answer {
 }
 
 fn presence(a: &App, state: PresenceState, on: Option<&str>) {
-    a.shared.set_presence(Presence {
-        state,
-        on: on.map(str::to_owned),
-        reason: None,
-        seen_at: Some(now_iso()),
-    });
+    presence_ago(a, state, on, 0);
 }
 
 #[test]
@@ -260,8 +255,7 @@ fn an_attached_agent_that_takes_the_question_answers_it() {
     assert_eq!(ans.by.as_deref(), Some("attached"));
     a.ask_tick_at(now + Duration::from_secs(40));
     assert!(ctl.borrow().reqs.is_empty(), "no launcher while the agent works on it");
-    let tid = id.clone();
-    a.mutate(|s| ops::reply(s, &tid, "It is inside the unit of work.", Some("claude")));
+    reply(&mut a, &id, "It is inside the unit of work.");
     a.ask_tick_at(now + Duration::from_secs(41));
     assert_eq!(status(&a, &id).status, AnswerStatus::Answered);
     assert!(!a.ask.is_tracking(&id));
@@ -288,11 +282,7 @@ fn a_busy_or_blocked_attached_agent_sends_the_question_to_the_launcher_at_once()
 #[test]
 fn a_stale_heartbeat_is_not_an_attached_agent() {
     let (mut a, ctl) = setup();
-    a.shared.set_presence(Presence {
-        state: PresenceState::Idle,
-        seen_at: Some(iso_from_millis(now_ms() - 30_000)),
-        ..Presence::default()
-    });
+    presence_ago(&a, PresenceState::Idle, None, 30);
     ask(&mut a, "Why?");
     a.ask_tick_at(Instant::now());
     assert_eq!(ctl.borrow().reqs.len(), 1);
@@ -471,13 +461,11 @@ fn presence_ago(a: &App, state: PresenceState, on: Option<&str>, secs: i64) {
 }
 
 fn claim(a: &mut App, id: &str, release: bool) {
-    let tid = id.to_owned();
-    assert_eq!(a.mutate(|s| ops::claim(s, &tid, release)), Some(true));
+    assert_eq!(a.mutate(|s| ops::claim(s, id, release)), Some(true));
 }
 
 fn reply(a: &mut App, id: &str, body: &str) {
-    let tid = id.to_owned();
-    a.mutate(|s| ops::reply(s, &tid, body, Some("claude")));
+    a.mutate(|s| ops::reply(s, id, body, Some("claude")));
 }
 
 #[test]
@@ -851,8 +839,7 @@ fn an_agent_reply_to_an_at_claude_reply_on_a_comment_ends_the_wait() {
     presence(&a, PresenceState::Working, Some(&c));
     a.ask_tick_at(now + Duration::from_secs(1));
     assert_eq!(status(&a, &c).status, AnswerStatus::Answering);
-    let tid = c.clone();
-    a.mutate(|s| ops::reply(s, &tid, "Fair, that one was badly worded.", Some("Skippy")));
+    a.mutate(|s| ops::reply(s, &c, "Fair, that one was badly worded.", Some("Skippy")));
     presence(&a, PresenceState::Idle, None);
     a.ask_tick_at(now + Duration::from_secs(2));
     let ans = status(&a, &c);
@@ -883,8 +870,7 @@ fn a_question_asked_while_the_agent_answers_another_queues_for_the_agent() {
     a.ask_tick_at(now + Duration::from_secs(40));
     assert!(ctl.borrow().reqs.is_empty(), "no launcher while the agent is on the first");
     assert_eq!(status(&a, &two).status, AnswerStatus::Queued);
-    let tid = one.clone();
-    a.mutate(|s| ops::reply(s, &tid, "One.", Some("claude")));
+    reply(&mut a, &one, "One.");
     a.ask_tick_at(now + Duration::from_secs(41));
     assert!(ctl.borrow().reqs.is_empty(), "still working, the agent keeps the second");
     presence(&a, PresenceState::Working, Some(&two));
@@ -907,8 +893,7 @@ fn an_agent_answering_several_questions_in_parallel_keeps_them_all() {
     let three = ask(&mut a, "Third?");
     a.ask_tick_at(now + Duration::from_secs(1));
     for (i, id) in [&three, &one, &two].into_iter().enumerate() {
-        let tid = id.clone();
-        a.mutate(|s| ops::reply(s, &tid, "Answered by a helper.", Some("claude")));
+        reply(&mut a, id, "Answered by a helper.");
         presence(&a, PresenceState::Working, Some(&one));
         a.ask_tick_at(now + Duration::from_secs(30 * (i as u64 + 1)));
     }
@@ -931,8 +916,7 @@ fn a_question_behind_one_the_agent_has_not_taken_waits_its_turn() {
     let two = ask(&mut a, "Second?");
     a.ask_tick_at(now + Duration::from_secs(2));
     presence(&a, PresenceState::Idle, None);
-    let tid = one.clone();
-    a.mutate(|s| ops::reply(s, &tid, "One.", Some("claude")));
+    reply(&mut a, &one, "One.");
     a.ask_tick_at(now + Duration::from_secs(19));
     presence(&a, PresenceState::Idle, None);
     a.ask_tick_at(now + Duration::from_secs(30));

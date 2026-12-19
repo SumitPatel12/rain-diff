@@ -50,19 +50,11 @@ fn on_screen(rt: &Runtime<App>) -> f32 {
 }
 
 #[test]
-fn the_block_is_a_square_one_cell_wide_and_a_click_moves_it() {
+fn clicking_the_start_of_a_line_moves_the_cursor_to_column_zero() {
     let mut rt = vim_rt(20);
     keys(&mut rt, "jw");
-    settle(&mut rt);
-    let blocks: Vec<_> = rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("block")).collect();
-    assert_eq!(blocks.len(), 1, "one block on the cursor's line");
-    let b = blocks[0].rect;
-    let text = rt
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some("text") && e.rect[1] == b[1])
-        .unwrap()
-        .rect;
+    let (_, b, text) = block_and_text(&rt);
+    assert_eq!(b[1], text[1], "the block starts at the top of the text");
     assert!(b[0] > text[0], "past `fn `: {b:?} {text:?}");
     assert!(b[2] > 4.0 && b[2] < 14.0 && b[3] >= 14.0, "a cell-sized square: {b:?}");
     let (line, _) = at(&rt);
@@ -84,19 +76,21 @@ fn split_patch() -> (PathBuf, String) {
     (patch_file("s.patch", p), long)
 }
 
-fn el_of(rt: &Runtime<App>, key: &str) -> Vec<(usize, rune::ElementInfo)> {
-    rt.elements()
-        .into_iter()
+/// Check the cursor block and return its index, its bounds and the bounds of its text.
+fn block_and_text(rt: &Runtime<App>) -> (usize, [f32; 4], [f32; 4]) {
+    let elements = rt.elements();
+    let mut blocks = elements.iter().enumerate().filter(|(_, e)| e.key.as_deref() == Some("block"));
+    let (bi, block) = blocks.next().expect("cursor block");
+    assert!(blocks.next().is_none(), "a single cursor block");
+    let (ti, text) = elements
+        .iter()
         .enumerate()
-        .filter(|(_, e)| e.key.as_deref() == Some(key))
-        .collect()
-}
-
-/// The block over the code `text` it sits in: its index, rect and the text's index and rect.
-fn block_and_text(rt: &Runtime<App>) -> Option<(usize, [f32; 4], usize, [f32; 4])> {
-    let (bi, b) = el_of(rt, "block").into_iter().next()?;
-    let (ti, t) = el_of(rt, "text").into_iter().find(|(_, t)| t.parent == b.parent)?;
-    Some((bi, b.rect, ti, t.rect))
+        .find(|(_, e)| e.key.as_deref() == Some("text") && e.parent == block.parent)
+        .expect("code under the cursor");
+    assert!(bi > ti, "the block is drawn over the text and its highlights");
+    assert_eq!(block.radius, 0.0, "square corners");
+    assert!((block.rect[3] - rt.state.active().metrics().line).abs() < 0.01, "full line height");
+    (bi, block.rect, text.rect)
 }
 
 #[test]
@@ -116,31 +110,23 @@ fn the_block_is_a_full_line_square_over_its_glyph_in_every_layout_and_density() 
             let line_h = rt.state.active().metrics().line;
             keys(&mut rt, "jw");
             assert_eq!(at(&rt), (1, 3), "{case}");
-            let (bi, b, ti, t) = block_and_text(&rt).unwrap_or_else(|| panic!("{case}: a block"));
+            let (bi, b, t) = block_and_text(&rt);
             let cell = b[2];
-            assert_eq!(el_of(&rt, "block").len(), 1, "{case}: one block");
-            assert!((b[3] - line_h).abs() < 0.01, "{case}: the line's height {line_h}: {b:?}");
             assert!((6.0..10.0).contains(&cell), "{case}: one cell wide: {b:?}");
             assert!((b[0] - (t[0] + 3.0 * cell)).abs() < 0.75, "{case}: on `a`: {b:?} {t:?}");
             assert!((b[1] - t[1]).abs() < 0.01, "{case}: from the line's top");
-            let e = &rt.elements()[bi];
-            assert_eq!(e.radius, 0.0, "{case}: square corners");
-            assert!(bi > ti, "{case}: drawn over the text and its highlights");
             let glyph = rt.elements().into_iter().find(|g| g.parent == Some(bi)).map(|g| g.text);
             assert_eq!(glyph, Some(Some("a".into())), "{case}: the glyph drawn again inverted");
 
             keys(&mut rt, "Gk0w");
             assert_eq!(at(&rt), (3, 4), "{case}");
-            let (_, b, _, t) = block_and_text(&rt).unwrap_or_else(|| panic!("{case}: a block on the long line"));
+            let (_, b, t) = block_and_text(&rt);
             assert!(
                 (b[0] - (t[0] + 4.0 * cell)).abs() < 0.75 && (b[1] - t[1]).abs() < 0.01,
                 "{case}: {b:?} {t:?}"
             );
             keys(&mut rt, "$");
-            let (bi, b, _, t) = block_and_text(&rt).unwrap_or_else(|| panic!("{case}: a block at the end"));
-            assert_eq!(el_of(&rt, "block").len(), 1, "{case}: one block");
-            assert_eq!(rt.elements()[bi].radius, 0.0, "{case}: square corners");
-            assert!((b[3] - line_h).abs() < 0.01, "{case}: the line's height");
+            let (_, b, t) = block_and_text(&rt);
             match layout {
                 ViewLayout::Unified => assert!((b[1] - t[1]).abs() < 0.01, "{case}: unwrapped, on the first line"),
                 _ => assert!(
@@ -150,7 +136,7 @@ fn the_block_is_a_full_line_square_over_its_glyph_in_every_layout_and_density() 
             }
 
             keys(&mut rt, "0");
-            let (_, _, _, t) = block_and_text(&rt).unwrap();
+            let (_, _, t) = block_and_text(&rt);
             let (x, y) = (t[0] + 7.5 * cell, t[1] + line_h / 2.0);
             rt.pointer_move(x, y);
             rt.pointer_down(x, y);
@@ -183,6 +169,8 @@ fn vim_motions_reach_the_diff_ahead_of_the_keymap() {
     assert_eq!(at(&rt), (1, 0));
     keys(&mut rt, "w");
     assert_eq!(at(&rt), (1, 3));
+    keys(&mut rt, "e");
+    assert_eq!(at(&rt), (1, 7), "e lands on the last letter of alpha");
     keys(&mut rt, "$j");
     assert_eq!(at(&rt), (2, 315), "$ then j keeps to the end");
     keys(&mut rt, "0");

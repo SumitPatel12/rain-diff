@@ -406,32 +406,19 @@ fn the_no_brief_card_promises_only_what_the_page_shows() {
 
 #[test]
 fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_below_it_on_a_narrow_one() {
-    let wide = sized_runtime(
-        {
-            let mut a = app(story(), true);
-            a.mutate(|s| {
-                s.brief = Some(story_brief());
-                s.bump_brief();
-            });
-            a.set_reader_tab(ReaderTab::Overview);
-            a
-        },
-        (1920.0, 1080.0),
-    );
+    let overview = |size| {
+        let mut a = app(story(), true);
+        a.mutate(|s| {
+            s.brief = Some(story_brief());
+            s.bump_brief();
+        });
+        a.set_reader_tab(ReaderTab::Overview);
+        sized_runtime(a, size)
+    };
+    let wide = overview((1920.0, 1080.0));
     assert!(wide.find("overview-side").is_some());
     assert!(wide.find("overview-map").is_some());
-    let narrow = sized_runtime(
-        {
-            let mut a = app(story(), true);
-            a.mutate(|s| {
-                s.brief = Some(story_brief());
-                s.bump_brief();
-            });
-            a.set_reader_tab(ReaderTab::Overview);
-            a
-        },
-        (1366.0, 768.0),
-    );
+    let narrow = overview((1366.0, 768.0));
     assert!(narrow.find("overview-side").is_none());
     assert!(rect(&narrow, "overview-cards")[1] >= rect(&narrow, "brief-sections")[1] + rect(&narrow, "brief-sections")[3]);
 }

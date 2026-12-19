@@ -185,26 +185,24 @@ fn suggestion_prefills_the_anchored_code_and_reads_back_as_a_diff() {
     assert!(out.contains("SUGGESTED"), "{out}");
 }
 
-#[test]
-fn an_open_card_shows_its_actions_and_folds_into_the_gutter() {
+fn open_card() -> (Runtime<App>, String) {
     let mut a = app(story(), true);
     seed_threads(&mut a);
     let id = a.mirror.threads[0].id.clone();
     let mut rt = runtime(a);
-    rt.update({
-        let id = id.clone();
-        move |s, tx| s.goto_thread(&id, tx)
-    });
+    rt.update(|s, tx| s.goto_thread(&id, tx));
     rt.update(|s, _| s.focused_thread = None);
     settle(&mut rt);
+    (rt, id)
+}
+
+#[test]
+fn an_open_card_shows_its_actions_and_folds_into_the_gutter() {
+    let (mut rt, id) = open_card();
     for key in ["reply-btn", "ask-btn", "resolve-btn", "disp-agree", "disp-dismiss", "disp-defer"] {
         assert!(live(&rt, key), "an open card shows {key}");
     }
-    rt.update({
-        let id = id.clone();
-        move |s, tx| s.card_action(&id, rain_comments::CardAction::Toggle, tx)
-    });
-    settle(&mut rt);
+    act(&mut rt, &id, rain_comments::CardAction::Toggle);
     assert!(rt.state.is_folded(&id), "Enter folds a diff thread into the gutter");
     assert!(!live(&rt, &format!("thread-{id}")), "its card leaves the diff");
     assert!(live(&rt, "gm"), "a badge marks it in the gutter");
@@ -218,21 +216,8 @@ fn an_open_card_shows_its_actions_and_folds_into_the_gutter() {
 
 #[test]
 fn enter_on_a_focused_fold_badge_unfolds_its_thread() {
-    let mut a = app(story(), true);
-    seed_threads(&mut a);
-    let id = a.mirror.threads[0].id.clone();
-    let mut rt = runtime(a);
-    rt.update({
-        let id = id.clone();
-        move |s, tx| s.goto_thread(&id, tx)
-    });
-    rt.update(|s, _| s.focused_thread = None);
-    settle(&mut rt);
-    rt.update({
-        let id = id.clone();
-        move |s, tx| s.card_action(&id, rain_comments::CardAction::Toggle, tx)
-    });
-    settle(&mut rt);
+    let (mut rt, id) = open_card();
+    act(&mut rt, &id, rain_comments::CardAction::Toggle);
     assert!(rt.state.is_folded(&id));
     assert!(tab_to(&mut rt, "gm"), "Tab reaches the badge");
     press(&mut rt, Key::Enter, Mods::default());
@@ -266,17 +251,12 @@ fn a_card_outside_the_diff_folds_into_a_badge_in_its_strip() {
     rt.update(|s, _| s.focused_thread = None);
     settle(&mut rt);
     assert!(!live(&rt, "strip-badges"), "no badges while every card is open");
-    let fold = |rt: &mut Runtime<App>, id: &str| {
-        let id = id.to_owned();
-        rt.update(move |s, tx| s.card_action(&id, rain_comments::CardAction::Toggle, tx));
-        settle(rt);
-    };
-    fold(&mut rt, &ids[0]);
+    act(&mut rt, &ids[0], rain_comments::CardAction::Toggle);
     assert!(rt.state.is_folded(&ids[0]));
     assert!(!live(&rt, &format!("thread-{}", ids[0])), "its card leaves the strip");
     assert!(live(&rt, &format!("thread-{}", ids[1])), "the other card stays");
     assert!(live(&rt, &format!("strip-fold-{}", ids[0])), "a badge marks it in the strip");
-    fold(&mut rt, &ids[1]);
+    act(&mut rt, &ids[1], rain_comments::CardAction::Toggle);
     assert!(
         ids.iter()
             .all(|id| !live(&rt, &format!("thread-{id}")) && live(&rt, &format!("strip-fold-{id}"))),
@@ -564,8 +544,7 @@ fn composer_scenes_seed_what_they_show() {
 }
 
 fn act(rt: &mut Runtime<App>, id: &str, a: rain_comments::CardAction) {
-    let id = id.to_owned();
-    rt.update(move |s, tx| s.card_action(&id, a, tx));
+    rt.update(|s, tx| s.card_action(id, a, tx));
     settle(rt);
 }
 
