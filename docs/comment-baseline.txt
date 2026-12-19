@@ -1,13 +1,13 @@
 # Most comment lines (`//`, `///`, `//!` starting a line) each crate may have.
 # Checked by crates/rain-cli/tests/comment_ratchet.rs; lower it, never raise it without a reason.
 rain 1
-rain-app 1841
+rain-app 1840
 rain-ask 72
 rain-cli 301
 rain-comments 360
 rain-core 443
 rain-diagram 146
-rain-diffview 808
+rain-diffview 806
 rain-git 155
 rain-lab 547
 rain-overview 135

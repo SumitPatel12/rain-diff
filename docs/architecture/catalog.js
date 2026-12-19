@@ -1205,7 +1205,7 @@ const catalog = {
     ],
     [
      "RowsOut",
-     2878,
+     2875,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -1237,27 +1237,27 @@ const catalog = {
     ],
     [
      "Cell",
-     748,
+     744,
      "/// One side's line in a row: what a cell draws.\n#[derive(Clone)]\nstruct Cell<'a> {\n    /// Its index in the file's lines (none for unchanged lines between hunks).\n    idx: Option<u32>,\n    kind: LineKind,\n    old: Option<u32>,\n    new: Option<u32>,\n    /// The drawn part of the line, and the bytes after it that aren't drawn.\n    text: &'a str,\n    more: usize,\n    changes: Vec<Range<usize>>,\n    no_newline: bool,\n    /// A line of a formatting-only block: drawn without the change's wash.\n    quiet: bool,\n    moved: Option<Moved<'a>>,\n}"
     ],
     [
      "Marks",
-     837,
+     833,
      "/// What a row draws beyond its lines, for the memo version: the cursor, comment ranges over\n/// its lines and span marks.\n#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]\nstruct Marks {\n    cursor: bool,\n    /// The block's side and bytes, on the cursor's row.\n    block: Option<(Side, u32, u32)>,\n    /// Visual mode's side and bytes on this row (charwise).\n    vis: Option<(Side, u32, u32)>,\n    /// The viewport's height on the cursor's row, which sizes its margin box.\n    room: u32,\n    /// The viewport's width on the cursor's row while lines wrap, which places its block.\n    wide: u32,\n    range: [bool; 2],\n    spans: u64,\n}"
     ],
     [
      "View",
-     866,
+     862,
      "struct View<S> {\n    d: DiffView<S>,\n    look: Look,\n    /// Visual mode's extent, worked out once a build.\n    vis: Option<VisualSpan>,\n    /// The cursor's row and the selection's rows, worked out once a build.\n    cursor_row: Option<u32>,\n    selected: Option<(u32, u32)>,\n    row_key: std::cell::Cell<String>,\n}"
     ],
     [
      "MarkPaint",
-     2226,
+     2208,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2235,
+     2217,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -1365,12 +1365,12 @@ const catalog = {
    "notes.rs": [
     [
      "NotesResult",
-     15,
+     16,
      "#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct NotesResult {\n    /// Notes read, whether or not they were new.\n    pub count: usize,\n    /// The id each input ended up under, in input order (an existing note's id for a duplicate).\n    pub ids: Vec<String>,\n    pub changed: bool,\n}"
     ],
     [
      "NotesJson",
-     256,
+     276,
      "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]\nstruct NotesJson<'a> {\n    notes_version: u64,\n    notes: Vec<&'a Note>,\n}"
     ]
    ],
@@ -1517,9 +1517,14 @@ const catalog = {
      "/// Viewed counts for the header: overall and for must-review files, ignoring the filter.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Progress {\n    pub viewed: u32,\n    pub total: u32,\n    pub must_viewed: u32,\n    pub must_total: u32,\n}"
     ],
     [
-     "TreeState",
+     "FolderProgress",
      91,
-     "/// The file tree's data: the files, their tags, viewed marks and comment counts, the filter\n/// and the outline (a rune-kit [`TreeModel`]) the view draws.\npub struct TreeState {\n    pub files: Vec<FileEntry>,\n    pub model: TreeModel<Node>,\n    pub filter: TreeFilter,\n    /// The text box bound to `filter.text`.\n    pub filter_edit: TextEdit,\n    by_key: HashMap<String, u32>,\n    matches: Vec<bool>,\n    /// Per tag: files that pass every filter but the tag one (what the chip would show).\n    tag_counts: BTreeMap<FileTag, u32>,\n    /// Per repo index: files that pass every filter but the repo one.\n    repo_counts: BTreeMap<u16, u32>,\n    /// The repo roots in tree order: (repo index, shown name).\n    repos: Vec<(u16, String)>,\n    /// Per tag over all files: (viewed, total).\n    tag_progress: BTreeMap<FileTag, (u32, u32)>,\n    /// Per folder or repo node: (viewed, total) over the files the filter shows under it.\n    folder_counts: HashMap<String, (u32, u32)>,\n    progress: Progress,\n    /// Bumped each time the filter is applied, so a cache of what it shows can tell.\n    filtered: u64,\n    /// Points of the tree's viewport, for Page Up and Page Down.\n    pub(crate) viewport: f32,\n}"
+     "/// Follow parent indices when updating counts so each mark needs only one folder lookup.\n#[derive(Default)]\nstruct FolderProgress {\n    parent: Option<usize>,\n    viewed: u32,\n    total: u32,\n}"
+    ],
+    [
+     "TreeState",
+     99,
+     "/// File metadata and the filtered outline. Use [`Self::set_viewed`] or [`Self::set_viewed_many`]\n/// to update marks so folder counts and progress stay in sync.\npub struct TreeState {\n    pub files: Vec<FileEntry>,\n    pub model: TreeModel<Node>,\n    pub filter: TreeFilter,\n    /// The text box bound to `filter.text`.\n    pub filter_edit: TextEdit,\n    by_key: HashMap<String, u32>,\n    matches: Vec<bool>,\n    /// Per tag: files that pass every filter but the tag one (what the chip would show).\n    tag_counts: [u32; FileTag::ALL.len()],\n    /// Per repo index: files that pass every filter but the repo one.\n    repo_counts: BTreeMap<u16, u32>,\n    /// The repo roots in tree order: (repo index, shown name).\n    repos: Vec<(u16, String)>,\n    /// Per tag over all files: (viewed, total).\n    tag_progress: [(u32, u32); FileTag::ALL.len()],\n    /// Folder indices follow the expanded outline, with parents before their children.\n    folder_ids: HashMap<String, usize>,\n    folders: Vec<FolderProgress>,\n    /// Bumped each time the filter is applied, so a cache of what it shows can tell.\n    filtered: u64,\n    /// Points of the tree's viewport, for Page Up and Page Down.\n    pub(crate) viewport: f32,\n}"
     ]
    ],
    "sample.rs": [
@@ -1629,7 +1634,7 @@ const catalog = {
     ],
     [
      "Stroke",
-     850,
+     847,
      "struct Stroke {\n    color: Color,\n    width: f32,\n    dash: Option<(f32, f32)>,\n    glow: bool,\n    open_head: bool,\n}"
     ]
    ],
@@ -2669,7 +2674,7 @@ const catalog = {
    "sessions.rs": [
     [
      "LaunchRecord",
-     58,
+     54,
      "/// How a session was opened, so `open --last` can open it the same way.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct LaunchRecord {\n    pub session: String,\n    pub repos: Vec<PathBuf>,\n    pub target: String,\n    pub base: String,\n    pub merge_base: bool,\n    pub include_untracked: bool,\n    pub ignore_whitespace: bool,\n    pub context: Option<u32>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub fixture: Option<PathBuf>,\n}"
     ]
    ]
@@ -3502,17 +3507,17 @@ const catalog = {
     ],
     [
      "Shower",
-     179,
+     176,
      "/// Drops in the box from `left, top`, `w` wide, falling `fall` points to a surface; each lands\n/// with a ring that spreads and fades. `start` holds the drops back until the cloud is in.\nstruct Shower {\n    /// Prefix for the drops' keys. Their count changes every frame, and unkeyed siblings are\n    /// matched by position, so whatever came after them would re-enter (fade in) each frame.\n    key: &'static str,\n    left: f32,\n    top: f32,\n    w: f32,\n    fall: f32,\n    count: u32,\n    speed: f32,\n    width: f32,\n    alpha: f32,\n}"
     ],
     [
      "Flood",
-     357,
+     354,
      "/// The flood at the clock, in a window `w` by `h`.\nstruct Flood {\n    secs: f32,\n    drain: f32,\n    gather: f32,\n    fade: f32,\n    cloud_y: f32,\n    cloud_bottom: f32,\n    surface: f32,\n    water_h: f32,\n    t: f32,\n    calm: bool,\n    w: f32,\n    h: f32,\n}"
     ],
     [
      "Strike",
-     631,
+     628,
      "/// The lightning in the air now, if any.\nstruct Strike {\n    bright: f32,\n    core: Color,\n    glow: Color,\n    hits_card: bool,\n    from: [f32; 2],\n    main: Vec<[f32; 2]>,\n    forks: Vec<Vec<[f32; 2]>>,\n    /// How much of the bolt has drawn yet (it grows down from the cloud in a few frames).\n    grown: f32,\n}"
     ]
    ],

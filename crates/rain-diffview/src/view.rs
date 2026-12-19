@@ -1029,8 +1029,8 @@ impl<S: 'static> View<S> {
         self.selected.is_some_and(|(a, b)| (a..=b).contains(&(i as u32))) && st.row_selected(i, None)
     }
 
-    /// A line with annotations under it. The annotations build every commit; the line is reused
-    /// while the app marks nothing in its gutter.
+    /// Rebuild the annotations each frame that commits a change. Reuse the line when
+    /// neither side has a gutter badge.
     fn noted(&self, s: &S, st: &DiffState, i: usize, dim: bool, indices: [&[u32]; 2], build: &dyn Fn(&S, &Annotation) -> El) -> El {
         let r = st.rows[i];
         let f = r.file();
