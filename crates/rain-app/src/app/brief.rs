@@ -139,13 +139,33 @@ fn shows(shown: &Shown, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
 }
 
 impl App {
+    /// Keep a section draft when switching depth, but release input focus if the section disappears.
     pub fn set_overview_depth(&mut self, depth: OverviewDepth) {
-        if self.brief.depth != depth {
-            self.brief.depth = depth;
-            self.close_peek();
-            self.brief.hover_section = None;
-            self.brief.selection = None;
-            self.brief.menu = None;
+        if self.brief.depth == depth {
+            return;
+        }
+        self.brief.depth = depth;
+        self.close_peek();
+        self.brief.hover_section = None;
+        self.brief.selection = None;
+        self.brief.menu = None;
+        if depth == OverviewDepth::Brief
+            && let Some(doc) = self.mirror.brief.as_ref()
+        {
+            let hidden =
+                |target: &Target| target.kind == TargetKind::Brief && target.section.as_deref().is_some_and(|id| !depth.shows(doc, id));
+            if self.brief.composer.as_ref().is_some_and(|draft| hidden(&draft.target)) {
+                self.brief.edit.focused = false;
+            }
+            if self
+                .reply_to
+                .as_ref()
+                .and_then(|id| ops::thread(&self.mirror, id))
+                .and_then(|t| t.target.as_ref())
+                .is_some_and(hidden)
+            {
+                self.keep_reply_draft();
+            }
         }
     }
 

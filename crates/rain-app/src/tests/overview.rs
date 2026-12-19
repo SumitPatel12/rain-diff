@@ -75,8 +75,15 @@ fn new_overview_opens_in_brief_and_keeps_its_depth_across_tabs() {
     typed(&mut rt, "o");
     assert_eq!(rt.state.brief.depth, OverviewDepth::Detailed);
     assert!(live(&rt, "brief-sec-verify"));
+    rt.update(|s, _| {
+        s.comment_on_section("verify", None, ComposeMode::Comment);
+        let _ = s.brief.edit.paste("Check a refund");
+    });
     tap(&mut rt, "overview-depth-brief");
     assert!(!live(&rt, "brief-sec-verify"));
+    assert!(!rt.state.brief.edit.focused);
+    tap(&mut rt, "overview-depth-detailed");
+    assert_eq!(rt.state.brief.edit.text, "Check a refund");
 }
 
 #[test]
