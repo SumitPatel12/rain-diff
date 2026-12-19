@@ -1,22 +1,14 @@
 //! The Brief on the Overview tab, its cites and check, comments and questions on Brief sections,
 //! Map nodes and notes, and the Map's marks.
 
-use rain_core::brief::BriefDoc;
 use rain_core::{AnchorState, AnswerStatus, EventKind, OrphanReason, Side, TargetKind, ThreadKind};
 use rune::{Key, Mods, Runtime};
 
 use super::*;
 use crate::app::{ComposeMode, OverviewDepth, PeekTarget, ReaderTab};
 
-const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
 /// A window narrow enough that the no-brief card can't fit its title and ask on one line.
 const NARROW_CARD: (f32, f32) = (600.0, 900.0);
-
-fn story_brief() -> BriefDoc {
-    let mut d: BriefDoc = serde_json::from_str(STORY_BRIEF).unwrap();
-    d.assign_ids();
-    d
-}
 
 fn with_brief(overview: bool) -> Runtime<App> {
     let mut rt = runtime(app(story(), overview));

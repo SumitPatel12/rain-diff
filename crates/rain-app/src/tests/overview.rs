@@ -10,23 +10,15 @@ use super::*;
 use crate::app::{ComposeMode, OverviewDepth, ReaderTab};
 use crate::view::{demote_headings, inline_cites, link_cites, parse_cite};
 
-const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
-
-fn story_brief() -> BriefDoc {
-    let mut d: BriefDoc = serde_json::from_str(STORY_BRIEF).unwrap();
-    d.assign_ids();
-    d
-}
-
 /// A session that already holds the story brief when the window loads.
 fn opened_with_brief() -> Runtime<App> {
-    runtime(brief_app())
+    runtime(brief_app(story_brief()))
 }
 
-fn brief_app() -> App {
+fn brief_app(doc: BriefDoc) -> App {
     let dir = temp_dir();
     let shared = Arc::new(Shared::default());
-    shared.lock().brief = Some(story_brief());
+    shared.lock().brief = Some(doc);
     let mut a = App::new(
         Launch {
             session: "t".into(),
@@ -56,7 +48,7 @@ fn a_session_with_a_brief_opens_on_the_overview_and_one_without_on_the_changes()
 
 #[test]
 fn new_overview_opens_in_brief_and_keeps_its_depth_across_tabs() {
-    let mut a = brief_app();
+    let mut a = brief_app(story_brief());
     let md = include_str!("../../../../fixtures/brief/checkout.md");
     let doc = BriefDoc::from_markdown(md, &[]).unwrap();
     a.mutate(|s| {
@@ -328,21 +320,9 @@ fn resolvable_code_spans_become_cite_links_outside_fenced_code() {
 
 #[test]
 fn bodies_render_as_markdown_without_raw_markers() {
-    let shared = Arc::new(Shared::default());
     let mut doc = story_brief();
     doc.how[1].text = "The **voucher row** and the *payment* share one unit of work.\n\n## Why\n\n- one\n- two".into();
-    shared.lock().brief = Some(doc);
-    let mut a = App::new(
-        Launch {
-            session: "t".into(),
-            fixture: Some(story()),
-            ..Launch::default()
-        },
-        shared,
-        None,
-        None,
-    );
-    a.load_now();
+    let mut a = brief_app(doc);
     a.set_overview_depth(OverviewDepth::Detailed);
     let rt = runtime(a);
     let texts: Vec<String> = rt
@@ -368,21 +348,9 @@ fn a_cite_the_text_already_links_gets_no_second_chip_and_the_tour_is_the_primary
         )),
         vec![("server/src/Services/VoucherService.cs".to_owned(), Some((27, 31)))]
     );
-    let shared = Arc::new(Shared::default());
     let mut doc = story_brief();
     doc.how[1].text = "Saved together in `VoucherService.cs:27-31`.".into();
-    shared.lock().brief = Some(doc);
-    let mut a = App::new(
-        Launch {
-            session: "t".into(),
-            fixture: Some(story()),
-            ..Launch::default()
-        },
-        shared,
-        None,
-        None,
-    );
-    a.load_now();
+    let mut a = brief_app(doc);
     a.set_overview_depth(OverviewDepth::Detailed);
     let rt = sized_runtime(a, (1920.0, 1080.0));
     assert!(rt.find("cite-how.2-0").is_none(), "VoucherService.cs:27-31 is a link in the text");
@@ -488,7 +456,7 @@ fn tap(rt: &mut Runtime<App>, key: &str) {
 
 /// The story brief's Overview at 1920x1080.
 fn brief_page() -> Runtime<App> {
-    let mut rt = sized_runtime(brief_app(), (1920.0, 1080.0));
+    let mut rt = sized_runtime(brief_app(story_brief()), (1920.0, 1080.0));
     settle(&mut rt);
     rt
 }

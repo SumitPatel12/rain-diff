@@ -10,17 +10,7 @@ use super::*;
 
 /// a.cs (one change at line 40 of 80), b.cs (two changes in 120 lines), new.cs added, gone.cs deleted.
 pub(super) fn whole_repo() -> PathBuf {
-    let d = temp_dir().join("repo");
-    std::fs::create_dir_all(&d).unwrap();
-    git(&d, &["init", "-q", "-b", "main"]);
-    for (k, v) in [
-        ("user.name", "t"),
-        ("user.email", "t@t.invalid"),
-        ("core.autocrlf", "false"),
-        ("commit.gpgsign", "false"),
-    ] {
-        git(&d, &["config", k, v]);
-    }
+    let d = empty_repo();
     std::fs::write(d.join("a.cs"), numbered(80, |i| format!("int a{i};"))).unwrap();
     std::fs::write(d.join("b.cs"), numbered(120, |i| format!("int b{i};"))).unwrap();
     std::fs::write(d.join("gone.cs"), numbered(5, |i| format!("int g{i};"))).unwrap();
@@ -278,17 +268,7 @@ fn shift_e_reads_off_the_ui_thread_and_reports_progress() {
 
 /// `n` files of 60 lines, each with line 30 changed in the last commit.
 fn many_repo(n: usize) -> PathBuf {
-    let d = temp_dir().join("repo");
-    std::fs::create_dir_all(&d).unwrap();
-    git(&d, &["init", "-q", "-b", "main"]);
-    for (k, v) in [
-        ("user.name", "t"),
-        ("user.email", "t@t.invalid"),
-        ("core.autocrlf", "false"),
-        ("commit.gpgsign", "false"),
-    ] {
-        git(&d, &["config", k, v]);
-    }
+    let d = empty_repo();
     for edited in [false, true] {
         for f in 0..n {
             let line = |i| {

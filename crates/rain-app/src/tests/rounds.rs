@@ -35,17 +35,7 @@ fn commit_a(dir: &Path, body: String, msg: &str) {
 /// `a.cs` of 80 lines; the second commit changes lines 10 and 60. Returns the repo and the
 /// first commit (the base every test diffs from).
 fn two_change_repo() -> (PathBuf, String) {
-    let d = temp_dir().join("repo");
-    std::fs::create_dir_all(&d).unwrap();
-    git(&d, &["init", "-q", "-b", "main"]);
-    for (k, v) in [
-        ("user.name", "t"),
-        ("user.email", "t@t.invalid"),
-        ("core.autocrlf", "false"),
-        ("commit.gpgsign", "false"),
-    ] {
-        git(&d, &["config", k, v]);
-    }
+    let d = empty_repo();
     commit_a(&d, numbered(80, |i| format!("int a{i};")), "one");
     let base = rev(&d, "HEAD");
     commit_a(

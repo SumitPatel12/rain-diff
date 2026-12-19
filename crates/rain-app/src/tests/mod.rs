@@ -95,6 +95,12 @@ pub(crate) fn story() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/story.patch")
 }
 
+fn story_brief() -> rain_core::brief::BriefDoc {
+    let mut doc: rain_core::brief::BriefDoc = serde_json::from_str(include_str!("../../../../fixtures/brief/story.json")).unwrap();
+    doc.assign_ids();
+    doc
+}
+
 pub(crate) fn overview() -> PathBuf {
     workspace("fixtures/overview/sample-overview-schema.json")
 }
@@ -203,8 +209,7 @@ pub(crate) fn numbered(n: usize, edit: impl Fn(usize) -> String) -> String {
     (1..=n).map(|i| edit(i) + "\n").collect()
 }
 
-/// A repo whose last commit changes line 40 of a.cs and only re-indents ws.cs.
-pub(crate) fn scratch_repo() -> PathBuf {
+fn empty_repo() -> PathBuf {
     let d = temp_dir().join("repo");
     std::fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
@@ -216,6 +221,12 @@ pub(crate) fn scratch_repo() -> PathBuf {
     ] {
         git(&d, &["config", k, v]);
     }
+    d
+}
+
+/// A repo whose last commit changes line 40 of a.cs and only re-indents ws.cs.
+pub(crate) fn scratch_repo() -> PathBuf {
+    let d = empty_repo();
     std::fs::write(d.join("a.cs"), numbered(80, |i| format!("int a{i};"))).unwrap();
     std::fs::write(d.join("ws.cs"), "class W {\n    int x;\n}\n").unwrap();
     git(&d, &["add", "-A"]);
