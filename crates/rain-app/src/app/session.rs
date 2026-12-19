@@ -152,7 +152,7 @@ impl App {
         let hash = self.hashes[file].clone();
         let hunks = if on { self.hunk_marks(file) } else { Vec::new() };
         self.reloader.changed.remove(&file);
-        self.fold_viewed(file, on);
+        self.fold_viewed_many(&[file], on);
         self.mutate(|s| {
             if on {
                 ops::set_viewed(s, &repo, &path, &hash) | set_hunks(s, &repo, &path, hunks)
@@ -162,18 +162,13 @@ impl App {
         });
     }
 
-    /// A viewed file folds to its header in the diff; unmarking opens it again.
-    pub(crate) fn fold_viewed(&mut self, file: usize, on: bool) {
-        self.fold_viewed_many(&[file], on);
-    }
-
-    /// [`App::fold_viewed`] for several files, laying each diff out once.
+    /// Fold or reopen the affected files with at most one layout per diff.
     pub(crate) fn fold_viewed_many(&mut self, files: &[usize], on: bool) {
-        let local: Vec<usize> = files.iter().filter_map(|&g| self.local(g)).collect();
-        self.active_mut().set_collapsed_many(local, on);
-        if self.subset().is_some() {
-            self.diff.set_collapsed_many(files.iter().copied(), on);
+        if let Some(subset) = self.subset_mut() {
+            let local = files.iter().filter_map(|g| subset.files.iter().position(|f| f == g));
+            subset.diff.set_collapsed_many(local, on);
         }
+        self.diff.set_collapsed_many(files.iter().copied(), on);
     }
 
     pub fn persist_viewed_key(&mut self, key: &str, on: bool) {
@@ -212,6 +207,17 @@ impl App {
         });
     }
 
+    /// Finds a thread’s file by repository and path, or by path for unqualified imports.
+    pub fn file_of_thread(&self, t: &Thread) -> Option<usize> {
+        if !t.repo.is_empty() {
+            return self.index_of(&rain_core::paths::join(&t.repo, &t.file_path));
+        }
+        if let [repo] = self.repos.as_slice() {
+            return self.index_of(&rain_core::paths::join(&repo.id, &t.file_path));
+        }
+        self.diff.files().iter().position(|f| f.path == t.file_path)
+    }
+
     pub fn waiting_count(&self) -> usize {
         ops::waiting_count(&self.mirror, ME)
     }
@@ -229,21 +235,10 @@ fn set_hunks(s: &mut Session, repo: &str, path: &str, hunks: Vec<HunkViewed>) ->
     }
 }
 
-pub(crate) fn file_of_thread(app: &App, t: &Thread) -> Option<usize> {
-    if !t.repo.is_empty() {
-        return app.index_of(&rain_core::paths::join(&t.repo, &t.file_path));
-    }
-    if app.repos.len() == 1 {
-        let id = &app.repos[0].id;
-        return app.index_of(&rain_core::paths::join(id, &t.file_path));
-    }
-    app.diff.files().iter().position(|f| f.path == t.file_path)
-}
-
 pub(crate) fn comment_counts(s: &Session, app: &App) -> BTreeMap<String, u32> {
     let mut out = BTreeMap::new();
     for t in &s.threads {
-        if let Some(i) = file_of_thread(app, t) {
+        if let Some(i) = app.file_of_thread(t) {
             *out.entry(app.keys[i].clone()).or_insert(0) += 1;
         }
     }

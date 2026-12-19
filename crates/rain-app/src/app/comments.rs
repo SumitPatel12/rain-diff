@@ -692,15 +692,7 @@ impl App {
             }
             CardAction::Attach => self.attach_orphan(id),
             CardAction::Retry => {
-                let q = ops::thread(&self.mirror, id)
-                    .and_then(|t| {
-                        t.messages
-                            .iter()
-                            .rev()
-                            .find(|m| m.author.as_deref().is_none_or(|a| a.trim().is_empty()))
-                    })
-                    .map(|m| m.body.clone())
-                    .unwrap_or_default();
+                let q = ops::thread(&self.mirror, id).map(super::ask::last_question).unwrap_or_default();
                 self.ask_agent(id, &q);
             }
             CardAction::CancelAnswer => self.cancel_answer(id),

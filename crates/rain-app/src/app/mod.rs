@@ -42,7 +42,7 @@ use std::time::Instant;
 
 use rain_comments::{Autosave, ComposerMode};
 use rain_core::command::Command;
-use rain_core::{Anchor, Disposition, FileTag, Launch, RepoInfo, Session, Shared, Thread};
+use rain_core::{Anchor, Disposition, FileTag, Launch, RepoInfo, Session, Shared};
 use rain_diagram::Layout;
 use rain_diffview::{DiffMode, DiffState};
 use rain_git::Resolved;
@@ -74,7 +74,7 @@ pub use playground::PlaygroundState;
 pub use reload::{ReloadCounts, ReloadState, Stale};
 pub use review::{LineMaps, ReviewState, VERDICTS, verdict_label};
 pub use ruler::RulerState;
-pub(crate) use session::{comment_counts, file_of_thread};
+pub(crate) use session::comment_counts;
 pub use shortcuts::ShortcutsState;
 pub use tour::{FoundBy, TourStage, TourState};
 pub use verify::VerifyCard;
@@ -703,11 +703,12 @@ impl App {
         }
     }
 
+    /// Returns the visible diff, giving a single file priority over the filtered list.
     pub fn active_mut(&mut self) -> &mut DiffState {
-        if self.subset().is_some() {
-            return &mut self.subset_mut().expect("checked above").diff;
+        match self.board.single.as_mut().or(self.filter.subset.as_mut()) {
+            Some(v) => &mut v.diff,
+            None => &mut self.diff,
         }
-        &mut self.diff
     }
 
     /// The full-list index of the active diff's file `local`.
@@ -805,10 +806,6 @@ impl App {
         }
         let r = self.diff.files()[file].repo as usize;
         self.repos.get(r).map_or("", |r| r.id.as_str())
-    }
-
-    pub fn file_of_thread(&self, t: &Thread) -> Option<usize> {
-        file_of_thread(self, t)
     }
 
     /// `s`: split ↔ unified (Auto counts as split).

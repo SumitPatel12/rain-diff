@@ -24,10 +24,7 @@ impl App {
 
     pub fn collapse_viewed_files(&mut self) {
         let viewed: Vec<bool> = (0..self.active().files().len())
-            .map(|local| {
-                let g = self.global(local);
-                g < self.keys.len() && self.is_viewed(g)
-            })
+            .map(|local| self.is_viewed(self.global(local)))
             .collect();
         let n = viewed.iter().filter(|&&v| v).count();
         self.active_mut().set_collapsed_each(true, |f, _| viewed[f]);
