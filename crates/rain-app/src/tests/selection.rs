@@ -410,6 +410,19 @@ fn a_line_range_shows_the_toolbar_at_its_last_row() {
 }
 
 #[test]
+fn a_narrow_editor_keeps_cancel_and_send_together_inside_the_card() {
+    let mut a = app(story(), true);
+    shell_scene("selection-composer")(&mut a);
+    let mut rt = sized_runtime(a, (560., 640.));
+    settle(&mut rt);
+    let card = el(&rt, "composer").rect;
+    let cancel = el(&rt, "cancel-btn").rect;
+    let send = el(&rt, "send-btn").rect;
+    assert_eq!(cancel[1], send[1]);
+    assert!(cancel[0] >= card[0] && send[0] + send[2] <= card[0] + card[2]);
+}
+
+#[test]
 fn selection_scenes_show_their_surface_inside_the_window_at_both_sizes() {
     for (name, want) in [
         ("selection-toolbar", "sel-toolbar"),

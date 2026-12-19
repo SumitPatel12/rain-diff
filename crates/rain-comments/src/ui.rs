@@ -1574,19 +1574,17 @@ impl<S: 'static> Composer<S> {
                 foot = foot
                     .child(small_button(k, "suggest-btn", "+ suggestion", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
             }
-            if shown_mode == Some(ComposerMode::Comment) {
-                foot = foot.child(text("Type @claude to send it as a question").font(k.ty.small).color(k.c.text_faint));
-            }
-            foot = foot.child(rune::el().grow(1.0));
+            let mut actions = row().grow(1.0).gap(8.0).justify_end().center_y();
             if let Some(f) = self.on_cancel.clone() {
-                foot = foot.child(small_button(k, "cancel-btn", "Cancel", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
+                actions =
+                    actions.child(small_button(k, "cancel-btn", "Cancel", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
             }
             let label = if shown_mode == Some(ComposerMode::Question) {
                 "Ask"
             } else {
                 "Send"
             };
-            foot = foot.child(
+            actions = actions.child(
                 k.interactive_with(
                     row()
                         .key("send-btn")
@@ -1607,7 +1605,7 @@ impl<S: 'static> Composer<S> {
                 .press_scale(0.97)
                 .on_press(move |s: &mut S, tx: &mut Tx| send(s, tx)),
             );
-            e = e.child(foot);
+            e = e.child(foot.child(actions));
         }
         e
     }
