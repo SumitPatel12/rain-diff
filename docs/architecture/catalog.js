@@ -3301,17 +3301,17 @@ const catalog = {
     ],
     [
      "Asked",
-     301,
+     294,
      "/// The last query, compiled; `loose` forgives a typo, when a term is long enough for one.\nstruct Asked {\n    text: String,\n    strict: Query,\n    loose: Option<Query>,\n}"
     ],
     [
      "Marked",
-     307,
+     300,
      "struct Marked {\n    query: String,\n    labels: Vec<String>,\n    marks: Marks,\n}"
     ],
     [
      "Cache",
-     317,
+     310,
      "/// [`entries`] with their labels lowercased, kept while what they show stands; and the last\n/// query's matches, which a query typed on from it only narrows, so a redraw or a move of the\n/// selection matches nothing again.\n#[derive(Default)]\npub struct Cache {\n    source: Option<Source>,\n    entries: Vec<Entry>,\n    lower: Vec<String>,\n    asked: Option<Asked>,\n    /// The last query's matches, and the entries holding all its letters.\n    hits: Vec<(i32, usize)>,\n    held: Vec<usize>,\n    /// Its matches forgiving a typo, once nothing fitted as typed.\n    loose_hits: Option<Vec<(i32, usize)>>,\n    matcher: Matcher,\n    loose_matcher: Matcher,\n    marked: Option<Marked>,\n    /// Passes over the entries so far, and times marks were worked out.\n    pub scans: u32,\n    pub marks_made: u32,\n}"
     ]
    ],

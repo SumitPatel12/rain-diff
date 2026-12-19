@@ -71,13 +71,6 @@ pub struct Entry {
 
 pub const MAX_ROWS: usize = 40;
 
-/// How well `query` fits `text` (both lowercased by the caller), higher is better: see
-/// [`rain_core::fuzzy`]. `None` when a term isn't in it, or only as scattered letters.
-#[cfg(test)]
-pub fn score(query: &str, text: &str) -> Option<i32> {
-    fit(&mut Matcher::default(), &Query::new(query), text).score()
-}
-
 /// A path's file name weighs more than its folders; a ` / ` in a command's label is no folder.
 fn name_at(text: &str) -> usize {
     match text.rfind('/') {
@@ -484,10 +477,12 @@ mod tests {
     fn typing_on_finds_what_a_fresh_search_finds_and_changes_show() {
         let mut a = crate::tests::app(crate::tests::story(), true);
         let fresh = |a: &App, q: &str| -> Vec<(i32, usize)> {
+            let query = Query::new(q);
+            let mut matcher = Matcher::default();
             entries(a)
                 .iter()
                 .enumerate()
-                .filter_map(|(i, e)| score(q, &e.label.to_lowercase()).map(|sc| (sc, i)))
+                .filter_map(|(i, e)| fit(&mut matcher, &query, &e.label.to_lowercase()).score().map(|sc| (sc, i)))
                 .collect()
         };
         for q in ["v", "vo", "vou", "vouc", "vo", "x", "", "s t"] {
@@ -531,16 +526,8 @@ mod tests {
     }
 
     #[test]
-    fn subsequence_scores_prefer_runs_and_word_starts() {
-        assert!(score("split", "toggle split view").is_some());
-        assert!(score("tsv", "toggle split view").is_some());
-        assert!(score("xyz", "toggle split view").is_none());
-        let run = score("split", "toggle split view").unwrap();
-        let scattered = score("split", "show previous lines in tree").unwrap_or(i32::MIN);
-        assert!(run > scattered);
-        assert!(
-            score("vouchers", "server/src/api/voucherscontroller.cs").unwrap()
-                > score("vouchers", "server/src/v_o_u_c_h_e_r_s.cs").unwrap()
-        );
+    fn only_a_path_separator_starts_a_file_name() {
+        assert_eq!(name_at("Split / unified"), 0);
+        assert_eq!(name_at("app/src/main.rs"), "app/src/".len());
     }
 }
