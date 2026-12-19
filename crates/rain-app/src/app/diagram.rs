@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use rain_core::Side;
 use rain_core::command::Command;
 use rain_core::keymap::{Chord, ChordKey};
 use rain_core::overview::{GraphLens, GraphRevision, OverviewDiagrams};
+use rain_core::{Side, TargetKind};
 use rain_diagram::{DiagramEvent, ItemId, Layout, NodeMark, Zoom};
 use rain_diffview::LineRef;
 use rain_lab::{Lab, Tick, motion::FRAME};
@@ -268,10 +268,11 @@ impl App {
         self.diagram.selected.take().is_some()
     }
 
-    /// Viewed share and open threads per graph node, from the files each node cites.
+    /// Each node's share of viewed files and count of open or addressed discussions.
     pub fn map_marks(&self) -> BTreeMap<String, NodeMark> {
         let Some(l) = &self.overview else { return BTreeMap::new() };
-        l.document
+        let mut marks: BTreeMap<_, _> = l
+            .document
             .graph
             .nodes
             .iter()
@@ -279,10 +280,15 @@ impl App {
                 let files = n.files.iter().filter_map(|f| self.index_of(&f.path));
                 let (viewed, total) = files.fold((0, 0usize), |(v, count), file| (v + usize::from(self.is_viewed(file)), count + 1));
                 let viewed = if total == 0 { 0.0 } else { viewed as f32 / total as f32 };
-                let threads = self.node_threads(&n.id).len();
-                (n.id.clone(), NodeMark { viewed, threads })
+                (n.id.clone(), NodeMark { viewed, threads: 0 })
             })
-            .collect()
+            .collect();
+        for (_, target) in self.artifact_threads(TargetKind::Node) {
+            if let Some(mark) = target.node.as_ref().and_then(|id| marks.get_mut(id)) {
+                mark.threads += 1;
+            }
+        }
+        marks
     }
 
     /// The first cited file in this diff, with its starting line when supplied.

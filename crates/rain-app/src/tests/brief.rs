@@ -302,13 +302,19 @@ fn map_nodes_take_comments_and_show_viewed_shares() {
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
     assert_eq!(t.file_path, "@map");
     assert_eq!(t.target.as_ref().unwrap().kind, TargetKind::Node);
-    assert_eq!(rt.state.map_marks()["voucher-service"].threads, 1);
-    assert_eq!(rt.state.map_marks()["voucher-service"].viewed, 0.0);
+    let marks = rt.state.map_marks();
+    assert_eq!(marks["voucher-service"].threads, 1);
+    assert_eq!(marks["voucher-service"].viewed, 0.0);
     let g = rt.state.index_of("server/src/Services/VoucherService.cs").unwrap();
     rt.update(|s, _| s.set_viewed(g, true));
     settle(&mut rt);
     assert_eq!(rt.state.map_marks()["voucher-service"].viewed, 1.0);
     assert!(rt.find("mark:voucher-service#2").is_some(), "tint, bar and badge are drawn");
+
+    for (state, count) in [(rain_core::ThreadState::Addressed, 1), (rain_core::ThreadState::Resolved, 0)] {
+        rt.state.mirror.threads.last_mut().unwrap().state = state;
+        assert_eq!(rt.state.map_marks()["voucher-service"].threads, count);
+    }
 }
 
 #[test]

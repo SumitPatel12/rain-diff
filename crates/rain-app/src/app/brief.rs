@@ -511,26 +511,33 @@ impl App {
         };
     }
 
-    /// Threads on Brief section `id`, oldest first; resolved and dismissed ones left out.
+    /// Open and addressed discussions on Brief section `id`, oldest first.
     pub fn section_threads(&self, id: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Brief && t.section.as_deref() == Some(id))
-    }
-
-    pub fn node_threads(&self, node: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Node && t.node.as_deref() == Some(node))
-    }
-
-    pub fn note_threads(&self, id: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Note && t.note.as_deref() == Some(id))
-    }
-
-    fn artifact_threads(&self, pick: impl Fn(&Target) -> bool) -> Vec<&Thread> {
-        self.mirror
-            .threads
-            .iter()
-            .filter(|t| matches!(t.state, ThreadState::Open | ThreadState::Addressed))
-            .filter(|t| t.target.as_ref().is_some_and(&pick))
+        self.artifact_threads(TargetKind::Brief)
+            .filter_map(|(t, target)| (target.section.as_deref() == Some(id)).then_some(t))
             .collect()
+    }
+
+    /// Open and addressed discussions on a Map node, oldest first.
+    pub fn node_threads(&self, node: &str) -> Vec<&Thread> {
+        self.artifact_threads(TargetKind::Node)
+            .filter_map(|(t, target)| (target.node.as_deref() == Some(node)).then_some(t))
+            .collect()
+    }
+
+    /// Open and addressed discussions on a note, oldest first.
+    pub fn note_threads(&self, id: &str) -> Vec<&Thread> {
+        self.artifact_threads(TargetKind::Note)
+            .filter_map(|(t, target)| (target.note.as_deref() == Some(id)).then_some(t))
+            .collect()
+    }
+
+    /// Active discussions and their targets, in session order.
+    pub(super) fn artifact_threads(&self, kind: TargetKind) -> impl Iterator<Item = (&Thread, &Target)> {
+        self.mirror.threads.iter().filter_map(move |thread| {
+            let target = thread.target.as_ref()?;
+            (target.kind == kind && matches!(thread.state, ThreadState::Open | ThreadState::Addressed)).then_some((thread, target))
+        })
     }
 
     /// Where an artifact thread sits, as its card and readback name it.
@@ -567,16 +574,10 @@ impl App {
 
     /// Brief threads whose section is gone: shown at the end of the card with their snapshot.
     pub fn orphaned_brief_threads(&self) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Brief)
-            .into_iter()
-            .filter(|t| {
-                t.orphan.is_some()
-                    || self.brief_doc().is_none_or(|d| {
-                        t.target
-                            .as_ref()
-                            .and_then(|x| x.section.as_deref())
-                            .is_none_or(|id| d.section(id).is_none())
-                    })
+        self.artifact_threads(TargetKind::Brief)
+            .filter_map(|(thread, target)| {
+                let section = target.section.as_deref().and_then(|id| self.brief_doc()?.section(id));
+                (thread.orphan.is_some() || section.is_none()).then_some(thread)
             })
             .collect()
     }
