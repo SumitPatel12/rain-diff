@@ -50,7 +50,12 @@ fn check_of(ctx: &Ctx, s: &Session, b: &BriefDoc) -> Value {
         return installed;
     }
     let Some(repos) = ctx.shared.diff_files() else {
-        return installed;
+        let opaque_labels = rain_overview::brief::prose_issues(b);
+        return if opaque_labels.is_empty() {
+            installed
+        } else {
+            json!({ "opaqueLabels": opaque_labels })
+        };
     };
     let (keys, noise) = keys_of(&repos);
     let targets: Vec<(String, String)> = s.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect();

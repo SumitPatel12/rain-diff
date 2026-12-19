@@ -54,6 +54,41 @@ pub struct StaleSha {
     pub loaded: String,
 }
 
+/// An opaque label in a section's prose. The section id is suitable for authoring feedback.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OpaqueLabel {
+    pub section: String,
+    pub label: String,
+}
+
+/// Labels whose meaning needs to be spelled out for the reader.
+pub fn prose_issues(doc: &BriefDoc) -> Vec<OpaqueLabel> {
+    let mut issues = Vec::new();
+    let mut inspect = |section: &str, text: &str| {
+        for label in rain_core::brief_md::opaque_labels(text) {
+            if !issues
+                .iter()
+                .any(|issue: &OpaqueLabel| issue.section == section && issue.label == label)
+            {
+                issues.push(OpaqueLabel {
+                    section: section.to_owned(),
+                    label,
+                });
+            }
+        }
+    };
+    inspect("title", &doc.title);
+    for section in doc.sections() {
+        inspect(section.id, section.title);
+        inspect(section.id, section.text);
+    }
+    for step in &doc.tour {
+        inspect(&step.id, &step.title);
+        inspect(&step.id, &step.text);
+    }
+    issues
+}
+
 /// What `GET /api/brief` reports as `check`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +99,8 @@ pub struct BriefCheck {
     /// Real changes no cite names and `notCovered` does not exclude.
     pub files_not_cited: Vec<String>,
     pub stale: Vec<StaleSha>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opaque_labels: Vec<OpaqueLabel>,
 }
 
 impl BriefCheck {
@@ -121,6 +158,7 @@ pub fn check(doc: &BriefDoc, input: &CheckInput) -> BriefCheck {
         .cloned()
         .collect();
     out.stale = stale(doc, input.targets);
+    out.opaque_labels = prose_issues(doc);
     out
 }
 

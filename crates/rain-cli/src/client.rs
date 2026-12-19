@@ -1239,6 +1239,13 @@ pub fn check_text(check: &Value, stale: bool) -> (String, usize) {
     for f in list("filesNotCited") {
         lines.push(format!("not cited: {}", str_of(&f)));
     }
+    for c in list("opaqueLabels") {
+        lines.push(format!(
+            "opaque label in {}: {} (spell out what it means)",
+            str_of(&c["section"]),
+            str_of(&c["label"])
+        ));
+    }
     for s in list("stale") {
         lines.push(format!(
             "stale: {} written against {}, loaded {}",

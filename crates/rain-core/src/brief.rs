@@ -27,7 +27,7 @@ pub struct RepoSha {
     pub sha: String,
 }
 
-/// Intent, Not changed and Verify: one block of Markdown.
+/// One commentable block of Markdown.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Section {
@@ -95,6 +95,10 @@ pub struct BriefDoc {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub written_against: Vec<RepoSha>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_language: Option<Section>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_logic: Option<Section>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<Section>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub how: Vec<How>,
@@ -121,12 +125,17 @@ pub struct SectionRef<'a> {
 }
 
 impl BriefDoc {
-    /// Fills missing ids: `intent`, `how.N`, `inv.N`, `not-changed`, `not-covered`, `verify`,
+    /// Fills missing ids: `plain-language`, `core-logic`, `intent`, `how.N`, `inv.N`, `not-changed`, `not-covered`, `verify`,
     /// `tour.N` (1-based), leaving ids the agent gave alone.
     pub fn assign_ids(&mut self) {
         fn fill(id: &mut String, v: String) {
             if id.is_empty() {
                 *id = v;
+            }
+        }
+        for (section, id) in [(&mut self.plain_language, "plain-language"), (&mut self.core_logic, "core-logic")] {
+            if let Some(s) = section {
+                fill(&mut s.id, id.into());
             }
         }
         if let Some(s) = &mut self.intent {
@@ -155,12 +164,18 @@ impl BriefDoc {
     /// Every commentable section in reading order.
     pub fn sections(&self) -> Vec<SectionRef<'_>> {
         let mut out = Vec::new();
-        if let Some(s) = &self.intent {
-            out.push(SectionRef {
-                id: &s.id,
-                title: "Intent",
-                text: &s.text,
-            });
+        for (section, title) in [
+            (&self.plain_language, "Plain language"),
+            (&self.core_logic, "Core logic"),
+            (&self.intent, "Intent"),
+        ] {
+            if let Some(s) = section {
+                out.push(SectionRef {
+                    id: &s.id,
+                    title,
+                    text: &s.text,
+                });
+            }
         }
         for h in &self.how {
             out.push(SectionRef {
@@ -207,7 +222,16 @@ impl BriefDoc {
     /// Every cite in the brief, with the id of the section it sits in.
     pub fn cites(&self) -> Vec<(&str, &Cite)> {
         let mut out: Vec<(&str, &Cite)> = Vec::new();
-        for s in [&self.intent, &self.not_changed, &self.verify].into_iter().flatten() {
+        for s in [
+            &self.plain_language,
+            &self.core_logic,
+            &self.intent,
+            &self.not_changed,
+            &self.verify,
+        ]
+        .into_iter()
+        .flatten()
+        {
             out.extend(s.cites.iter().map(|c| (s.id.as_str(), c)));
         }
         for h in &self.how {

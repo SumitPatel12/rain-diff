@@ -24,10 +24,12 @@ impl fmt::Display for BriefMdError {
 
 impl std::error::Error for BriefMdError {}
 
-const SECTION_NAMES: &str = "Intent, How it works, Invariants, Not changed, Not covered, Verify by hand, Tour";
+const SECTION_NAMES: &str = "Plain language, Core logic, Intent, How it works, Invariants, Not changed, Not covered, Verify by hand, Tour";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
+    PlainLanguage,
+    CoreLogic,
     Intent,
     How,
     Invariants,
@@ -39,6 +41,8 @@ enum Kind {
 
 fn kind_of(name: &str) -> Option<Kind> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
+        "plain language" => Kind::PlainLanguage,
+        "core logic" => Kind::CoreLogic,
         "intent" => Kind::Intent,
         "how" | "how it works" => Kind::How,
         "invariants" => Kind::Invariants,
@@ -161,6 +165,40 @@ pub fn cite_of(span: &str) -> Option<Cite> {
         lines,
         ..Cite::default()
     })
+}
+
+/// Bare requirement and finding labels in rendered prose. Code, destinations, paths and
+/// qualified names are excluded. The caller can report these without changing the source.
+pub fn opaque_labels(markdown: &str) -> Vec<String> {
+    let mut labels = Vec::new();
+    let mut code_block = false;
+    for event in Parser::new_ext(markdown, options()) {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => code_block = true,
+            Event::End(TagEnd::CodeBlock) => code_block = false,
+            Event::Text(text) if !code_block => {
+                for token in
+                    text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?'))
+                {
+                    let token = token.trim_end_matches(['.', ':', '?']);
+                    let is_label = |part: &str| {
+                        part.strip_prefix("AC")
+                            .or_else(|| part.strip_prefix('F').filter(|digits| digits.len() >= 2))
+                            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()))
+                    };
+                    if token.split('-').all(is_label) {
+                        for label in token.split('-') {
+                            if !labels.iter().any(|seen| seen == label) {
+                                labels.push(label.to_owned());
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    labels
 }
 
 fn push_cite(out: &mut Vec<Cite>, c: Cite) {
@@ -403,7 +441,10 @@ impl BriefDoc {
         let body_end = |i: usize| hs.iter().skip(i + 1).find(|h| h.level <= 2).map_or(md.len(), |h| h.span.start);
         let preamble_end = tops.first().map_or(md.len(), |&i| hs[i].span.start);
         if let Some(at) = md[h1.span.end..preamble_end].find(|c: char| !c.is_whitespace()) {
-            return Err(d.err(h1.span.end + at, "text before the first `## section`; put it under `## Intent`"));
+            return Err(d.err(
+                h1.span.end + at,
+                "text before the first `## section`; put it under `## Plain language`",
+            ));
         }
         let mut seen: Vec<Kind> = Vec::new();
         for &i in &tops {
@@ -428,6 +469,8 @@ impl BriefDoc {
             };
             let id = h.id.clone();
             match kind {
+                Kind::PlainLanguage => doc.plain_language = section(p.text, id),
+                Kind::CoreLogic => doc.core_logic = section(p.text, id),
                 Kind::Intent => doc.intent = section(p.text, id),
                 Kind::NotChanged => doc.not_changed = section(p.text, id),
                 Kind::Verify => doc.verify = section(p.text, id),
@@ -538,6 +581,8 @@ app/src/assets/i18n/*.json
             format: BRIEF_FORMAT.into(),
             title: "Vouchers at checkout".into(),
             written_against: vec![sha("server", "a1b2c3d")],
+            plain_language: None,
+            core_logic: None,
             intent: Some(Section {
                 id: "intent".into(),
                 text: format!("Adds an optional voucher to account payments. `{ctl}:20-27` takes it."),
@@ -570,6 +615,27 @@ app/src/assets/i18n/*.json
             }],
         };
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn opening_sections_keep_their_ids_citations_and_text_through_json() {
+        let doc = BriefDoc::from_markdown(include_str!("../../../fixtures/brief/checkout.md"), &[]).unwrap();
+        let summary = doc.section("checkout-outcome").unwrap();
+        assert_eq!(summary.title, "Plain language");
+        assert!(summary.text.contains("If the payment fails"));
+        let core = doc.core_logic.as_ref().unwrap();
+        assert_eq!(core.id, "core-logic");
+        assert_eq!(core.cites[1].lines, Some((27, 31)));
+        let json = serde_json::to_value(&doc).unwrap();
+        assert_eq!(json["plainLanguage"]["id"], "checkout-outcome");
+        assert_eq!(json["coreLogic"]["id"], "core-logic");
+        assert_eq!(serde_json::from_value::<BriefDoc>(json).unwrap(), doc);
+    }
+
+    #[test]
+    fn opaque_labels_skip_markup_targets_code_and_qualified_names() {
+        let text = "Satisfies **AC1** and AC2-AC3. See F01? AC1 appears twice.                     Keep `AC4`, F1, paths/AC5.cs, AC6::value, has_F02, [source](https://example.test/AC7).\n\n```txt\nF09\n```";
+        assert_eq!(opaque_labels(text), ["AC1", "AC2", "AC3", "F01"]);
     }
 
     #[test]

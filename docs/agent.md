@@ -149,6 +149,8 @@ The document (`rain-brief/v1`; ids are yours and must stay stable between versio
 ```jsonc
 { "format": "rain-brief/v1", "title": "Vouchers at checkout",
   "writtenAgainst": [{"repo":"server","sha":"a1b2c3d"}],
+  "plainLanguage": {"id":"plain-language", "text":"md", "cites":[Cite]},
+  "coreLogic":     {"id":"core-logic", "text":"md", "cites":[Cite]},
   "intent":     {"id":"intent", "text":"md", "cites":[Cite]},
   "how":        [{"id":"how.1","title":"The API records a voucher","text":"md","cites":[Cite]}],
   "invariants": [{"id":"inv.1","text":"voucher ≤ account total","enforced":[Cite],"tested":[Cite]}],
@@ -158,16 +160,26 @@ The document (`rain-brief/v1`; ids are yours and must stay stable between versio
   "tour":       [{"id":"tour.1","title":"The endpoint","text":"1–3 sentences","cite":Cite}] }
 // Cite = {"path":"<repo>/<path>","lines":[a,b]?,"side":"new"|"old"?,"thread":"F1"?}
 ```
+The Overview opens in **Brief**. Write an outcome in **Plain language** (about 25–50 words)
+and explain the mechanism in **Core logic** (about 30–60 words). Include an essential caveat
+in the paragraph it qualifies. Each section should make sense on its own. Use names and facts
+the reviewer can understand without a ticket or findings list. **Detailed** also shows the
+implementation steps, invariants, unchanged behavior, verification and sources. Older Briefs
+can still use their existing sections. See the [checkout example](../fixtures/brief/checkout.md).
+
 `tour` is optional (default: one step per `how[]` cite). Backticked `File.cs:27-31` in prose links
 to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved":0}`; 400
 `Invalid brief: …` (not an object, or another `format`). `GET` →
 `{"brief","version","stale","check":{"phantomPaths":[],"citesOutsideDiff":[{"section","path","lines"}],
-"filesNotCited":[],"stale":[{"repo","written","loaded"}]},"verify":{"items":[{"text","done","source"}],
+"filesNotCited":[],"stale":[{"repo","written","loaded"}],"opaqueLabels":[{"section","label"}]},"verify":{"items":[{"text","done","source"}],
 "removed":[]}}` (`verify`: §4.2). `check` text lines:
 `phantom path: <path> (not in the diff)`, `cite outside the diff: <section> cites <path>:<a>-<b>`,
 `not cited: <key>`, `stale: <repo> written against <sha>, loaded <sha>`, or
 `brief check: nothing to fix`. Generated, formatting-only and `notCovered` files are never
-"not cited". A `PUT` re-anchors the threads on Brief sections (§5.6).
+"not cited". The check reports opaque prose labels such as `AC1` or `F01` as
+`opaque label in <section>: <label> (spell out what it means)`. It leaves source references,
+code spans and stored text intact. The report omits `opaqueLabels` when empty.
+A `PUT` re-anchors the threads on Brief sections (§5.6).
 
 Every `text` field is **CommonMark** and is rendered: bold, italics, code, lists, links and fenced
 code show as such. Headings inside a body are demoted below the section's own title, so write
@@ -182,6 +194,10 @@ to the same `rain-brief/v1` document and runs the same check, so `brief get` sho
 
 ````markdown
 # Vouchers at checkout
+## Plain language
+Customers can include an optional voucher when they pay an account. An accepted voucher appears in the displayed account total once the payment succeeds.
+## Core logic
+The payment service saves the voucher and payment together. If the payment fails, neither record is committed. The account query includes only saved vouchers in the total.
 ## Intent
 Adds an optional voucher to account payments. `server/src/Api/Voucher2Controller.cs:20-27` takes it.
 ## How it works
@@ -204,23 +220,24 @@ app/src/assets/i18n/*.json
 | Markdown | Becomes |
 |---|---|
 | `# Title` (first line, once) | `title` |
+| `## Plain language`, `## Core logic` | `plainLanguage`, `coreLogic`: optional opening sections; each keeps its Markdown body and cites |
 | `## Intent`, `## Not changed`, `## Verify by hand` (or `## Verify`) | `intent`, `notChanged`, `verify`: the body as written; an empty section is left out |
 | `## How it works` (or `## How`), then `### Step title` per step | `how[]`: `title` = the heading, `text` = its body; only `###` splits, deeper headings stay in the text |
 | `## Invariants`, one list item each | `invariants[]`: `text` = the item up to `Enforced:` / `Tested:`; the code spans after each label fill `enforced` / `tested` |
 | `## Not covered` | `notCovered`: the text, plus the lines of a ```` ```paths ```` fence as `paths` (globs) |
 | `## Tour`, one list item each | `tour[]`: the first `**bold**` = `title`, the first code span = `cite`, the rest = `text` |
-| a code span that reads as a path in Intent, How, Not changed or Verify | added to that section's `cites` (once each) and kept in the text |
+| a code span that reads as a path in Plain language, Core logic, Intent, How, Not changed or Verify | added to that section's `cites` (once each) and kept in the text |
 
 - **Stable ids.** Put `{#id}` at the end of a heading (`### The API records a voucher {#how.api}`,
   `## Intent {#why}`) or of a list item (`... total. {#inv.cap}`). Without one, ids are assigned as
-  for JSON (`intent`, `how.N`, `inv.N`, `not-changed`, `not-covered`, `verify`, `tour.N`), which
+  for JSON (`plain-language`, `core-logic`, `intent`, `how.N`, `inv.N`, `not-changed`, `not-covered`, `verify`, `tour.N`), which
   move when you insert a step; give ids to anything a reviewer may already have commented on.
 - **A path** is a code span with a `.`, no spaces or brackets, optionally ending `:a` or `:a-b`
   (`server/src/x.cs:20-27`). Code inside fenced blocks never counts.
 - **`writtenAgainst`** is filled from the window's loaded shas. A side, a thread link or a cite not
   mentioned in the text need the JSON form.
 - **Errors** are a 400 that names the line: ``Invalid brief: line 4: unknown section `## Risks`; use
-  one of: Intent, How it works, Invariants, Not changed, Not covered, Verify by hand, Tour``. Section names are
+  one of: Plain language, Core logic, Intent, How it works, Invariants, Not changed, Not covered, Verify by hand, Tour``. Section names are
   case-insensitive; each appears once; text goes under a `##` section; How text sits under `###`
   steps; Invariants and Tour are list items; a tour step needs a bold title and a path.
 
@@ -659,7 +676,7 @@ only (difit's `baseVersion`); `notesVersion` = notes; `version` in `/api/overvie
 - Open with `--session <story id>`: a second open reuses the window (`"reused":true`), and every later
   call uses `--session` instead of tracking ports. `rain open --last` resumes.
 - After opening: `rain triage` (read groups instead of the whole diff), then `rain brief set` with
-  intent / how / invariants / not covered / verify and an optional `tour`, then `rain brief check`
+  plain language / core logic / intent / how / invariants / not covered / verify and an optional `tour`, then `rain brief check`
   until it prints `nothing to fix`. The story note becomes the Brief.
 - Findings: `--kind issue|suggestion|nit|question|praise` (or the `F1 issue (blocking):` prefix);
   `--file-level` and `--pr-level` for findings that are not about a line.

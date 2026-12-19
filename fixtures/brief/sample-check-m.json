@@ -27,5 +27,6 @@
     "server/src/Acme.Services/Event0/Event0Service.cs",
     "server/src/Acme.Services/Reader2/Reader2Service.cs"
   ],
-  "stale": [{ "repo": "app", "written": "e4f5a6b", "loaded": "ffff000" }]
+  "stale": [{ "repo": "app", "written": "e4f5a6b", "loaded": "ffff000" }],
+  "opaqueLabels": [{ "section": "intent", "label": "AC1" }, { "section": "intent", "label": "AC4" }]
 }
