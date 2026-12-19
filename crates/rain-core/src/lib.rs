@@ -36,3 +36,7 @@ pub use session::{
     Session, SessionRepo, SessionUi, Shared, UiRequest, UiState, Verdict,
 };
 pub use tags::{FileTag, Group, Item, Reason, Shape};
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}

@@ -14,10 +14,6 @@ use crate::notes::Note;
 use crate::overview::OverviewDocument;
 use crate::tags::Group;
 
-fn is_default<T: Default + PartialEq>(v: &T) -> bool {
-    *v == T::default()
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReaderMode {
@@ -194,7 +190,7 @@ pub struct Session {
     pub notes_version: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefDoc>,
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub brief_version: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rounds: Vec<ReviewRound>,
@@ -202,16 +198,16 @@ pub struct Session {
     pub place: Option<ReadingPlace>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<AcceptedGroup>,
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub ui: SessionUi,
     /// The agent's presence as last seen; persisted so a reopened window can say when.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub presence: Presence,
     /// Verify by hand items the reviewer ticked, by their text.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub verified: Vec<String>,
     /// The reviewer's edits to the Verify checklist and how its card was left.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub verify: crate::verify::VerifyList,
 }
 

@@ -147,11 +147,7 @@ impl VerifyList {
                     });
                 }
             }
-            ItemRef::Added(i) => {
-                if let Some(t) = self.added.get_mut(*i) {
-                    *t = text.to_owned();
-                }
-            }
+            ItemRef::Added(i) => text.clone_into(&mut self.added[*i]),
         }
     }
 
@@ -164,9 +160,7 @@ impl VerifyList {
                 }
             }
             ItemRef::Added(i) => {
-                if *i < self.added.len() {
-                    self.added.remove(*i);
-                }
+                self.added.remove(*i);
             }
         }
     }
