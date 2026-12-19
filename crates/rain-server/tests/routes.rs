@@ -798,7 +798,8 @@ fn a_waiting_events_request_wakes_on_a_change_without_blocking_other_requests() 
 fn intent_warnings_compare_the_posted_lines_without_hiding_notes() {
     let t = serve(ServerOptions::default());
     two_repos(&t);
-    t.shared.set_excerpt_source(Box::new(|_, _, _| {
+    t.shared.set_excerpt_source(Box::new(|_, _, anchor| {
+        assert_eq!(anchor.lines(), (22, 22));
         Some(rain_core::CodeSnapshot {
             before: vec!["// A fourth retry could charge the customer twice.".into()],
             content: "retry(3);".into(),
@@ -806,7 +807,7 @@ fn intent_warnings_compare_the_posted_lines_without_hiding_notes() {
         })
     }));
     let mut doc: Value = serde_json::from_str(&read("overview/sample-overview.json")).unwrap();
-    doc["notes"] = json!([{"id":"retry","path":"server/src/Api/VouchersController.cs","startLine":22,
+    doc["notes"] = json!([{"id":"retry","path":"server/src/Api/VouchersController.cs","startLine":1,"endLine":22,
         "text":"A fourth retry could charge the customer twice!"}]);
     let (status, result) = t.send("PUT", "/api/overview", &doc.to_string());
     assert_eq!(status, 200, "{result}");

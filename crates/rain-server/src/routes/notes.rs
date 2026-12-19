@@ -2,7 +2,7 @@
 
 use rain_comments::{add_notes, notes, ops, remove_note};
 use rain_core::notes::OVERVIEW_NOTE_PREFIX;
-use rain_core::{Anchor, Note, Session};
+use rain_core::{Anchor, AnchorState, Note, Session};
 use serde_json::{Value, json};
 use tiny_http::Method;
 
@@ -101,13 +101,16 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
         note.repo = repo.to_owned();
         note.file_path = path.to_owned();
     }
-    let all = s.notes.iter().chain(&overview);
+    let placed = |state| matches!(state, AnchorState::Placed | AnchorState::Moved);
+    let all = s.notes.iter().chain(&overview).filter(|n| placed(n.anchor_state));
     for note in all.clone().filter(|n| published(n)) {
         let Some(anchor) = note.anchor else { continue };
         let (start, end) = anchor.lines();
         let overlaps = |repo: &str, path: &str, other: Anchor| {
             let (a, b) = other.lines();
-            path == note.file_path && ops::same_repo(sole, repo, &note.repo) && anchor.side() == other.side() && a <= end && start <= b
+            let same_file = (path == note.file_path && ops::same_repo(sole, repo, &note.repo))
+                || (repo.is_empty() && path.strip_prefix(&note.repo).and_then(|s| s.strip_prefix('/')) == Some(&note.file_path));
+            same_file && anchor.side() == other.side() && a <= end && start <= b
         };
         if words_in(&note.body).take(6).count() < 6 {
             continue;
@@ -122,7 +125,8 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
         {
             format!("note {}", other.id)
         } else if let Some(thread) = s.threads.iter().find(|t| {
-            overlaps(&t.repo, &t.file_path, t.anchor)
+            placed(t.placement())
+                && overlaps(&t.repo, &t.file_path, t.anchor)
                 && t.messages.iter().any(|m| {
                     let body = rain_core::comments::parse_prefix(&m.body).map_or(m.body.as_str(), |p| p.rest);
                     repeated(body)
@@ -130,10 +134,20 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
         }) {
             format!("thread {}", thread.id)
         } else {
-            let current = note
-                .is_overview()
-                .then(|| ctx.shared.excerpt(&note.repo, &note.file_path, &anchor))
-                .flatten();
+            // An overview range can span an entire file. Only fetch the line where the
+            // note appears and its immediate neighbours, even for very large ranges.
+            let current = if note.is_overview() {
+                ctx.shared.excerpt(
+                    &note.repo,
+                    &note.file_path,
+                    &Anchor::Line {
+                        side: anchor.side(),
+                        line: end,
+                    },
+                )
+            } else {
+                None
+            };
             let Some(snapshot) = current.as_ref().or(note.code_snapshot.as_ref()) else {
                 continue;
             };
@@ -141,7 +155,7 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
                 .before
                 .iter()
                 .map(String::as_str)
-                .chain(snapshot.content.lines())
+                .chain(snapshot.content.lines().take(5))
                 .chain(snapshot.after.iter().map(String::as_str));
             if !lines.any(|l| repeated(l) || l.split_once("//").is_some_and(|(_, text)| repeated(text))) {
                 continue;
