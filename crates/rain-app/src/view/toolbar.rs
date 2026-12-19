@@ -175,17 +175,13 @@ fn meter(s: &App, look: &Look) -> El {
     )
 }
 
-fn chord(c: Command) -> String {
-    c.chord().map(|k| k.display()).unwrap_or_default()
-}
-
 /// A menu row that runs `c`, showing its icon and key.
 fn command_item(label: &str, icon: &'static rune::Icon, c: Command) -> MenuItem {
     let mut item = MenuItem::new(label).icon(icon).on_select_tx(move |s: &mut App, tx: &mut Tx| {
         s.menus.close();
         s.run(c, tx);
     });
-    let key = chord(c);
+    let key = c.hint();
     if !key.is_empty() {
         item = item.shortcut(key);
     }

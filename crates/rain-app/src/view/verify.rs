@@ -39,7 +39,7 @@ pub(super) fn card(s: &App, k: &Kit) -> Option<El> {
         .help(format!(
             "{}  {} · drag to move, double-click to put back",
             if open { "Fold" } else { "Open the checklist" },
-            Command::ToggleVerify.chord().map(|c| c.display()).unwrap_or_default()
+            Command::ToggleVerify.hint()
         ))
         .on_activate(|s: &mut App| s.press_verify_head())
         .on_double_press(|s: &mut App| s.reset_verify_position())

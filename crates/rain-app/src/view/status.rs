@@ -67,10 +67,6 @@ fn place(s: &App) -> Option<String> {
     Some(format!("File {} of {}", i + 1, l.order.len()))
 }
 
-fn chord(c: Command) -> String {
-    c.chord().map(|k| k.display()).unwrap_or_default()
-}
-
 /// Up to four (key, what) hints for what the reader is doing, from the keymap.
 pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
     let fixed = |v: &[(&str, &str)]| -> Vec<(String, String)> { v.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect() };
@@ -81,7 +77,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
             return fixed(&[("y", "yank · c comment · ? ask"), ("Esc", "leave visual")]);
         }
         let mut v = fixed(&[("Ctrl+C", "copy")]);
-        v.extend([(Command::Comment, "comment"), (Command::Ask, "ask")].map(|(c, w)| (chord(c), w.to_owned())));
+        v.extend([(Command::Comment, "comment"), (Command::Ask, "ask")].map(|(c, w)| (c.hint(), w.to_owned())));
         v.push(("Esc".into(), "clear".into()));
         return v.into_iter().filter(|(k, _)| !k.is_empty()).collect();
     } else if s.brief.peek.open.is_some() {
@@ -96,7 +92,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
     } else if s.composer.is_none() && s.active().span_selection().is_some() && s.selection_toolbar_shown() {
         vec![(Command::Comment, "comment on the selection"), (Command::Ask, "ask about it")]
     } else if s.layout.is_open(crate::app::Overlay::Map) && s.has_map() && s.composer.is_none() {
-        let mut v: Vec<(String, String)> = vec![(chord(Command::Comment), "comment on node".into())];
+        let mut v: Vec<(String, String)> = vec![(Command::Comment.hint(), "comment on node".into())];
         v.push(("Esc".into(), "back to changes".into()));
         return v.into_iter().filter(|(k, _)| !k.is_empty()).collect();
     } else if s.find.open && s.find.edit.focused {
@@ -112,7 +108,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
         } else {
             format!("files · {rest}")
         };
-        return [(chord(Command::FilterFiles), files), (chord(Command::Zoom), "restore".to_owned())]
+        return [(Command::FilterFiles.hint(), files), (Command::Zoom.hint(), "restore".to_owned())]
             .into_iter()
             .filter(|(k, _)| !k.is_empty())
             .collect();
@@ -142,7 +138,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
     };
     pairs
         .into_iter()
-        .map(|(c, what)| (chord(c), what.to_owned()))
+        .map(|(c, what)| (c.hint(), what.to_owned()))
         .filter(|(k, _)| !k.is_empty())
         .collect()
 }

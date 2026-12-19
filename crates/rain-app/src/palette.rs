@@ -133,7 +133,7 @@ pub fn entries(s: &App) -> Vec<Entry> {
         .map(|c| Entry {
             item: Item::Cmd(*c),
             label: c.label().to_owned(),
-            hint: c.chord().map(|k| k.display()).unwrap_or_default(),
+            hint: c.hint(),
             kind: "Command",
         })
         .collect();
