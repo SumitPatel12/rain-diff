@@ -786,7 +786,10 @@ pub fn line_map(repo: &Path, r: &Resolved, side: Side, from: &str, path: &str) -
     args.extend(line_map_range(r, side, from));
     args.extend(["--", path]);
     let out = cmd::run(repo, &args)?;
-    Ok(String::from_utf8_lossy(&out).lines().filter_map(zero_hunk).collect())
+    Ok(String::from_utf8_lossy(&out)
+        .lines()
+        .filter_map(|line| parse::hunk_header(line).map(|(ranges, _)| ranges))
+        .collect())
 }
 
 /// [`line_map`] for many paths with one `git diff -U0` per pathspec batch; `out[i]` is the map
@@ -832,7 +835,9 @@ pub fn line_maps(repo: &Path, r: &Resolved, side: Side, from: &str, paths: &[&st
                     .as_deref()
                     .and_then(|p| at.get(p))
                     .or_else(|| a.as_deref().and_then(|p| at.get(p)));
-            } else if let (Some(ix), Some(h)) = (cur, zero_hunk(l)) {
+            } else if let Some(ix) = cur
+                && let Some((h, _)) = parse::hunk_header(l)
+            {
                 for &i in ix {
                     out[i].push(h);
                 }
@@ -859,18 +864,6 @@ fn line_map_range<'a>(r: &'a Resolved, side: Side, from: &'a str) -> Vec<&'a str
         (Side::New, TargetKind::Commit) => vec![from, r.target.as_str()],
         (Side::New, _) => vec![from],
     }
-}
-
-/// `[from_start, from_count, to_start, to_count]` of a `-U0` hunk header line.
-fn zero_hunk(l: &str) -> Option<[u32; 4]> {
-    let range = |s: &str| -> Option<(u32, u32)> {
-        let (a, b) = s.split_once(',').unwrap_or((s, "1"));
-        Some((a.parse().ok()?, b.parse().ok()?))
-    };
-    let mut parts = l.strip_prefix("@@ -")?.split(' ');
-    let (a, b) = range(parts.next()?)?;
-    let (c, d) = range(parts.next()?.strip_prefix('+')?)?;
-    Some([a, b, c, d])
 }
 
 /// difit's `repositoryId`: SHA-256 hex of the absolute repository path as Node's
