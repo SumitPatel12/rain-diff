@@ -73,21 +73,22 @@ fn segments(
 /// One readable, still graph in the Overview. Other diagrams open directly in their Map tabs.
 pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
     let overview = s.overview.as_ref()?;
-    let tabs = s.map_tabs();
     let width = super::overview::reading_width(s);
-    let primary = std::iter::once(MapTab::View(s.diagram.primary))
-        .chain(tabs.iter().copied().filter(|t| *t != MapTab::View(s.diagram.primary)))
-        .find_map(|tab| {
-            let MapTab::View(i) = tab else { return None };
+    let primary = std::iter::once(s.diagram.primary)
+        .chain((0..overview.targets.len()).filter(|&i| i != s.diagram.primary))
+        .find_map(|i| {
             let l = s.map_layout(i)?;
             let scale = (width / l.width).min(420.0 / l.height).min(1.0);
+            if scale < Zoom::READABLE {
+                return None;
+            }
             let content = l.items.iter().any(|item| {
                 matches!(
                     item.kind,
                     rain_diagram::PlacedKind::Card | rain_diagram::PlacedKind::Participant | rain_diagram::PlacedKind::Table
                 )
             });
-            (content && scale >= Zoom::READABLE).then_some((tab, l, scale))
+            content.then_some((MapTab::View(i), l, scale))
         });
     let mut c = col().key("overview-diagrams").w_full().gap(10.0);
     if let Some((tab, l, scale)) = primary {
@@ -133,7 +134,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
         let names = rain_overview::tab_names(&overview.targets);
         let mut links = row().key("overview-more-diagrams").w_full().gap(6.0).flex_wrap();
         let mut any = false;
-        for (i, tab) in tabs.into_iter().enumerate() {
+        for (i, tab) in s.map_tabs().into_iter().enumerate() {
             if primary.is_some_and(|(preview, ..)| tab == preview) {
                 continue;
             }
@@ -142,7 +143,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                 MapTab::View(i) => &names[i],
             };
             links = links.child(
-                outline(&format!("overview-map-tab-{i}"), title, None, 24.0, k)
+                outline(format!("overview-map-tab-{i}"), title, None, 24.0, k)
                     .help("Open in Map")
                     .on_activate(move |s: &mut App| s.expand_overview_diagram(tab)),
             );

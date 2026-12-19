@@ -17,6 +17,7 @@ use super::layout::Overlay;
 
 pub struct DiagramPage {
     pub target: usize,
+    /// Default graph for the Overview, independent of the active Map tab.
     pub primary: usize,
     pub zoom: Zoom,
     pub hover: Option<ItemId>,
@@ -67,19 +68,14 @@ impl App {
         !self.diagram.lab_styles.is_empty() || (0..self.diagram_layouts.len()).any(|i| self.has_graph_target(i))
     }
 
-    /// Architecture and data-model targets always render. Data flow needs its named flow
-    /// or, for a view without one, at least one flow in the graph.
+    /// Named flow targets come from the graph's own flows. An unscoped flow
+    /// view can also use the first flow, provided one exists.
     pub(super) fn has_graph_target(&self, i: usize) -> bool {
         let Some(overview) = &self.overview else { return false };
-        let Some(target) = overview.targets.get(i) else { return false };
-        if target.lens != GraphLens::DataFlow {
-            return true;
-        }
-        let flows = &overview.document.graph.flows;
-        match target.flow.as_deref() {
-            Some(id) => flows.iter().any(|f| f.id == id),
-            None => !flows.is_empty(),
-        }
+        overview
+            .targets
+            .get(i)
+            .is_some_and(|t| t.lens != GraphLens::DataFlow || !overview.document.graph.flows.is_empty())
     }
 
     /// Graph layout, cached once per target and shared by the Overview and Map.
