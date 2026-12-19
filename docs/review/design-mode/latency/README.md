@@ -1,6 +1,6 @@
 # Rain and Rune latency follow-up
 
-[All CPU stages](cpu.md) · [Raw CPU](cpu.txt) · [Metal method](gpu/README.md) · [Metal summary](gpu/summary.txt) · [Row probes](rows/README.md)
+[All CPU stages](cpu.md) · Raw CPU · [Metal method](gpu/README.md) · Metal summary · [Row probes](rows/README.md)
 
 The previous feature build had a slower pointer tail than main. Revealing comment and ask controls by changing their opacity removed the need to rebuild the view at each row crossing. The default accessibility path continues to mount the hovered and cursor controls on demand. With inspection active the shield takes pointer input, so Rain skips preloading invisible buttons until the shield goes away.
 
@@ -32,9 +32,9 @@ Metal hardware timestamps, µs p50 / p95. The GPU span is first command buffer s
 | Off wheel | 1103 / 1467 | 471 / 637 | 479 / 657 | 2161 / 4621 | 1634 / 3359 | 1637 / 3762 |
 | Compact wheel | — | 562 / 1601 | 495 / 663 | — | 3259 / 5027 | 2552 / 2987 |
 
-The stationary GPU span p95 was higher than main in the three-process sweep. In [nine further balanced trials](gpu/stationary.txt) median p95 was 1,307 µs on main, 782 µs on the previous build and 1,011 µs on the final build. The ranges overlapped. This comparison is inconclusive.
+The stationary GPU span p95 was higher than main in the three-process sweep. In nine further balanced trials median p95 was 1,307 µs on main, 782 µs on the previous build and 1,011 µs on the final build. The ranges overlapped. This comparison is inconclusive.
 
-[Peak resident memory](memory.txt) uses three fresh processes per stage and the same audit_observer_cost filter with one test thread under /usr/bin/time -l. The median was 83,968,000 bytes for the previous feature build and 78,004,224 for the final build. Main exercises only disabled mode in this filter, so its memory figure is not comparable to the three-mode feature runs.
+Peak resident memory uses three fresh processes per stage and the same audit_observer_cost filter with one test thread under /usr/bin/time -l. The median was 83,968,000 bytes for the previous feature build and 78,004,224 for the final build. Main exercises only disabled mode in this filter, so its memory figure is not comparable to the three-mode feature runs.
 
 ## Reproduction
 

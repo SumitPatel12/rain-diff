@@ -33,25 +33,25 @@ Compact wheel p50 was 7.87× off. The observer accounted for 90.8% of compact al
 
 **Off-mode guard.** Main → feature pointer p50 fell from 577 to 275 µs while p95 rose from 1,266 to 2,167 µs. All three feature p95s exceeded their baseline counterparts. Investigate with a longer, randomized-order trace and the same toolchain, then toggle only the frame hook on one Rune revision. Initial scene sizes differed (2,407 vs 2,088 elements), as did compilers (1.95.0 vs 1.99.1) and dependencies. The branch comparison cannot assign causality. No observer allocations were recorded while disabled. Desktop callback registration, compositor work, input latency and idle power remain unmeasured.
 
-[All 24 workloads](design-mode/timings.md) · [72 run summaries and pin observations](design-mode/rain.txt). Steps include one frame and immediate reconciliation. They exclude GPU presentation and any remaining queued frames. No refresh-rate guarantee follows.
+[All 24 workloads](design-mode/timings.md) · 72 run summaries and pin observations. Steps include one frame and immediate reconciliation. They exclude GPU presentation and any remaining queued frames. No refresh-rate guarantee follows.
 
 ## 2. Virtual-list padding is wrong
 
 **High for alignment, reproduced.** Rune `crates/rune-runtime/src/runtime/elements.rs:297–304` subtracts layout borders from the inset. `commit/measure/virtuals/window.rs:731` includes virtual spacers in that inset. A painted list with 2,000 fixed rows and zero authored padding reported **38,800 pt bottom padding**. After revealing row 1,000 it reported **18,820 pt top and 19,180 pt bottom**. The list had virtual_extent=false and the row itself reported zero. This affects the list container. A gap between child and parent can legitimately include empty virtual space.
 
-Keep placement inset intact. Expose resolved component padding before adding spacers. Test asymmetric padding, snapped layout borders, both axes and directions, start, middle and end. Check the panel and copied LTRB fields against the fixture. [Reproducer](design-mode/qa-vpadding.rs)
+Keep placement inset intact. Expose resolved component padding before adding spacers. Test asymmetric padding, snapped layout borders, both axes and directions, start, middle and end. Check the panel and copied LTRB fields against the fixture. Reproducer
 
 ## 3. Pin identity can stay stale
 
 **High for comparison, reproduced three times.** Rain `design/mod.rs:90–108` caches full metadata by ID, sampled text signature and flags. Rune `runtime/motion/motion_elements.rs:52–66` hashes length and up to 64 bytes at each end. Rain `design/geometry.rs:59–75` compares the pin with cached text. Changing only byte 80 in a 161-byte keyed text left live **b**, cached **a**, pin retained and observer unchanged. Role and label also lack explicit invalidation in the signature.
 
-Recheck the pinned node against current role, label and text when its metadata changes. Use a reliable revision or a direct targeted read. Keep geometry-only movement cheap. Test middle-only edits, label-only edits, recycled keys, unchanged content during reflow and secure descendants. [Reproducer](design-mode/pin.rs.txt)
+Recheck the pinned node against current role, label and text when its metadata changes. Use a reliable revision or a direct targeted read. Keep geometry-only movement cheap. Test middle-only edits, label-only edits, recycled keys, unchanged content during reflow and secure descendants. Reproducer
 
 ## 4. Indexed selection still scans the list and malformed paths evade the fallback bound
 
 **High for Rune callers.** Rune `runtime/virtual_list/selection_collect/request.rs:78–94` hydrates by inverse key then scans offscreen slots and splits the selector repeatedly. Empty path components match unvisited empty keys. In 20,000 rows a valid far key built 62 rows. A missing key built 10,060 including the visible work. Both `/r19999` and `rows//r19999` built **20,000** and returned no selection. This is a resource risk for callers accepting arbitrary selectors. We found no demonstrated path from untrusted diff text to this API in Rain.
 
-Ignore empty sentinel keys. Resolve nonempty candidates with the index, preserving valid keys containing slashes and document order. Bound ambiguous and child-only fallback work. Add tests for empty components, exact keys, multiple matching ancestors and a miss. Assert returned text and callback counts. [Selector probe](design-mode/selector.rs)
+Ignore empty sentinel keys. Resolve nonempty candidates with the index, preserving valid keys containing slashes and document order. Bound ambiguous and child-only fallback work. Add tests for empty components, exact keys, multiple matching ancestors and a miss. Assert returned text and callback counts. Selector probe
 
 ## 5. Preserve the cold-start win and address rekey memory
 
@@ -63,11 +63,11 @@ Ignore empty sentinel keys. Resolve nonempty candidates with the index, preservi
 | 200,000 | 384 | 7,212,466 | 2,758 | 15,368 |
 | 1,000,000 | 1,560 | 36,012,466 | 11,774 | 15,368 |
 
-Medians of five release probes. Cumulative requested bytes include replacement buffers. Dense storage also existed in earlier implementations. No historical regression claim. Test reusable storage or paged metadata and a proven append fast path. Preserve offscreen measured heights, anchor handling, rollback, duplicate diagnostics and copy invalidation. Profile after long traversal and shrink. [Runs](design-mode/rows.txt) · [Counters](design-mode/counts.txt)
+Medians of five release probes. Cumulative requested bytes include replacement buffers. Dense storage also existed in earlier implementations. No historical regression claim. Test reusable storage or paged metadata and a proven append fast path. Preserve offscreen measured heights, anchor handling, rollback, duplicate diagnostics and copy invalidation. Profile after long traversal and shrink. Runs · Counters
 
 ## 6. Smaller opportunities and boundary checks
 
-- **Syntax, confirmed.** Rain `crates/rain-syntax/src/fast.rs:19–25` builds a newline probe before Rune limits input. Direct public C# and SCSS helpers requested 8,388,611 and 8,388,613 bytes for an 8 MiB single line with newline and returned zero tokens. The normal capped C# path requested 8 bytes on that input. At 32 KiB the warm capped path requested 32,857 bytes. Apply a UTF-8 safe cap before copying in public helpers, preserve continuation semantics and test exact limits. [Samples](design-mode/syntax.txt)
+- **Syntax, confirmed.** Rain `crates/rain-syntax/src/fast.rs:19–25` builds a newline probe before Rune limits input. Direct public C# and SCSS helpers requested 8,388,611 and 8,388,613 bytes for an 8 MiB single line with newline and returned zero tokens. The normal capped C# path requested 8 bytes on that input. At 32 KiB the warm capped path requested 32,857 bytes. Apply a UTF-8 safe cap before copying in public helpers, preserve continuation semantics and test exact limits. Samples
 - **Single element, confirmed.** Rune `runtime/elements.rs:140–168,411–413` collects into a vector then pops. A 784-byte ElementInfo fetched from 5,000 flat leaves cost three allocations and 3,155 requested bytes. Share a per-node conversion and return Option directly. Defer selection-range preparation when unnecessary. Measure again after the larger observer fix.
 - **Security and routing.** Inherited secure text returned None and hash zero, with the plain control visible. Eight axis, phase and enabled-state web dispatch cases moved only enabled content and invoked zero callbacks. In a forced miss with 5,000 interactive leaves the grid visited 93 candidates with scroll-through and 92 normally. This covers Rune dispatch, excluding browser and OS bridges. Test clipboard labels, help, paths and traces separately for sensitive content. No claim of comprehensive redaction.
 - **Conditional correctness.** Rain traverses parent indices directly. Rune filters unpresented nodes in full snapshots. Confirm index alignment and acyclic parents when an earlier node is absent, including retained poses and flights. No failing fixture established. Tiny nonzero offsets can format as zero while retaining a mismatch color. Test at device scales 1 and 2. Make clipped panel fields discoverable in small windows.

@@ -1,6 +1,6 @@
 # Rain results by optimization
 
-[Method and stage definitions](../after.md) · [Raw runs](rain.txt)
+[Method and stage definitions](../after.md) · Raw runs
 
 All times in microseconds per step. Allocation calls and reconciles are totals for 60 steps. Each cell is a median across three runs. Sparse ran during other builds and serves primarily as an allocation checkpoint.
 

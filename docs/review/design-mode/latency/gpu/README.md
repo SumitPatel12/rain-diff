@@ -15,9 +15,9 @@ These are serial offscreen measurements. The app's normal pipeline can overlap f
 
 ## Measurements
 
-The [summary](summary.txt) and [per-frame samples](raw) use the same stage names as the CPU runs. `basegpu` is the main baseline. The measured main frames each submitted 8–20 buffers. Every feature frame submitted one. For that reason, compare GPU spans across builds. The sum of durations can exceed the span on main. Recompute with `cd raw && python3 ../stats.py basegpu current smaller optimized eager shield`.
+The summary and per-frame samples use the same stage names as the CPU runs. `basegpu` is the main baseline. The measured main frames each submitted 8–20 buffers. Every feature frame submitted one. For that reason, compare GPU spans across builds. The sum of durations can exceed the span on main. Recompute with `cd raw && python3 ../stats.py basegpu current smaller optimized eager shield`.
 
-The [preliminary trials](preliminary.txt) rotated the first four builds, then ran eager separately. The main results reran all six serially, rotating the first build by one position each repetition. Each process starts fresh. Earlier trials varied, especially tail latencies. Three repetitions cannot balance all six order positions. GPU clock, background activity and thermal state were uncontrolled. The per-frame files retain the GPU samples and movement checks only.
+The preliminary trials rotated the first four builds, then ran eager separately. The main results reran all six serially, rotating the first build by one position each repetition. Each process starts fresh. Earlier trials varied, especially tail latencies. Three repetitions cannot balance all six order positions. GPU clock, background activity and thermal state were uncontrolled. The per-frame files retain the GPU samples and movement checks only.
 
 ## Reproduce
 
@@ -50,6 +50,6 @@ python3 "$d/stats.py" base before after
 
 ## Stationary tail repeat
 
-The stationary GPU span p95 in the six-build run was 1.320 ms on main and 1.527 ms on shield. A [separate nine-run comparison](stationary.txt) reversed that result. The median per-run p95 was 1.307 ms on main, 0.782 ms on current and 1.011 ms on shield. The ranges overlap substantially. The stationary workload forces redraws even when nothing changes.
+The stationary GPU span p95 in the six-build run was 1.320 ms on main and 1.527 ms on shield. A separate nine-run comparison reversed that result. The median per-run p95 was 1.307 ms on main, 0.782 ms on current and 1.011 ms on shield. The ranges overlap substantially. The stationary workload forces redraws even when nothing changes.
 
-To repeat with three binaries named `basegpu`, `current` and `shield`, use a separate directory with the same meter environment. Run `sh "$d/stationary.sh"` then `python3 "$d/stationary.py" basegpu current shield`. Each build runs three times in each position. The second block reverses the initial order. All processes execute the original workloads, retaining only the [disabled stationary samples](stationary) here. The check uses the same warmup and order statistics as the first comparison.
+To repeat with three binaries named `basegpu`, `current` and `shield`, use a separate directory with the same meter environment. Run `sh "$d/stationary.sh"` then `python3 "$d/stationary.py" basegpu current shield`. Each build runs three times in each position. The second block reverses the initial order. All processes execute the original workloads, retaining only the disabled stationary samples here. The check uses the same warmup and order statistics as the first comparison.

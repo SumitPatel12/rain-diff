@@ -17,7 +17,7 @@ sh compile new 1.99.1 newphase
 
 The saved files keep only the first PHASE after each CASE. The parser also accepts the full stderr. Diagnostic times include timer overhead. The CASE write occurs between update and frame, so discard instrumented whole-step times from stdout. The virtual measurement column is a sub-scope of other commit work.
 
-For clean timings use fresh Rain archives with their own unmodified manifests and git dependencies. Copy [rows.rs](../rows.rs), [controls.rs](../scroll/selection/controls.rs) and [counts.rs](../counts.rs) alongside the build scripts. For each archive run the following using the matching Rust version and distinct output names.
+For clean timings use fresh Rain archives with their own unmodified manifests and git dependencies. Copy rows.rs, controls.rs and counts.rs alongside the build scripts. For each archive run the following using the matching Rust version and distinct output names.
 
 ```sh
 sh compile "$archive" "$version" "$name" rows
@@ -25,11 +25,11 @@ sh build "$archive" "$version" "$name-control" controls
 ./"$name-control" > "$name.ctrl"
 ```
 
-Use [run.py](../scroll/selection/run.py) from a directory containing the three executables named main, latest (pre-change), and reuse. Run `python3 run.py reuse > idle.rows`. Each of 12 rotations uses five fresh lists per size per executable, with alternating order. Collect the median within each process, then across processes. Run `python3 -B report.py` here to summarize the raw files. The controls use 100 trials at 10k rows. For the indexed key counters compile counts in the feature archive with the same build script.
+Use run.py from a directory containing the three executables named main, latest (pre-change), and reuse. Run `python3 run.py reuse > idle.rows`. Each of 12 rotations uses five fresh lists per size per executable, with alternating order. Collect the median within each process, then across processes. Run `python3 -B report.py` here to summarize the raw files. The controls use 100 trials at 10k rows. For the indexed key counters compile counts in the feature archive with the same build script.
 
 The Rain CPU and GPU tests use the [existing harness](../scroll/method.md). For the local candidate use `RUNS=9` with before and after. For the pinned release use `RUNS=18` with after and before. Run tails.py and summarize.py as in the scroll report. The CPU probe checks the scroll distance and observer activity. The GPU probe checks the sequence, completion times and scroll distance. Neither measures display scanout.
 
-The local candidate used the pre-change Rain archive with the three Rune dependencies redirected to the patched checkout via paths, without timers. The final comparison uses git dependencies for both builds. Use the Rain revision that pins Rune `6fa6274a7` as after and `dd11572` as before. The pinned row binary is named pin in the [exact comparison](exact.rows). For each CPU and Metal directory run the following from that directory.
+The local candidate used the pre-change Rain archive with the three Rune dependencies redirected to the patched checkout via paths, without timers. The final comparison uses git dependencies for both builds. Use the Rain revision that pins Rune `6fa6274a7` as after and `dd11572` as before. The pinned row binary is named pin in the exact comparison. For each CPU and Metal directory run the following from that directory.
 
 ```sh
 python3 ../../scroll/tails.py before after

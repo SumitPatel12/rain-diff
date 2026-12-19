@@ -11,7 +11,7 @@ Compared `dev` with `5d51dd88e`. Locations below are inclusive HEAD lines. Each 
 
 ## Reproduction and counters
 
-A settled 300 × 400 viewport with 20 pt rows, default fill, 200,000 total rows. Forward, inverse and builder counts are independently incremented in closures. Each instant jump targets the next multiple of 1,500 via `scroll_key_to`, then the count and version increase by one. The two small harnesses were run from a temporary directory. See [counts](counts.rs) and [selector](selector.rs).
+A settled 300 × 400 viewport with 20 pt rows, default fill, 200,000 total rows. Forward, inverse and builder counts are independently incremented in closures. Each instant jump targets the next multiple of 1,500 via `scroll_key_to`, then the count and version increase by one. The two small harnesses were run from a temporary directory. See counts and selector.
 
 | Setup | Cold forward | Jump forward | Append forward | Append inverse | Append builds |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -10,7 +10,7 @@ Use the [previous benchmark method](../latency/README.md), including the same m.
 | borrowed | 53796f7 | 3b5104333 | Borrow the short key and labels |
 | integrated | 9414d46 | 45cd49915 | Pin both Rune changes |
 
-The button has the original 20 pt press width and full line height. Its 18 × 16 pt background and centered 12 pt glyph now share an element. The [pixel probe](buttons.rs) renders the old and new pairs at both scales. Both RGBA buffers matched byte for byte, 3,200 bytes at 1× and 12,800 bytes at 2×. The coverage test checks the frame immediately after each move and reversal, including distances greater than a viewport.
+The button has the original 20 pt press width and full line height. Its 18 × 16 pt background and centered 12 pt glyph now share an element. The pixel probe renders the old and new pairs at both scales. Both RGBA buffers matched byte for byte, 3,200 bytes at 1× and 12,800 bytes at 2×. The coverage test checks the frame immediately after each move and reversal, including distances greater than a viewport.
 
 ## Rebuild
 
@@ -51,6 +51,6 @@ run_group keys borrowed icons shield
 RUNS=9 run_group final integrated borrowed shield
 ```
 
-Use [summarize.py](summarize.py) with cpu.txt to generate all CPU rows. For the two three-process groups run the [GPU summary script](../latency/gpu/stats.py) inside the raw results directory with the three build names. The original runs reused a release dependency cache between builds and retained separate executables. Results exclude exploratory runs that overlapped compiler activity.
+Use summarize.py with cpu.txt to generate all CPU rows. For the two three-process groups run the GPU summary script inside the raw results directory with the three build names. The original runs reused a release dependency cache between builds and retained separate executables. Results exclude exploratory runs that overlapped compiler activity.
 
-The [selection controls](selection/README.md) measure each Rune optimization independently, including the transaction-only variant. Row lookup and append counters use [counts.rs](../counts.rs) built against the combined Rune library.
+The [selection controls](selection/README.md) measure each Rune optimization independently, including the transaction-only variant. Row lookup and append counters use counts.rs built against the combined Rune library.

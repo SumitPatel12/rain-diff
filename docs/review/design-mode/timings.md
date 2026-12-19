@@ -1,6 +1,6 @@
 # Rain release timings
 
-Median of three process summaries. Times in microseconds per sampled step. Counts over 60 steps. See [raw runs](rain.txt) and [method](README.md).
+Median of three process summaries. Times in microseconds per sampled step. Counts over 60 steps. See raw runs and [method](README.md).
 
 |Input|Mode|Initial elements|Scroll Δ (65)|Total p50 / p95|Observer p50 / p95|Allocations|Observer allocations|Reconciles|
 |---|---|---:|---:|---:|---:|---:|---:|---:|
