@@ -130,9 +130,10 @@ impl Avatars {
         self.on = true;
         self.me = Some(me.to_owned());
         let cache = self.cache.get_or_insert_with(|| ImageCache::new(std::sync::Arc::new(|| {})));
-        for l in logins {
-            let image = cache.load(PNG);
-            self.slots.get_mut().insert((*l).to_owned(), Slot::Ready(image));
+        let image = cache.load(PNG);
+        image.wait().expect("decode the test avatar before measuring frames");
+        for login in logins {
+            self.slots.get_mut().insert((*login).to_owned(), Slot::Ready(image.clone()));
         }
     }
 
