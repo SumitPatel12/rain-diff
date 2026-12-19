@@ -147,21 +147,37 @@ fn headings(src: &str) -> Vec<Heading> {
     out
 }
 
-/// A code span as a cite: a path with a `.` and no space, then optional `:a` or `:a-b`.
-pub fn cite_of(span: &str) -> Option<Cite> {
-    let s = span.trim();
-    let (path, lines) = match s.rsplit_once(':') {
-        Some((p, l)) if !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
-            let (a, b) = l.split_once('-').unwrap_or((l, l));
-            let (a, b) = (a.parse::<u32>().ok()?, b.parse::<u32>().ok()?);
-            (p, Some((a.min(b), a.max(b))))
-        }
-        _ => (s, None),
+/// Separates a file path from a trailing `:12`, `:12-30` or `#L12-L30` reference.
+pub fn split_lines(s: &str) -> (&str, Option<(u32, u32)>) {
+    let parse = |t: &str| -> Option<(u32, u32)> {
+        let t = t.trim_start_matches('L');
+        let (a, b) = t.split_once('-').unwrap_or((t, t));
+        let a: u32 = a.parse().ok()?;
+        let b: u32 = b.trim_start_matches('L').parse().ok()?;
+        (a > 0 && b > 0).then_some((a.min(b), a.max(b)))
     };
+    for sep in [':', '#'] {
+        if let Some((p, l)) = s.rsplit_once(sep)
+            && let Some(lines) = parse(l)
+        {
+            return (p, Some(lines));
+        }
+    }
+    (s, None)
+}
+
+/// A code span as a cite: a path with a `.` and no space, with optional line numbers.
+pub fn cite_of(span: &str) -> Option<Cite> {
+    let (path, lines) = split_lines(span.trim());
+    let path = path.trim_start_matches("./");
+    let name = path
+        .split_once(':')
+        .filter(|(drive, rest)| drive.len() == 1 && drive.as_bytes()[0].is_ascii_alphabetic() && rest.starts_with(['/', '\\']))
+        .map_or(path, |(_, rest)| rest);
     let pathlike =
-        path.contains('.') && !path.starts_with('.') && !path.chars().any(|c| c.is_whitespace() || "()[]{}<>\"'`,;:=!?|&$".contains(c));
+        name.contains('.') && !name.starts_with('.') && !name.chars().any(|c| c.is_whitespace() || r#"()[]{}<>"'`,;:=!?|&$"#.contains(c));
     pathlike.then(|| Cite {
-        path: path.trim_start_matches("./").to_owned(),
+        path: path.to_owned(),
         lines,
         ..Cite::default()
     })

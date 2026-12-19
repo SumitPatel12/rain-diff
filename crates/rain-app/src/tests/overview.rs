@@ -206,6 +206,15 @@ fn resolvable_code_spans_become_cite_links_outside_fenced_code() {
     assert_eq!(parse_cite("rain-cite:a.cs"), Some(("a.cs".into(), None)));
     assert_eq!(parse_cite("https://x"), None);
     assert_eq!(link_cites("an `unclosed span", &keys), "an `unclosed span");
+    let absolute = link_cites(
+        r"In `C:\repo\server\src\Services\VoucherService.cs:27` and `/home/repo/lost.cs`.",
+        &keys,
+    );
+    assert_eq!(
+        absolute,
+        "In [`VoucherService.cs:27`](<rain-cite:server/src/Services/VoucherService.cs#27-27>) and `lost.cs`."
+    );
+    assert_eq!(inline_cites(&absolute), vec![(keys[0].clone(), Some((27, 27)))]);
 }
 
 #[test]
@@ -243,7 +252,10 @@ fn bodies_render_as_markdown_without_raw_markers() {
 fn a_cite_the_text_already_links_gets_no_second_chip_and_the_tour_is_the_primary_action() {
     let keys: Vec<String> = ["server/src/Services/VoucherService.cs".to_owned()].to_vec();
     assert_eq!(
-        inline_cites("Saves in `VoucherService.cs:27-31`.\n```\n`VoucherService.cs:1`\n```", &keys),
+        inline_cites(&link_cites(
+            "Saves in `VoucherService.cs:27-31`.\n```\n`VoucherService.cs:1`\n```",
+            &keys
+        )),
         vec![("server/src/Services/VoucherService.cs".to_owned(), Some((27, 31)))]
     );
     let shared = Arc::new(Shared::default());

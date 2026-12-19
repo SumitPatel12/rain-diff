@@ -10,30 +10,36 @@ use serde::Serialize;
 
 use crate::coverage::glob_set;
 
-/// The key a cite or code span names: the key itself, else the one key ending in `/<path>`, else
-/// `path` without its repo segment (a one-repo session keys bare paths), else the one key whose
-/// file name is `path`. `None` when nothing or several match.
+/// Resolves a citation to a diff key. Relative paths can use a unique suffix or one extra
+/// repo segment in a single-repo session. Absolute paths can end in a complete diff key.
 pub fn resolve<'k>(path: &str, keys: &'k [String]) -> Option<&'k str> {
-    let path = path.trim().trim_start_matches("./");
+    let path = path.trim();
+    let windows = path.contains('\\').then(|| path.replace('\\', "/"));
+    let path = windows.as_deref().unwrap_or(path).trim_start_matches("./");
     if path.is_empty() {
         return None;
     }
     if let Some(k) = keys.iter().find(|k| k.as_str() == path) {
         return Some(k);
     }
-    let unique = |mut it: Box<dyn Iterator<Item = &'k String> + '_>| match (it.next(), it.next()) {
-        (Some(k), None) => Some(k.as_str()),
-        _ => None,
-    };
-    let suffix = format!("/{path}");
-    let bare = path.split_once('/').map(|(_, rest)| rest);
-    unique(Box::new(keys.iter().filter(move |k| k.ends_with(&suffix))))
-        .or_else(|| bare.and_then(|b| keys.iter().find(|k| k.as_str() == b)).map(String::as_str))
-        .or_else(|| {
-            (!path.contains('/'))
-                .then(|| unique(Box::new(keys.iter().filter(move |k| k.rsplit('/').next() == Some(path)))))
-                .flatten()
-        })
+    if path.starts_with('/') || path.as_bytes().get(1) == Some(&b':') {
+        // Prefer the longest complete diff key at the end, so a repo-qualified key wins.
+        return keys
+            .iter()
+            .filter(|k| path.strip_suffix(k.as_str()).is_some_and(|prefix| prefix.ends_with('/')))
+            .max_by_key(|k| k.len())
+            .map(String::as_str);
+    }
+    let mut matches = keys
+        .iter()
+        .filter(|k| k.strip_suffix(path).is_some_and(|prefix| prefix.ends_with('/')));
+    match (matches.next(), matches.next()) {
+        (Some(k), None) => return Some(k),
+        (_, Some(_)) => return None,
+        _ => {}
+    }
+    let (_, bare) = path.split_once('/')?;
+    keys.iter().find(|k| k.as_str() == bare).map(String::as_str)
 }
 
 /// A cite that points at lines no hunk of its file shows.
@@ -191,24 +197,7 @@ pub struct CodeRef {
     pub lines: Option<(u32, u32)>,
 }
 
-/// `path`, `path:12`, `path:12-30` or `path#L12-L30` → the path and its lines.
-pub fn split_lines(s: &str) -> (&str, Option<(u32, u32)>) {
-    let parse = |t: &str| -> Option<(u32, u32)> {
-        let t = t.trim_start_matches('L');
-        let (a, b) = t.split_once('-').unwrap_or((t, t));
-        let a: u32 = a.parse().ok()?;
-        let b: u32 = b.trim_start_matches('L').parse().ok()?;
-        (a > 0).then_some((a, b.max(a)))
-    };
-    for sep in [':', '#'] {
-        if let Some((p, l)) = s.rsplit_once(sep)
-            && let Some(lines) = parse(l)
-        {
-            return (p, Some(lines));
-        }
-    }
-    (s, None)
-}
+pub use rain_core::brief_md::split_lines;
 
 /// Every backticked span of `text` that resolves to one of `keys`, in order.
 pub fn code_refs(text: &str, keys: &[String]) -> Vec<CodeRef> {
@@ -233,26 +222,20 @@ pub fn code_refs(text: &str, keys: &[String]) -> Vec<CodeRef> {
     out
 }
 
-/// Chip labels for `paths` (each optionally ending in `:a-b`): the shortest path suffix no other
-/// cite or diff key with the same file name shares, `first/…/name` when a shared middle would
-/// make it long, the whole path when that is short; lines appended. A path that resolves to a
-/// key is labelled from the key.
+/// Display filenames with optional line numbers. When names collide, the label includes enough
+/// path segments to distinguish them, eliding shared segments when possible.
 pub fn cite_labels(paths: &[&str], keys: &[String]) -> Vec<String> {
     let full: Vec<(String, Option<(u32, u32)>)> = paths
         .iter()
         .map(|p| {
             let (path, lines) = split_lines(p);
-            let path = resolve(path, keys).unwrap_or(path.trim().trim_start_matches("./"));
-            (path.to_owned(), lines)
+            let display = resolve(path, keys).unwrap_or(path.trim().trim_start_matches("./"));
+            (display.replace('\\', "/"), lines)
         })
         .collect();
-    let mut all: Vec<&str> = keys.iter().map(String::as_str).collect();
-    all.extend(full.iter().map(|(p, _)| p.as_str()));
-    all.sort_unstable();
-    all.dedup();
     full.iter()
         .map(|(path, lines)| {
-            let label = short_label(path, &all);
+            let label = short_label(path, keys.iter().map(String::as_str).chain(full.iter().map(|(p, _)| p.as_str())));
             match lines {
                 Some((a, b)) if a == b => format!("{label}:{a}"),
                 Some((a, b)) => format!("{label}:{a}-{b}"),
@@ -262,25 +245,31 @@ pub fn cite_labels(paths: &[&str], keys: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn short_label(path: &str, all: &[&str]) -> String {
-    let segs: Vec<&str> = path.split('/').collect();
-    let name = segs[segs.len() - 1];
+fn short_label<'a>(path: &str, all: impl Iterator<Item = &'a str>) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
     let others: Vec<Vec<&str>> = all
-        .iter()
-        .filter(|o| **o != path && o.rsplit('/').next() == Some(name))
+        .filter(|o| *o != path && o.rsplit('/').next() == Some(name))
         .map(|o| o.split('/').collect())
         .collect();
+    if others.is_empty() {
+        return name.to_owned();
+    }
+    let segs: Vec<&str> = path.split('/').collect();
     let shares = |o: &Vec<&str>, k: usize| o.len() >= k && o[o.len() - k..] == segs[segs.len() - k..];
     let k = (1..=segs.len())
         .find(|&k| !others.iter().any(|o| shares(o, k)))
         .unwrap_or(segs.len());
-    let suffix = segs[segs.len() - k..].join("/");
-    if k < 3 || (k == segs.len() && path.len() <= 32) {
-        return suffix;
-    }
     let first = segs[segs.len() - k];
+    let suffix = segs[segs.len() - k..].join("/");
+    if k < 3 || (k == segs.len() && path.len() <= 32 && !path.starts_with('/')) {
+        return suffix.trim_start_matches('/').to_owned();
+    }
     let elided_unique = !others.iter().any(|o| o.len() >= k && o[o.len() - k] == first);
-    if elided_unique { format!("{first}/…/{name}") } else { suffix }
+    if elided_unique && !first.is_empty() {
+        format!("{first}/…/{name}")
+    } else {
+        suffix.trim_start_matches('/').to_owned()
+    }
 }
 
 /// A tour step whose cite resolved against the diff.
@@ -359,6 +348,27 @@ mod tests {
         assert_eq!(resolve("Nope.cs", &keys), None);
         let one_repo = vec!["src/A.cs".to_owned()];
         assert_eq!(resolve("server/src/A.cs", &one_repo), Some("src/A.cs"));
+    }
+
+    #[test]
+    fn absolute_source_paths_keep_canonical_targets_and_short_labels() {
+        let keys = ["api/src/one.rs", "worker/src/one.rs", "api/src/two.rs"].map(str::to_owned);
+        assert_eq!(resolve("/home/review/api/src/one.rs", &keys), Some("api/src/one.rs"));
+        assert_eq!(resolve(r"C:\review\worker\src\one.rs", &keys), Some("worker/src/one.rs"));
+        assert_eq!(resolve("/home/review/src/one.rs", &keys), None);
+        assert_eq!(resolve("src/one.rs", &keys), None);
+        assert_eq!(
+            cite_labels(
+                &[
+                    "/home/review/api/src/one.rs:12",
+                    r"C:\review\worker\src\one.rs#L3-L5",
+                    "/home/review/api/src/two.rs",
+                    "/outside/lost.rs"
+                ],
+                &keys
+            ),
+            ["api/src/one.rs:12", "worker/src/one.rs:3-5", "two.rs", "lost.rs"]
+        );
     }
 
     #[test]

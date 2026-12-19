@@ -506,20 +506,25 @@ fn section(s: &App, k: &Kit, id: &str, title: Option<(&str, bool)>, label: &str,
     if s.brief.hover_section.as_deref() == Some(id) || s.brief.focus.as_deref() == Some(id) {
         c = c.fill(k.c.hover);
     }
+    let rendered = link_cites(&demote_headings(body), &s.keys);
+    let inline = if cites.is_empty() { Vec::new() } else { inline_cites(&rendered) };
     if !body.trim().is_empty() {
-        c = c.child(md_body(s, id, body, k));
+        c = c.child(linked_body(s, id, rendered, k));
     }
-    let inline = inline_cites(body, &s.keys);
-    let shown: Vec<(usize, &Cite)> = cites
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| {
-            let key = rain_overview::brief::resolve(&c.path, &s.keys);
-            !key.is_some_and(|key| inline.iter().any(|(k, l)| k == key && *l == c.lines))
-        })
-        .collect();
-    if !shown.is_empty() {
-        c = c.child(chips_at(s, k, id, cites, &shown));
+    if !cites.is_empty() {
+        let shown: Vec<_> = cites
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                let key = rain_overview::brief::resolve(&c.path, &s.keys);
+                c.side == Some(Side::Old)
+                    || c.thread.is_some()
+                    || !key.is_some_and(|key| inline.iter().any(|(k, l)| k == key && *l == c.lines))
+            })
+            .collect();
+        if !shown.is_empty() {
+            c = c.child(chips_at(s, k, id, cites, &shown));
+        }
     }
     if let Some(e) = extra {
         c = c.child(e);
@@ -711,14 +716,18 @@ pub(crate) fn parse_cite(url: &str) -> Option<(String, Option<(u32, u32)>)> {
     match rest.rsplit_once('#') {
         Some((key, l)) => {
             let (a, b) = l.split_once('-').unwrap_or((l, l));
-            Some((key.to_owned(), a.parse().ok().zip(b.parse().ok())))
+            if let Some(lines) = a.parse().ok().zip(b.parse().ok()) {
+                Some((key.to_owned(), Some(lines)))
+            } else {
+                Some((rest.to_owned(), None))
+            }
         }
         None => Some((rest.to_owned(), None)),
     }
 }
 
 /// Code spans naming a diff file (`` `VoucherService.cs:27-31` ``) become `rain-cite:` links around
-/// the same code span; fenced code and spans already inside a link are left alone.
+/// a compact filename; fenced code and spans already inside a link are left alone.
 pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
     let code = fenced(src);
     let mut out = String::with_capacity(src.len() + 64);
@@ -751,12 +760,17 @@ pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
         let inner = src[i + n..close].trim();
         let linked = src[..i].ends_with('[');
         let (path, lines) = rain_overview::brief::split_lines(inner);
-        let key = (!linked && path.contains('.') && !path.contains(' '))
+        let key = (!linked && !path.bytes().any(|b| matches!(b, b'\n' | b'\r')))
             .then(|| rain_overview::brief::resolve(path, keys))
             .flatten();
-        match key {
-            Some(k) => out.push_str(&format!("[{span}](<{}>)", cite_url(k, lines))),
-            None => out.push_str(span),
+        if let Some(k) = key {
+            let label = rain_overview::brief::cite_labels(&[inner], keys).remove(0);
+            out.push_str(&format!("[{ticks}{label}{ticks}](<{}>)", cite_url(k, lines)));
+        } else if !linked && path.contains(['/', '\\']) && rain_core::brief_md::cite_of(path).is_some() {
+            let label = rain_overview::brief::cite_labels(&[inner], keys).remove(0);
+            out.push_str(&format!("{ticks}{label}{ticks}"));
+        } else {
+            out.push_str(span);
         }
         i = close + n;
     }
@@ -767,7 +781,10 @@ pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
 /// the body (Ctrl+click jumps); other links open in the browser. Selecting text in it focuses
 /// the section and keeps the text for a comment.
 pub(super) fn md_body(s: &App, id: &str, body: &str, k: &Kit) -> El {
-    let src = link_cites(&demote_headings(body), &s.keys);
+    linked_body(s, id, link_cites(&demote_headings(body), &s.keys), k)
+}
+
+fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
     let anchor = format!("md-{id}");
     let (link_anchor, sel_id) = (anchor.clone(), id.to_owned());
     let md = Markdown::new(src)
@@ -778,6 +795,14 @@ pub(super) fn md_body(s: &App, id: &str, body: &str, k: &Kit) -> El {
                 .syntax_theme(s.seen_scheme.get().code_kinds(k)),
         )
         .selectable(true)
+        .link_help(|url| {
+            let (key, lines) = parse_cite(url)?;
+            Some(match lines {
+                Some((a, b)) if a == b => format!("{key}:{a}"),
+                Some((a, b)) => format!("{key}:{a}-{b}"),
+                None => key,
+            })
+        })
         .on_link_tx(move |s: &mut App, url: &str, tx: &mut Tx| {
             let Some((key, lines)) = parse_cite(url) else {
                 let _ = tx.open_url(url);
@@ -869,8 +894,7 @@ pub(super) fn cite_chip(label: String, help: String, file: Option<String>, c: &C
 }
 
 /// The diff files and lines a body already links inline.
-pub(crate) fn inline_cites(body: &str, keys: &[String]) -> Vec<(String, Option<(u32, u32)>)> {
-    let src = link_cites(&demote_headings(body), keys);
+pub(crate) fn inline_cites(src: &str) -> Vec<(String, Option<(u32, u32)>)> {
     src.match_indices(&format!("(<{CITE_SCHEME}"))
         .filter_map(|(at, _)| {
             let url = &src[at + 2..];
