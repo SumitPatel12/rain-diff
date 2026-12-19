@@ -27,9 +27,9 @@ fn ext(name: &str) -> &str {
 }
 
 fn segments(path: &str) -> impl Iterator<Item = &str> {
-    let mut parts: Vec<&str> = path.split('/').collect();
-    parts.pop();
-    parts.into_iter()
+    let mut parts = path.split('/');
+    parts.next_back();
+    parts
 }
 
 pub fn lockfile(path: &str) -> bool {
@@ -214,6 +214,9 @@ mod tests {
     fn tests_and_their_subjects() {
         let cases = [
             ("app/src/app/voucher1/services/voucher1.service.spec.ts", Some("voucher1.service")),
+            ("tests", None),
+            ("src/tests", None),
+            ("tests/unit/a.rs", Some("a")),
             ("src/a.test.js", Some("a")),
             ("pkg/x_test.go", Some("x")),
             ("app/test_y.py", Some("y")),

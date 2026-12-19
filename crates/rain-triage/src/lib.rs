@@ -12,6 +12,7 @@ use rain_core::{FileDiff, FileStatus, FileTag, LineKind};
 use rain_overview::Rated;
 use serde::{Deserialize, Serialize};
 
+pub use rain_core::{Group, Item, Reason, Shape};
 pub use ws::{Ws, analyse};
 
 /// Files over this many diff lines are their own group (and are not read for whitespace).
@@ -20,127 +21,6 @@ pub const HUGE_LINES: usize = 20_000;
 pub const MOVE_EDITS: u32 = 5;
 /// Changed lines past which a real change is worth a closer look.
 pub const CHURN_LINES: u32 = 300;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Group {
-    Must,
-    Review,
-    Skim,
-    Tests,
-    Moves,
-    FormattingOnly,
-    Generated,
-    Lockfile,
-    Huge,
-    Binary,
-    Ignored,
-}
-
-impl Group {
-    /// In list order.
-    pub const ALL: [Group; 11] = [
-        Group::Must,
-        Group::Review,
-        Group::Skim,
-        Group::Tests,
-        Group::Moves,
-        Group::FormattingOnly,
-        Group::Generated,
-        Group::Lockfile,
-        Group::Huge,
-        Group::Binary,
-        Group::Ignored,
-    ];
-
-    /// Must, Review and Skim are read file by file; the rest are groups.
-    pub fn is_change(self) -> bool {
-        matches!(self, Group::Must | Group::Review | Group::Skim)
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Group::Must => "Must",
-            Group::Review => "Review",
-            Group::Skim => "Skim",
-            Group::Tests => "Tests",
-            Group::Moves => "Moves",
-            Group::FormattingOnly => "Formatting-only",
-            Group::Generated => "Generated",
-            Group::Lockfile => "Lockfile",
-            Group::Huge => "Huge",
-            Group::Binary => "Binary",
-            Group::Ignored => "Ignored",
-        }
-    }
-
-    /// The round-2 tag the file tree still filters by.
-    pub fn tag(self) -> FileTag {
-        match self {
-            Group::Must => FileTag::MustReview,
-            Group::Review | Group::Tests | Group::Huge => FileTag::Review,
-            Group::Skim | Group::Moves | Group::Binary => FileTag::Skim,
-            Group::FormattingOnly => FileTag::FormattingOnly,
-            Group::Generated | Group::Lockfile => FileTag::Generated,
-            Group::Ignored => FileTag::Ignored,
-        }
-    }
-
-    fn from_risk(r: Option<RiskLevel>) -> Group {
-        match r {
-            Some(RiskLevel::Critical | RiskLevel::High) => Group::Must,
-            Some(RiskLevel::Medium) | None => Group::Review,
-            Some(RiskLevel::Low) => Group::Skim,
-        }
-    }
-}
-
-/// Why a file is in its group. `trusted` reasons are facts about the diff (path rules, `-w`,
-/// renames); the rest are heuristics or the agent's word.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Reason {
-    pub group: Group,
-    pub trusted: bool,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Item {
-    /// `<repoId>/<path>`.
-    pub key: String,
-    pub group: Group,
-    pub reason: Reason,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub risk: Option<RiskLevel>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub why: Option<String>,
-    /// The one real line of an otherwise whitespace-only change.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub real_line: Option<u32>,
-    /// A test's subject, or a subject's test, by key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pair: Option<String>,
-    /// The old key of a renamed file and its changed line count.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub moved_from: Option<(String, u32)>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Shape {
-    /// Under 10 files and 200 changed lines.
-    Tiny,
-    #[default]
-    Dense,
-    /// 100+ files, most of them in groups.
-    SparseHuge,
-    /// Generated, lockfile and huge files carry most of the lines.
-    GeneratedHuge,
-    /// A second or later round.
-    Iterative,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

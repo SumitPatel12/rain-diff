@@ -101,23 +101,6 @@ pub fn section_title(section: u8) -> &'static str {
     }
 }
 
-/// The session's copy of a triage group (same variants, same wire names).
-pub fn core_group(g: Group) -> rain_core::Group {
-    match g {
-        Group::Must => rain_core::Group::Must,
-        Group::Review => rain_core::Group::Review,
-        Group::Skim => rain_core::Group::Skim,
-        Group::Tests => rain_core::Group::Tests,
-        Group::Moves => rain_core::Group::Moves,
-        Group::FormattingOnly => rain_core::Group::FormattingOnly,
-        Group::Generated => rain_core::Group::Generated,
-        Group::Lockfile => rain_core::Group::Lockfile,
-        Group::Huge => rain_core::Group::Huge,
-        Group::Binary => rain_core::Group::Binary,
-        Group::Ignored => rain_core::Group::Ignored,
-    }
-}
-
 /// One row of the list's scrolling part (Waiting on you is drawn below it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
@@ -447,7 +430,7 @@ impl App {
         self.tree.set_viewed_many(keys.iter().map(|k| (k.as_str(), true)));
         self.persist_viewed_keys(&keys);
         let record = AcceptedGroup {
-            group: core_group(group),
+            group,
             files: keys,
             reason: reason.clone(),
             at: rain_comments::clock::now_iso(),
