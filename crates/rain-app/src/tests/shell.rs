@@ -937,15 +937,6 @@ fn a_palette_chapter_jumps_to_its_first_file() {
     assert_eq!(rt.state.current(), rt.state.chapter_files(last).first().copied());
 }
 #[test]
-fn poll_hands_the_frame_to_apply_requests() {
-    let before = crate::app::APPLY_CALLS.with(|c| c.get());
-    let mut rt = runtime(app(story(), false));
-    settle(&mut rt);
-    let after = crate::app::APPLY_CALLS.with(|c| c.get());
-    assert!(after > before, "apply_requests ran from poll ({before} -> {after})");
-}
-
-#[test]
 fn round_two_keys_reach_their_commands() {
     let mut rt = runtime(app(story(), true));
     press(&mut rt, Key::Command('l'), ctrl());

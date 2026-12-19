@@ -8,16 +8,9 @@ use rune::Tx;
 
 use super::App;
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static APPLY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 impl App {
     /// Runs at the end of every ready [`App::poll`]; true when it changed anything.
     pub(crate) fn apply_requests(&mut self, tx: &mut Tx) -> bool {
-        #[cfg(test)]
-        APPLY_CALLS.with(|c| c.set(c.get() + 1));
         let requests = self.shared.take_requests();
         let mut changed = !requests.is_empty();
         for r in requests {

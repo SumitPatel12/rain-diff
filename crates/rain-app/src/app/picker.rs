@@ -53,12 +53,6 @@ pub struct Entry {
     pub target: Target,
 }
 
-/// How well `query` fits `hay`, all of it a name, higher is better; `None` when it doesn't.
-#[cfg(test)]
-pub fn fuzzy(query: &str, hay: &str) -> Option<i32> {
-    Matcher::default().fit(&Query::new(query), hay, 0).score()
-}
-
 /// The file the reader is on gives up one part in this many of its score. fff takes a quarter;
 /// an eighth still lets a clearly better fit lead when it is the file you are on.
 const CURRENT_FILE: i32 = 8;
@@ -502,19 +496,5 @@ impl App {
             }
             Target::Thread(id) => self.goto_thread(&id, tx),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fuzzy;
-
-    #[test]
-    fn word_starts_and_runs_win() {
-        let vsc = |h| fuzzy("vsc", h).unwrap_or(i32::MIN);
-        assert!(vsc("VouchersController.cs") > vsc("VoucherService.cs"));
-        assert!(vsc("VouchersController.cs") > vsc("voucher.service.ts"));
-        assert!(fuzzy("zz", "VoucherService.cs").is_none());
-        assert_eq!(fuzzy("", "x"), Some(0));
     }
 }

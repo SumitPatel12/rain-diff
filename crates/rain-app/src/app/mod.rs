@@ -72,8 +72,6 @@ pub use overview::{PeekContent, PeekTarget, ReaderTab};
 pub use picker::PickerState;
 pub use playground::PlaygroundState;
 pub use reload::{ReloadCounts, ReloadState, Stale};
-#[cfg(test)]
-pub(crate) use remote::APPLY_CALLS;
 pub use review::{LineMaps, ReviewState, VERDICTS, verdict_label};
 pub use ruler::RulerState;
 pub(crate) use session::{comment_counts, file_of_thread};
