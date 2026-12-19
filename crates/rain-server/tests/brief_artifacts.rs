@@ -2,13 +2,14 @@
 //! rewrite.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
-use rain_core::{AnchorState, OrphanReason, RepoFiles, Session, SessionRepo, Shared, Target, TargetKind};
-use rain_server::{ServerOptions, start_with};
+use rain_core::{AnchorState, OrphanReason, RepoFiles, Session, SessionRepo, Target, TargetKind};
+use rain_server::ServerOptions;
 use serde_json::Value;
 use ureq::Agent;
+
+mod common;
 
 fn sample() -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/brief/sample.json")).unwrap()
@@ -48,7 +49,8 @@ fn call(agent: &Agent, method: &str, url: &str, body: &str) -> (u16, Value) {
 
 #[test]
 fn check_reads_the_published_files_and_removed_sections_orphan_their_threads() {
-    let shared = Arc::new(Shared::new(Session {
+    let common::TestServer { shared, server, agent } = common::serve(ServerOptions::default(), Duration::from_secs(15));
+    *shared.lock() = Session {
         repos: vec![
             SessionRepo {
                 id: "server".into(),
@@ -62,22 +64,8 @@ fn check_reads_the_published_files_and_removed_sections_orphan_their_threads() {
             },
         ],
         ..Session::default()
-    }));
+    };
     shared.set_diff_files(m_files());
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..ServerOptions::default()
-        },
-    )
-    .unwrap();
-    let agent: Agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
     let url = format!("{}/api/brief", server.url);
 
     let (code, _) = call(&agent, "PUT", &url, &sample());

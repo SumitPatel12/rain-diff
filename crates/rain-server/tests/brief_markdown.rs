@@ -2,20 +2,23 @@
 //! shas as `writtenAgainst`, errors with a line, and no other route taking Markdown.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
-use rain_core::{Session, SessionRepo, Shared};
-use rain_server::{ServerHandle, ServerOptions, start_with};
+use rain_core::{Session, SessionRepo};
+use rain_server::ServerOptions;
 use serde_json::Value;
 use ureq::Agent;
+
+mod common;
+use common::TestServer;
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/brief").join(name)).unwrap()
 }
 
-fn server() -> (Arc<Shared>, ServerHandle, Agent) {
-    let shared = Arc::new(Shared::new(Session {
+fn server() -> TestServer {
+    let t = common::serve(ServerOptions::default(), Duration::from_secs(15));
+    *t.shared.lock() = Session {
         repos: vec![
             SessionRepo {
                 id: "server".into(),
@@ -29,22 +32,8 @@ fn server() -> (Arc<Shared>, ServerHandle, Agent) {
             },
         ],
         ..Session::default()
-    }));
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..ServerOptions::default()
-        },
-    )
-    .unwrap();
-    let agent: Agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    (shared, server, agent)
+    };
+    t
 }
 
 fn put(agent: &Agent, url: &str, content_type: &str, body: &str) -> (u16, Value) {
@@ -55,7 +44,7 @@ fn put(agent: &Agent, url: &str, content_type: &str, body: &str) -> (u16, Value)
 
 #[test]
 fn a_markdown_brief_lands_as_the_same_brief() {
-    let (shared, server, agent) = server();
+    let TestServer { shared, server, agent } = server();
     let url = format!("{}/api/brief", server.url);
     let (code, got) = put(&agent, &url, "text/markdown; charset=utf-8", &fixture("sample.md"));
     assert_eq!(code, 200, "{got}");
@@ -79,7 +68,7 @@ fn a_markdown_brief_lands_as_the_same_brief() {
 
 #[test]
 fn a_bad_markdown_brief_is_refused_with_its_line() {
-    let (shared, server, agent) = server();
+    let TestServer { shared, server, agent } = server();
     let url = format!("{}/api/brief", server.url);
     let (code, got) = put(&agent, &url, "text/markdown", "# T\n## Intent\nx\n## Risks\ny\n");
     assert_eq!(code, 400);
@@ -95,7 +84,7 @@ fn a_bad_markdown_brief_is_refused_with_its_line() {
 
 #[test]
 fn markdown_is_taken_only_by_the_brief_put() {
-    let (_, server, agent) = server();
+    let TestServer { server, agent, .. } = server();
     let (code, _) = put(&agent, &format!("{}/api/notes", server.url), "text/markdown", "# T\n");
     assert_eq!(code, 415);
     let mut r = agent

@@ -1,4 +1,5 @@
 //! Loopback server and client shared by the route tests.
+#![allow(dead_code)]
 
 use std::path::Path;
 use std::sync::Arc;

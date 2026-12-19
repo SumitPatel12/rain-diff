@@ -1,39 +1,21 @@
 //! `GET /api/next`: what waits on the agent, derived from the stored threads, rounds and brief.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use rain_core::{
-    Anchor, Answer, AnswerStatus, BriefDoc, Message, ReviewRound, Session, SessionRepo, Shared, Side, Target, TargetKind, Thread,
-    ThreadKind, ThreadState, Verdict,
+    Anchor, Answer, AnswerStatus, BriefDoc, Message, ReviewRound, Session, SessionRepo, Side, Target, TargetKind, Thread, ThreadKind,
+    ThreadState, Verdict,
 };
-use rain_server::{ServerHandle, ServerOptions, start_with};
+use rain_server::ServerOptions;
 use serde_json::{Value, json};
-use ureq::Agent;
 
-struct T {
-    shared: Arc<Shared>,
-    server: ServerHandle,
-    agent: Agent,
-}
+mod common;
+use common::TestServer as T;
 
 fn serve(session: Session, opts: ServerOptions) -> T {
-    let shared = Arc::new(Shared::new(session));
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..opts
-        },
-    )
-    .unwrap();
-    let agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    T { shared, server, agent }
+    let t = common::serve(opts, Duration::from_secs(15));
+    *t.shared.lock() = session;
+    t
 }
 
 impl T {

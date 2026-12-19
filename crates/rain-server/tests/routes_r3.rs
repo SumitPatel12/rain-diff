@@ -536,32 +536,6 @@ fn a_state_post_without_an_id_is_a_404_not_a_panic() {
 }
 
 #[test]
-fn health_answers_while_long_polls_fill_every_request_slot() {
-    use std::io::Write;
-    let t = serve(ServerOptions::default());
-    let port = t.server.port;
-    let mut polls = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let req = format!("GET /api/events?timeout=20 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
-        s.write_all(req.as_bytes()).unwrap();
-        polls.push(s);
-        // The probe itself can take the last slot before a poll does. Keep adding polls
-        // until admission actually refuses the probe, rather than assuming all were admitted.
-        if t.get("/api/comments-json").0 == 503 {
-            break;
-        }
-        assert!(Instant::now() < deadline, "the long polls never filled the slots");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    // Once the slots are full, health still answers as Rain.
-    let (status, h) = t.get("/api/health");
-    assert_eq!((status, h["app"].clone()), (200, json!("rain")));
-    drop(polls);
-}
-
-#[test]
 fn only_a_caller_with_the_windows_token_starts_its_answerer() {
     let t = serve(ServerOptions::default());
     assert_eq!(t.server.token.len(), 32);

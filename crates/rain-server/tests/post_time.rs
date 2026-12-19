@@ -2,25 +2,21 @@
 //! and notes, the commit they were taken at, an `ask` for a user's question, and artifact
 //! threads that follow an overview update.
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use rain_core::{Anchor, AnchorHow, AnchorState, CodeSnapshot, Session, SessionRepo, Shared};
-use rain_server::{ServerHandle, ServerOptions, start_with};
+use rain_core::{Anchor, AnchorHow, AnchorState, CodeSnapshot, Session, SessionRepo};
+use rain_server::ServerOptions;
 use serde_json::{Value, json};
-use ureq::Agent;
+
+mod common;
+use common::TestServer as T;
 
 const TARGET: &str = "bfaf6647a75736caba1e8a5a4728495cf773f358";
 const BASE: &str = "b36e39c54c4184d04456d575e494cd26a5e488e5";
 
-struct T {
-    shared: Arc<Shared>,
-    server: ServerHandle,
-    agent: Agent,
-}
-
 fn serve(with_diff: bool) -> T {
-    let session = Session {
+    let t = common::serve(ServerOptions::default(), Duration::from_secs(10));
+    *t.shared.lock() = Session {
         repos: vec![SessionRepo {
             id: String::new(),
             repository_id: String::new(),
@@ -29,9 +25,8 @@ fn serve(with_diff: bool) -> T {
         }],
         ..Session::default()
     };
-    let shared = Arc::new(Shared::new(session));
     if with_diff {
-        shared.set_excerpt_source(Box::new(|_, path, anchor| {
+        t.shared.set_excerpt_source(Box::new(|_, path, anchor| {
             let (a, _) = anchor.lines();
             (path == "src/a.rs" && (1..=10).contains(&a)).then(|| CodeSnapshot {
                 content: format!("line {a}"),
@@ -39,38 +34,12 @@ fn serve(with_diff: bool) -> T {
             })
         }));
     }
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..ServerOptions::default()
-        },
-    )
-    .unwrap();
-    let agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(10)))
-        .build()
-        .into();
-    T { shared, server, agent }
+    t
 }
 
 impl T {
     fn get(&self, path: &str) -> Value {
-        let mut r = self.agent.get(&format!("{}{path}", self.server.url)).call().unwrap();
-        serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap()
-    }
-
-    fn send(&self, method: &str, path: &str, body: &str) -> Value {
-        let url = format!("{}{path}", self.server.url);
-        let mut r = match method {
-            "PUT" => self.agent.put(&url),
-            _ => self.agent.post(&url),
-        }
-        .header("Content-Type", "application/json")
-        .send(body)
-        .unwrap();
+        let mut r = self.agent.get(self.url(path)).call().unwrap();
         serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap()
     }
 }
@@ -82,7 +51,7 @@ fn thread(path: &str, line: u32, body: &str) -> Value {
 #[test]
 fn imported_threads_snapshot_the_loaded_code_and_its_commit_at_post_time() {
     let t = serve(true);
-    let r = t.send(
+    let (_, r) = t.send(
         "POST",
         "/api/comment-imports",
         &json!([thread("src/a.rs", 5, "in"), thread("src/a.rs", 99, "out")]).to_string(),
@@ -149,6 +118,7 @@ fn an_overview_update_moves_node_threads_by_label() {
             "/api/overview",
             &json!({"overview": serde_json::from_str::<Value>(text).unwrap()}).to_string(),
         )
+        .1
     };
     assert_eq!(put(&doc)["success"], true);
     let node = json!([{"type": "thread", "filePath": "@map", "position": {"side": "new", "line": 1}, "body": "x",

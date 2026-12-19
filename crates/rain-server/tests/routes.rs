@@ -105,7 +105,11 @@ fn requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees() {
         drop(send);
         // Accepted polls wait for a version change. Only the excess request can finish first.
         assert_eq!(replies.recv().unwrap(), 503);
-        assert_eq!(t.get("/api/health").0, 200);
+        let (status, health) = t.get("/api/health");
+        assert_eq!(
+            (status, serde_json::from_str::<Value>(&health).unwrap()["app"].clone()),
+            (200, json!("rain"))
+        );
         t.shared.lock().version += 1;
         t.shared.notify_waiters();
         assert!(replies.into_iter().all(|status| status == 200));
