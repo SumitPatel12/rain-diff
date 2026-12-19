@@ -437,7 +437,8 @@ fn not_covered_files(s: &App, k: &Kit) -> El {
     for f in files.iter().take(60) {
         let key = f.clone();
         list = list.child(
-            text(f.clone())
+            text(rain_overview::brief::cite_label(f, None, &s.keys))
+                .help(f.clone())
                 .font(k.ty.mono)
                 .color(k.c.text_muted)
                 .cursor(rune::Cursor::Pointer)
@@ -540,20 +541,10 @@ fn section(s: &App, k: &Kit, id: &str, title: Option<(&str, bool)>, label: &str,
     if !body.trim().is_empty() {
         c = c.child(linked_body(s, id, rendered, k));
     }
-    if !cites.is_empty() {
-        let shown: Vec<_> = cites
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| {
-                let key = rain_overview::brief::resolve(&c.path, &s.keys);
-                c.side == Some(Side::Old)
-                    || c.thread.is_some()
-                    || !key.is_some_and(|key| inline.iter().any(|(k, l)| k == key && *l == c.lines))
-            })
-            .collect();
-        if !shown.is_empty() {
-            c = c.child(chips_at(s, k, id, cites, &shown));
-        }
+    if !cites.is_empty()
+        && let Some(links) = chips(s, k, id, cites, &inline)
+    {
+        c = c.child(links);
     }
     if let Some(e) = extra {
         c = c.child(e);
@@ -793,10 +784,10 @@ pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
             .then(|| rain_overview::brief::resolve(path, keys))
             .flatten();
         if let Some(k) = key {
-            let label = rain_overview::brief::cite_labels(&[inner], keys).remove(0);
+            let label = rain_overview::brief::cite_label(k, lines, keys);
             out.push_str(&format!("[{ticks}{label}{ticks}](<{}>)", cite_url(k, lines)));
         } else if !linked && path.contains(['/', '\\']) && rain_core::brief_md::cite_of(path).is_some() {
-            let label = rain_overview::brief::cite_labels(&[inner], keys).remove(0);
+            let label = rain_overview::brief::cite_label(path, lines, keys);
             out.push_str(&format!("{ticks}{label}{ticks}"));
         } else {
             out.push_str(span);
@@ -868,11 +859,7 @@ fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
 
 /// The peek for a cite link of a body keyed `anchor`.
 pub(crate) fn cite_target(s: &App, key: String, lines: Option<(u32, u32)>, anchor: &str) -> PeekTarget {
-    let spec = match lines {
-        Some((a, b)) => format!("{key}:{a}-{b}"),
-        None => key.clone(),
-    };
-    let label = rain_overview::brief::cite_labels(&[spec.as_str()], &s.keys).remove(0);
+    let label = rain_overview::brief::cite_label(&key, lines, &s.keys);
     PeekTarget {
         key,
         lines,
@@ -932,34 +919,26 @@ pub(crate) fn inline_cites(src: &str) -> Vec<(String, Option<(u32, u32)>)> {
         .collect()
 }
 
-/// Cite chips: disambiguated labels, the full path as help.
-fn chips(s: &App, k: &Kit, id: &str, cites: &[Cite]) -> El {
-    let all: Vec<(usize, &Cite)> = cites.iter().enumerate().collect();
-    chips_at(s, k, id, cites, &all)
-}
-
-/// The chips of `shown` (index into `cites`, cite), labelled against every cite of the section.
-fn chips_at(s: &App, k: &Kit, id: &str, cites: &[Cite], shown: &[(usize, &Cite)]) -> El {
-    let specs: Vec<String> = cites
+/// Omit links already in the prose. Old-side references and discussions have their own destinations.
+fn chips(s: &App, k: &Kit, id: &str, cites: &[Cite], inline: &[(String, Option<(u32, u32)>)]) -> Option<El> {
+    let mut links = cites
         .iter()
-        .map(|c| match c.lines {
-            Some((a, b)) => format!("{}:{a}-{b}", c.path),
-            None => c.path.clone(),
+        .enumerate()
+        .filter_map(|(i, c)| {
+            let file = rain_overview::brief::resolve(&c.path, &s.keys);
+            if c.side != Some(Side::Old)
+                && c.thread.is_none()
+                && file.is_some_and(|key| inline.iter().any(|(k, l)| k == key && *l == c.lines))
+            {
+                return None;
+            }
+            let label = rain_overview::brief::cite_label(file.unwrap_or(&c.path), c.lines, &s.keys);
+            let help = file.map_or_else(|| format!("{} is not in this diff", c.path), str::to_owned);
+            Some(cite_chip(label, help, file.map(str::to_owned), c, format!("cite-{id}-{i}"), k))
         })
-        .collect();
-    let refs: Vec<&str> = specs.iter().map(String::as_str).collect();
-    let labels = rain_overview::brief::cite_labels(&refs, &s.keys);
-    let mut r = row().key(format!("cites-{id}")).gap(4.0).flex_wrap();
-    for &(i, c) in shown {
-        let label = labels[i].clone();
-        let file = rain_overview::brief::resolve(&c.path, &s.keys).map(str::to_owned);
-        let help = match &file {
-            Some(f) => f.clone(),
-            None => format!("{} is not in this diff", c.path),
-        };
-        r = r.child(cite_chip(label, help, file, c, format!("cite-{id}-{i}"), k));
-    }
-    r
+        .peekable();
+    links.peek()?;
+    Some(row().key(format!("cites-{id}")).gap(4.0).flex_wrap().children(links))
 }
 
 fn labelled_chips(s: &App, k: &Kit, key: &str, label: &str, cites: &[Cite]) -> El {
@@ -968,7 +947,7 @@ fn labelled_chips(s: &App, k: &Kit, key: &str, label: &str, cites: &[Cite]) -> E
         .gap(6.0)
         .items_center()
         .child(muted(label, k).w(64.0))
-        .child(chips(s, k, key, cites))
+        .children(chips(s, k, key, cites, &[]))
 }
 
 /// A thread on an artifact: the comment card, located by its artifact's title.

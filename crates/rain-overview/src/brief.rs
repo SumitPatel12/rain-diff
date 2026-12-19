@@ -229,43 +229,53 @@ pub fn code_refs(text: &str, keys: &[String]) -> Vec<CodeRef> {
 /// Display filenames with optional line numbers. When names collide, include just the
 /// distinguishing folders as context, for example `api · lib.rs:12`. Keep full keys for navigation.
 pub fn cite_labels(paths: &[&str], keys: &[String]) -> Vec<String> {
-    let full: Vec<(String, Option<(u32, u32)>)> = paths
+    let sources: Vec<_> = paths
         .iter()
-        .map(|p| {
-            let (path, lines) = split_lines(p);
-            let display = resolve(path, keys).unwrap_or(path.trim().trim_start_matches("./"));
-            (display.replace('\\', "/"), lines)
+        .map(|spec| {
+            let (path, lines) = split_lines(spec);
+            (resolve(path, keys).unwrap_or(path), lines)
         })
         .collect();
-    full.iter()
-        .map(|(path, lines)| {
-            let label = short_label(path, keys.iter().map(String::as_str).chain(full.iter().map(|(p, _)| p.as_str())));
-            match lines {
-                Some((a, b)) if a == b => format!("{label}:{a}"),
-                Some((a, b)) => format!("{label}:{a}-{b}"),
-                None => label,
-            }
+    sources
+        .iter()
+        .map(|&(path, lines)| {
+            let all = keys.iter().map(String::as_str).chain(sources.iter().map(|s| s.0));
+            source_label(path, lines, all)
         })
         .collect()
 }
 
-fn short_label<'a>(path: &str, all: impl Iterator<Item = &'a str>) -> String {
-    let name = path.rsplit('/').next().unwrap_or(path);
+/// Label a resolved diff key or a missing file without exposing its directory path.
+/// Use [`cite_labels`] for source strings that still contain line numbers.
+pub fn cite_label(path: &str, lines: Option<(u32, u32)>, keys: &[String]) -> String {
+    source_label(path, lines, keys.iter().map(String::as_str))
+}
+
+fn source_label<'a>(path: &str, lines: Option<(u32, u32)>, others: impl Iterator<Item = &'a str>) -> String {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     // For each namesake, keep the first folder that differs walking up from the file.
     let mut context = BTreeSet::new();
-    for other in all.filter(|p| *p != path && p.rsplit('/').next() == Some(name)) {
-        let shared = path.rsplit('/').zip(other.rsplit('/')).take_while(|(a, b)| a == b).count();
+    for other in others.filter(|p| *p != path && p.ends_with(name) && p.rsplit(['/', '\\']).next() == Some(name)) {
+        let shared = path
+            .rsplit(['/', '\\'])
+            .zip(other.rsplit(['/', '\\']))
+            .take_while(|(a, b)| a == b)
+            .count();
         context.insert(shared);
     }
     let mut label = String::new();
     for depth in context.into_iter().rev() {
-        if let Some(folder) = path.rsplit('/').nth(depth).filter(|s| !s.is_empty()) {
+        if let Some(folder) = path.rsplit(['/', '\\']).nth(depth).filter(|s| !matches!(*s, "" | "." | "..")) {
             label.push_str(folder);
             label.push_str(" · ");
         }
     }
     label.push_str(name);
-    label
+    match lines {
+        Some((a, b)) if a == b => format!("{label}:{a}"),
+        Some((a, b)) => format!("{label}:{a}-{b}"),
+        None => label,
+    }
 }
 
 /// A tour step whose cite resolved against the diff.
@@ -471,6 +481,10 @@ mod tests {
         );
         assert_eq!(cite_labels(&["two.rs:3-3"], &keys), ["two.rs:3"]);
         assert_eq!(cite_labels(&["Nowhere.cs"], &keys), ["Nowhere.cs"], "unresolved keeps its name");
+        assert_eq!(
+            cite_labels(&["old/gone.rs", "other/gone.rs"], &keys),
+            ["old · gone.rs", "other · gone.rs"]
+        );
         let long: Vec<String> = ["repo/crates/alpha/src/deep/mod.rs", "repo/crates/beta/src/deep/mod.rs"]
             .map(String::from)
             .to_vec();

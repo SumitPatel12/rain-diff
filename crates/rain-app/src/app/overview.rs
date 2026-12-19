@@ -372,24 +372,11 @@ impl App {
     /// story brief), hung under its chip.
     pub(crate) fn sample_peek_target(&self) -> Option<PeekTarget> {
         let how = self.brief_doc()?.how.first()?;
-        let (i, c) = how
-            .cites
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, c)| c.lines.is_some() && rain_overview::brief::resolve(&c.path, &self.keys).is_some())?;
-        let key = rain_overview::brief::resolve(&c.path, &self.keys)?.to_owned();
-        let spec = format!("{}:{}-{}", c.path, c.lines?.0, c.lines?.1);
-        let paths: Vec<String> = how
-            .cites
-            .iter()
-            .map(|c| match c.lines {
-                Some((a, b)) => format!("{}:{a}-{b}", c.path),
-                None => c.path.clone(),
-            })
-            .collect();
-        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let label = rain_overview::brief::cite_labels(&refs, &self.keys).get(i).cloned().unwrap_or(spec);
+        let (i, c, key) = how.cites.iter().enumerate().rev().find_map(|(i, c)| {
+            c.lines?;
+            Some((i, c, rain_overview::brief::resolve(&c.path, &self.keys)?.to_owned()))
+        })?;
+        let label = rain_overview::brief::cite_label(&key, c.lines, &self.keys);
         Some(PeekTarget {
             key,
             lines: c.lines,
@@ -409,11 +396,11 @@ impl App {
             .or_else(|| (0..self.keys.len()).find(with_adds))?;
         let first = self.diff.files()[g].lines.iter().find(|l| l.kind == LineKind::Added)?.new;
         let key = self.keys[g].clone();
-        let spec = format!("{key}:{first}-{}", first + 4);
-        let label = rain_overview::brief::cite_labels(&[spec.as_str()], &self.keys).remove(0);
+        let lines = Some((first, first + 4));
+        let label = rain_overview::brief::cite_label(&key, lines, &self.keys);
         Some(PeekTarget {
             key,
-            lines: Some((first, first + 4)),
+            lines,
             side: Side::New,
             anchor: String::new(),
             label,
