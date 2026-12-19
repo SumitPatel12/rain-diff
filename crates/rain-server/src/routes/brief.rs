@@ -49,10 +49,9 @@ fn check_of(ctx: &Ctx, s: &Session, b: &BriefDoc) -> Value {
     if installed.as_object().is_none_or(|o| !o.is_empty()) {
         return installed;
     }
-    let Some(repos) = ctx.shared.diff_files() else {
+    let Some((keys, noise)) = ctx.shared.with_diff_files(|repos| repos.map(keys_of)) else {
         return json!(rain_overview::brief::prose_issues(b));
     };
-    let (keys, noise) = keys_of(&repos);
     let targets: Vec<(String, String)> = s.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect();
     let c = check(
         b,

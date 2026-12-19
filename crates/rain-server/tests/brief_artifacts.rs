@@ -1,22 +1,17 @@
 //! `/api/brief`: the check against the window's files, and threads on Brief sections surviving a
 //! rewrite.
 
-use std::path::Path;
 use std::time::Duration;
 
 use rain_core::{AnchorState, OrphanReason, RepoFiles, Session, SessionRepo, Target, TargetKind};
 use rain_server::ServerOptions;
-use serde_json::Value;
+use serde_json::{Value, json};
 use ureq::Agent;
 
 mod common;
 
-fn sample() -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/brief/sample.json")).unwrap()
-}
-
 fn m_files() -> Vec<RepoFiles> {
-    let keys = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/brief/m-keys.txt")).unwrap();
+    let keys = common::read("brief/m-keys.txt");
     ["app", "server"]
         .iter()
         .map(|id| RepoFiles {
@@ -68,13 +63,18 @@ fn check_reads_the_published_files_and_removed_sections_orphan_their_threads() {
     shared.set_diff_files(m_files());
     let url = format!("{}/api/brief", server.url);
 
-    let (code, _) = call(&agent, "PUT", &url, &sample());
+    let sample = common::read("brief/sample.json");
+    let (code, _) = call(&agent, "PUT", &url, &sample);
     assert_eq!(code, 200);
     let (_, got) = call(&agent, "GET", &url, "");
     assert_eq!(got["stale"], true);
     assert_eq!(got["check"]["phantomPaths"][0], "server/src/Services/VoucherService.cs");
     assert_eq!(got["check"]["filesNotCited"].as_array().unwrap().len(), 24);
     assert_eq!(got["check"]["stale"][0]["repo"], "app");
+
+    shared.set_brief_check(Box::new(|_| json!({ "installed": true })));
+    let (_, got) = call(&agent, "GET", &url, "");
+    assert_eq!(got["check"], json!({ "installed": true }));
 
     let id = {
         let mut s = shared.lock();
@@ -100,7 +100,7 @@ fn check_reads_the_published_files_and_removed_sections_orphan_their_threads() {
             },
         )
     };
-    let mut doc: Value = serde_json::from_str(&sample()).unwrap();
+    let mut doc: Value = serde_json::from_str(&sample).unwrap();
     doc["how"].as_array_mut().unwrap().remove(1);
     let (code, put) = call(&agent, "PUT", &url, &doc.to_string());
     assert_eq!(code, 200);
