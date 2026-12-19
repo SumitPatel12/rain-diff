@@ -1,8 +1,6 @@
 //! The redesign's single-colour icons (16 × 16, 1.5 strokes), drawn in the text colour they're
 //! given.
 
-#![allow(dead_code)]
-
 use rune::{El, Icon, icon};
 
 macro_rules! stroked {
@@ -165,11 +163,6 @@ stroked!(
     "pin",
     r#"<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M6 2.5h4l-.5 4 2 2v1h-7v-1l2-2zM8 9.5v4"/>"#
 );
-stroked!(
-    ARROW_R,
-    "arrow-r",
-    r#"<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M3 8h10M9 4l4 4-4 4"/>"#
-);
 pub static PLAY: Icon = Icon {
     name: "rain-play",
     view: 16.0,
@@ -189,11 +182,6 @@ stroked!(
     BOOK,
     "book",
     r#"<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 0-1.5-1.5h-4zM13.5 3.5h-4A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5h4z"/>"#
-);
-stroked!(
-    BRANCH,
-    "branch",
-    r#"<circle fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="4.5" cy="3.5" r="1.5"/><circle fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="4.5" cy="12.5" r="1.5"/><circle fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="11.5" cy="5.5" r="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4.5 5v6M11.5 7a4 4 0 0 1-4 4h-1.5"/>"#
 );
 stroked!(
     QUESTION,

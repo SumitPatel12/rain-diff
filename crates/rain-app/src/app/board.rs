@@ -158,7 +158,6 @@ pub enum Pick {
     Landing,
     File(usize),
     Group(Group),
-    Brief,
 }
 
 #[derive(Default)]
@@ -181,12 +180,6 @@ pub struct BoardState {
     /// Accepted groups in Done opened to list their files, by index into `accepted`.
     pub open_accepted: BTreeSet<usize>,
     cache: RefCell<Option<(u64, Arc<Listing>)>>,
-}
-
-impl BoardState {
-    pub fn history(&self) -> (&[String], &[String]) {
-        (&self.back, &self.forward)
-    }
 }
 
 impl App {
@@ -655,7 +648,7 @@ impl App {
                 self.accept(group, tx);
                 return;
             }
-            Pick::Landing | Pick::Brief => {}
+            Pick::Landing => {}
         }
         let order = self.pick_order();
         let at = self.pick_index(&order, self.board.pick);

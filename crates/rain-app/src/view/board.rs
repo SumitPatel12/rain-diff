@@ -786,7 +786,7 @@ pub(super) fn single_card(s: &App, k: &Kit) -> Option<El> {
     match s.board.pick {
         Pick::File(_) => None,
         Pick::Group(g) => Some(group_card(s, g, k)),
-        Pick::Landing | Pick::Brief => Some(landing(s, k)),
+        Pick::Landing => Some(landing(s, k)),
     }
 }
 
@@ -944,9 +944,6 @@ fn landing(s: &App, k: &Kit) -> El {
             .on_activate_tx(|s: &mut App, tx: &mut Tx| s.step_item(true, tx)),
         ),
     );
-    if s.board.pick == Pick::Brief {
-        c = c.child(muted("The Brief is above the reader; b folds it.", k));
-    }
     wrap_card(c)
 }
 

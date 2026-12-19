@@ -72,23 +72,4 @@ impl App {
             None => self.status = "This chapter has no files in the diff".into(),
         }
     }
-
-    pub fn step_chapter(&mut self, forward: bool, tx: &mut Tx) {
-        let n = self.chapters.chapters.len();
-        if n == 0 {
-            self.status = "No chapters: this session has no overview walkthrough".into();
-            return;
-        }
-        let next = if forward {
-            (self.chapter + 1).min(n - 1)
-        } else {
-            self.chapter.saturating_sub(1)
-        };
-        self.goto_chapter(next, tx);
-    }
-
-    pub fn chapter_done(&self, i: usize) -> bool {
-        let files = self.chapter_files(i);
-        !files.is_empty() && files.iter().all(|&f| self.is_viewed(f))
-    }
 }

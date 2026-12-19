@@ -39,7 +39,6 @@ pub use render::render_overview;
 pub use settings::{CodeSize, Density, Settings, Theme, ViewLayout};
 pub use view::view;
 
-pub const MONO_FAMILY: &str = "JetBrainsMono Nerd Font Mono";
 pub const CODE: TextStyle = TextStyle::new(13.0, 400.0).mono();
 
 const MONO_FILES: [&str; 3] = [

@@ -48,14 +48,6 @@ impl App {
         }
     }
 
-    /// Folds the current file back to its changes when it shows whole.
-    pub fn changes_only(&mut self, tx: &mut Tx) {
-        match self.current() {
-            Some(g) if self.is_whole(g) => self.toggle_whole(g, tx),
-            _ => self.status = "Already only the changes".into(),
-        }
-    }
-
     /// The way back from `E`: every file of every diff folds to its changes, opened context too,
     /// with one rebuild each. The texts read stay, so opening a file again is instant.
     pub fn collapse_all_context(&mut self, tx: &mut Tx) {

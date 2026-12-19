@@ -107,10 +107,6 @@ impl App {
         self.pending_goto = Some(spec);
     }
 
-    pub fn goto_thread_later(&mut self, id: &str) {
-        self.pending_goto = Some(format!("thread:{id}"));
-    }
-
     pub fn goto_thread(&mut self, id: &str, tx: &mut Tx) {
         let Some(t) = ops::thread(&self.mirror, id).cloned() else { return };
         if self.goto_brief_discussion(&t, tx) {

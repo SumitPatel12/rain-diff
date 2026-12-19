@@ -132,7 +132,7 @@ fn the_header_button_toggles_the_file_whole() {
 }
 
 #[test]
-fn collapse_all_context_undoes_shift_e_and_changes_only_folds_the_current_file() {
+fn collapse_all_context_undoes_shift_e() {
     let dir = whole_repo();
     let mut rt = unified(&dir);
     let (a, b) = (file(&rt, "a.cs"), file(&rt, "b.cs"));
@@ -150,14 +150,6 @@ fn collapse_all_context_undoes_shift_e_and_changes_only_folds_the_current_file()
     assert_eq!(rt.state.status, "Changes only: 2 files folded");
     rt.update(|s, tx| s.collapse_all_context(tx));
     assert_eq!(rt.state.status, "Already only the changes");
-
-    on_file(&mut rt, a, 40);
-    typed(&mut rt, "z");
-    assert!(rt.state.diff.whole(a));
-    rt.update(|s, tx| s.changes_only(tx));
-    settle(&mut rt);
-    assert!(!rt.state.diff.whole(a));
-    assert_eq!(rows_of(&rt, a), ra);
 }
 
 #[test]

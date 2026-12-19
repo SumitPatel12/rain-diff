@@ -14,8 +14,6 @@ fn paren(c: Command) -> String {
 }
 use crate::settings::ViewLayout;
 
-/// Below this window width the Conversation and Map are always overlays.
-pub const WIDE: f32 = 1600.0;
 /// A split side with fewer code columns than this reads unified; long lines wrap.
 pub const SPLIT_MIN_COLUMNS: u32 = 60;
 /// The code font's column advance (13 pt JetBrains Mono).
@@ -66,16 +64,6 @@ pub enum Overlay {
 }
 
 impl Overlay {
-    pub const ALL: [Overlay; 7] = [
-        Overlay::Files,
-        Overlay::Conversation,
-        Overlay::Map,
-        Overlay::Tour,
-        Overlay::Picker,
-        Overlay::Composer,
-        Overlay::Finish,
-    ];
-
     pub fn label(self) -> &'static str {
         match self {
             Overlay::Files => "Files",
@@ -196,11 +184,6 @@ impl App {
         self.apply_split();
     }
 
-    /// Whether the list is hidden by `Ctrl+B` rather than by zoom.
-    pub fn rail(&self) -> bool {
-        !self.sidebar.is_open() && !self.layout.is_zoomed()
-    }
-
     pub fn toggle_overlay(&mut self, o: Overlay) -> bool {
         self.layout.toggle(o)
     }
@@ -211,11 +194,6 @@ impl App {
 
     pub fn close_overlay(&mut self, o: Overlay) -> bool {
         self.layout.close(o)
-    }
-
-    /// Conversation and Map float while zoomed or when the window is too narrow to dock them.
-    pub fn overlays_float(&self) -> bool {
-        self.layout.is_zoomed() || self.window_width < WIDE
     }
 
     /// The diff mode the layout setting and the width give, and why it differs from the setting.

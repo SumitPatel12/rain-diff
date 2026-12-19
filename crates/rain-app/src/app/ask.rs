@@ -98,10 +98,6 @@ impl AskState {
         self.spawner = Some(s);
     }
 
-    pub fn counts(&self) -> AskCounts {
-        self.counts
-    }
-
     /// The queue position of `id` among questions waiting for a launcher slot (1-based).
     pub fn queue_position(&self, id: &str) -> Option<usize> {
         self.pending
@@ -1016,12 +1012,6 @@ impl App {
         self.focused_thread = Some(q.clone());
         self.rebuild_annotations();
         self.goto_later(format!("thread:{q}"));
-    }
-
-    /// Whether `id` is a question still waiting for its first answer.
-    pub fn ask_open(&self, id: &str) -> bool {
-        ops::thread(&self.mirror, id)
-            .is_some_and(|t| t.kind() == ThreadKind::Question && t.answer.as_ref().is_some_and(|a| a.status.pending()))
     }
 }
 
