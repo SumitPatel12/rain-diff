@@ -154,13 +154,6 @@ impl DiffState {
         let (r, side, _) = self.cursor_line()?;
         self.row_full(r, side).map(str::to_owned)
     }
-
-    /// Visual mode becomes the line or span selection the composer reads, as `c` does in it.
-    pub fn take_visual_selection(&mut self) {
-        if self.visual.is_some() {
-            self.visual_to_selection();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -228,7 +221,8 @@ mod tests {
         go(&mut st, &[End], true);
         st.take_visual_selection();
         assert!(st.visual().is_none());
-        let sp = st.span_selection().expect("the composer's span");
+        st.take_visual_selection();
+        let sp = st.span_selection().expect("the composer's span survives a second call");
         assert_eq!((sp.start_line, sp.end_line, sp.text.as_str()), (2, 2, " x = 1;"));
     }
 

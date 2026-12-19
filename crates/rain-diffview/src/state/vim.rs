@@ -111,7 +111,6 @@ enum Op {
     G,
     Y,
     Find {
-        forward: bool,
         till: bool,
     },
 }
@@ -440,9 +439,8 @@ impl DiffState {
         Some(out)
     }
 
-    /// Visual mode becomes the diff's own selection, for the composer: a span on one side, or
-    /// the lines it covers.
-    pub(super) fn visual_to_selection(&mut self) {
+    /// Convert visual mode to the composer's line or span selection. Keep any existing selection outside visual mode.
+    pub fn take_visual_selection(&mut self) {
         let Some(v) = self.visual else { return };
         if v.line {
             self.visual = None;
@@ -538,7 +536,7 @@ impl DiffState {
 
     fn find_char(&mut self, c: char, forward: bool, till: bool, n: u32, again: bool, tx: &mut Tx) {
         if !again {
-            self.last_find = Some((c, forward, till));
+            self.last_find = Some((c, till));
         }
         self.move_in_line(|t, at| motion::find(t, at, c, forward, till, n, again), tx);
     }
@@ -608,10 +606,10 @@ impl DiffState {
     pub fn vim(&mut self, key: VimKey, tx: &mut Tx) -> Vim {
         let p = std::mem::take(&mut self.pending);
         let n = p.count.max(1);
-        if let Op::Find { forward, till } = p.op {
+        if let Op::Find { till } = p.op {
             return match key {
                 VimKey::Char(c) => {
-                    self.find_char(c, forward, till, n, false, tx);
+                    self.find_char(c, true, till, n, false, tx);
                     Vim::Done
                 }
                 _ => self.wait(Pending::default()),
@@ -656,10 +654,7 @@ impl DiffState {
             'g' => return self.wait(Pending { count, op: Op::G }),
             'G' => self.file_edge(true, p.count, tx),
             'f' | 't' => {
-                let op = Op::Find {
-                    forward: true,
-                    till: c == 't',
-                };
+                let op = Op::Find { till: c == 't' };
                 return self.wait(Pending { count, op });
             }
             'y' if in_visual => {
@@ -669,7 +664,7 @@ impl DiffState {
             }
             'y' => return self.wait(Pending { count, op: Op::Y }),
             'c' | '?' if in_visual => {
-                self.visual_to_selection();
+                self.take_visual_selection();
                 return if c == 'c' { Vim::Comment } else { Vim::Ask };
             }
             'v' | 'V' => {
@@ -695,8 +690,8 @@ impl DiffState {
                 }
             }
             ';' | ',' => {
-                if let Some((ch, forward, till)) = self.last_find {
-                    self.find_char(ch, forward == (c == ';'), till, n, true, tx);
+                if let Some((ch, till)) = self.last_find {
+                    self.find_char(ch, c == ';', till, n, true, tx);
                 }
             }
             _ => return Vim::Pass,
@@ -783,6 +778,15 @@ mod tests {
         assert_eq!(go("g\u{1b}w"), (2, 7), "and a waiting g");
         assert_eq!(go("W"), (2, 9));
         assert_eq!(go("B"), (2, 7));
+    }
+
+    #[test]
+    fn reversing_a_find_keeps_the_next_repeat_forward() {
+        let mut st = added("a,b,c,d,e\n");
+        for (input, column) in [("2t,", 2), (";", 4), (",", 2), (";", 4), ("2f,", 7), ("2,", 3), (";", 5)] {
+            keys(&mut st, input);
+            assert_eq!(at(&st), (1, column), "{input}");
+        }
     }
 
     #[test]

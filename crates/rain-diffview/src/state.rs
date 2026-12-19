@@ -503,8 +503,8 @@ pub struct DiffState {
     want: Want,
     /// A count or the first key of `gg`, `yy`, `f{c}`.
     pending: Pending,
-    /// The last `f` `t` (char, forward, till), for `;` and `,`.
-    last_find: Option<(char, bool, bool)>,
+    /// The character and whether `t` stops short of it. The repeat key sets the direction.
+    last_find: Option<(char, bool)>,
     visual: Option<Visual>,
     /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.
     caret_visual: bool,
