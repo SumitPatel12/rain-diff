@@ -14,47 +14,47 @@ const catalog = {
    "brief.rs": [
     [
      "Cite",
-     13,
+     12,
      "/// A pointer from prose into the diff: `<repo>/<path>`, optional lines and side, optional thread.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Cite {\n    pub path: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub lines: Option<(u32, u32)>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub side: Option<Side>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thread: Option<String>,\n}"
     ],
     [
      "RepoSha",
-     25,
+     24,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct RepoSha {\n    pub repo: String,\n    pub sha: String,\n}"
     ],
     [
      "Section",
-     33,
+     32,
      "/// One commentable block of Markdown.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Section {\n    #[serde(default)]\n    pub id: String,\n    pub text: String,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub cites: Vec<Cite>,\n}"
     ],
     [
      "How",
-     43,
+     42,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct How {\n    #[serde(default)]\n    pub id: String,\n    pub title: String,\n    #[serde(default)]\n    pub text: String,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub cites: Vec<Cite>,\n}"
     ],
     [
      "Invariant",
-     55,
+     54,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Invariant {\n    #[serde(default)]\n    pub id: String,\n    pub text: String,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub enforced: Vec<Cite>,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub tested: Vec<Cite>,\n}"
     ],
     [
      "NotCovered",
-     67,
+     66,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct NotCovered {\n    #[serde(default)]\n    pub id: String,\n    #[serde(default)]\n    pub text: String,\n    /// Globs of files the brief deliberately leaves out.\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub paths: Vec<String>,\n}"
     ],
     [
      "TourStep",
-     79,
+     78,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct TourStep {\n    #[serde(default)]\n    pub id: String,\n    pub title: String,\n    #[serde(default)]\n    pub text: String,\n    pub cite: Cite,\n}"
     ],
     [
      "BriefDoc",
-     90,
+     100,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct BriefDoc {\n    #[serde(default)]\n    pub format: String,\n    #[serde(default)]\n    pub title: String,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub written_against: Vec<RepoSha>,\n    /// The observable outcome and any caveat a reader needs before diving into the code.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub plain_language: Option<Section>,\n    /// A short explanation of the mechanism, shared by both Overview views.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub core_logic: Option<Section>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub intent: Option<Section>,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub how: Vec<How>,\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub invariants: Vec<Invariant>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub not_changed: Option<Section>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub not_covered: Option<NotCovered>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub verify: Option<Section>,\n    /// Empty means one step per `how[]` cite ([`BriefDoc::tour_steps`]).\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub tour: Vec<TourStep>,\n}"
     ],
     [
      "SectionRef",
-     122,
+     132,
      "/// A commentable section as the reader and the re-anchor rules see it.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SectionRef<'a> {\n    pub id: &'a str,\n    /// `Intent`, `How 2 · The API records a voucher`, …\n    pub title: &'a str,\n    pub text: &'a str,\n}"
     ]
    ],
@@ -86,7 +86,7 @@ const catalog = {
     ],
     [
      "ProseScan",
-     189,
+     178,
      "/// References that may distract readers or require context from a ticket.\n#[derive(Default)]\npub struct ProseScan {\n    pub opaque_labels: Vec<String>,\n    pub has_bare_path: bool,\n}"
     ]
    ],
@@ -140,92 +140,92 @@ const catalog = {
     ],
     [
      "ThreadKind",
-     245,
+     237,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ThreadKind {\n    #[default]\n    Comment,\n    Issue,\n    Question,\n    Nit,\n    Suggestion,\n    Praise,\n}"
     ],
     [
      "Prefix",
-     270,
+     262,
      "/// A parsed conventional-comment prefix: `F3 issue (blocking): rest`.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Prefix<'a> {\n    pub finding: Option<&'a str>,\n    pub kind: ThreadKind,\n    /// `(blocking)` → true, `(non-blocking)` → false, absent → None.\n    pub blocking: Option<bool>,\n    pub rest: &'a str,\n}"
     ],
     [
      "ThreadState",
-     323,
+     315,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ThreadState {\n    #[default]\n    Open,\n    Addressed,\n    Resolved,\n    Dismissed,\n}"
     ],
     [
      "DismissReason",
-     344,
+     336,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum DismissReason {\n    FalsePositive,\n    OutOfScope,\n    Style,\n    Duplicate,\n    Other,\n}"
     ],
     [
      "AnchorState",
-     374,
+     366,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum AnchorState {\n    #[default]\n    Placed,\n    Moved,\n    Outdated,\n    Orphaned,\n}"
     ],
     [
      "AnchorHow",
-     395,
+     387,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum AnchorHow {\n    Exact,\n    Fuzzy,\n    Renamed,\n    SectionId,\n    NodeId,\n    Label,\n}"
     ],
     [
      "OrphanReason",
-     419,
+     411,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum OrphanReason {\n    LineDeleted,\n    FileDeleted,\n    FileRenamed,\n    ContentRewritten,\n    SectionRemoved,\n    NodeRemoved,\n    NoteRemoved,\n    Ambiguous,\n    /// The file is no longer part of the diff (its change was reverted), not deleted.\n    LeftDiff,\n}"
     ],
     [
      "Orphan",
-     452,
+     444,
      "/// Why and where an anchor was lost; `snapshot` is a copy of the post-time snapshot plus where it\n/// last sat, kept so the old code stays readable across rounds.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Orphan {\n    #[serde(alias = \"orphanReason\", deserialize_with = \"lenient_orphan_reason\")]\n    pub reason: OrphanReason,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub last_seen_sha: Option<String>,\n    pub snapshot: CodeSnapshot,\n    #[serde(default)]\n    pub at: String,\n}"
     ],
     [
      "TargetKind",
-     464,
+     456,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum TargetKind {\n    #[default]\n    Line,\n    File,\n    Pr,\n    Brief,\n    Node,\n    Note,\n}"
     ],
     [
      "Target",
-     477,
+     469,
      "/// What a thread is about when it is not (only) a line of code.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Target {\n    #[serde(deserialize_with = \"lenient_target_kind\")]\n    pub kind: TargetKind,\n    /// Brief section id (`how.2`).\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub section: Option<String>,\n    /// Selected text, or the section title when nothing was selected.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub quote: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub node: Option<String>,\n    /// The Map view the node was picked in.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub view: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub note: Option<String>,\n}"
     ],
     [
      "AnswerStatus",
-     507,
+     499,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum AnswerStatus {\n    #[default]\n    Queued,\n    Answering,\n    Answered,\n    Failed,\n    Timeout,\n    Cancelled,\n}"
     ],
     [
      "Answer",
-     538,
+     530,
      "/// The state of the agent's answer to a question thread.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Answer {\n    #[serde(deserialize_with = \"lenient_answer_status\")]\n    pub status: AnswerStatus,\n    /// `attached` or `launcher`.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub by: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub started_at: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub ended_at: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub error: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub message_id: Option<String>,\n}"
     ],
     [
      "Thread",
-     557,
-     "/// A conversation on an anchor: `messages[0]` opens it, the rest are replies.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Thread {\n    pub id: String,\n    pub file_path: String,\n    pub created_at: String,\n    pub updated_at: String,\n    #[serde(flatten)]\n    pub anchor: Anchor,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub code_snapshot: Option<CodeSnapshot>,\n    pub messages: Vec<Message>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub disposition: Option<Disposition>,\n    /// Repo id the thread belongs to; empty in single-repo sessions.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    #[serde(default, skip_serializing_if = \"is_false\")]\n    pub outdated: bool,\n    /// The revision of the anchor's side when its snapshot was taken, so a later diff can map\n    /// the lines forward.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub commit: Option<String>,\n    /// Where the thread was first placed, once it has moved with its code.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub original: Option<Anchor>,\n    /// Stated kind; `None` on round-2 threads, read through [`Thread::kind`].\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub kind: Option<ThreadKind>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub blocking: Option<bool>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"is_default\")]\n    pub state: ThreadState,\n    /// The sha a state change refers to (`addressed` in `abc123`).\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub state_sha: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub state_at: Option<String>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub dismiss_reason: Option<DismissReason>,\n    /// Set through [`Thread::set_anchor_state`] so `outdated` stays in step.\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"is_default\")]\n    pub anchor_state: AnchorState,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub anchor_how: Option<AnchorHow>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub orphan: Option<Orphan>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub target: Option<Target>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub answer: Option<Answer>,\n}"
+     549,
+     "/// A conversation on an anchor: `messages[0]` opens it, the rest are replies.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Thread {\n    pub id: String,\n    pub file_path: String,\n    pub created_at: String,\n    pub updated_at: String,\n    #[serde(flatten)]\n    pub anchor: Anchor,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub code_snapshot: Option<CodeSnapshot>,\n    pub messages: Vec<Message>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub disposition: Option<Disposition>,\n    /// Repo id the thread belongs to; empty in single-repo sessions.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    #[serde(default, skip_serializing_if = \"crate::is_default\")]\n    pub outdated: bool,\n    /// The revision of the anchor's side when its snapshot was taken, so a later diff can map\n    /// the lines forward.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub commit: Option<String>,\n    /// Where the thread was first placed, once it has moved with its code.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub original: Option<Anchor>,\n    /// Stated kind; `None` on round-2 threads, read through [`Thread::kind`].\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub kind: Option<ThreadKind>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub blocking: Option<bool>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"crate::is_default\")]\n    pub state: ThreadState,\n    /// The sha a state change refers to (`addressed` in `abc123`).\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub state_sha: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub state_at: Option<String>,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub dismiss_reason: Option<DismissReason>,\n    /// Set through [`Thread::set_anchor_state`] so `outdated` stays in step.\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"crate::is_default\")]\n    pub anchor_state: AnchorState,\n    #[serde(default, deserialize_with = \"lenient\", skip_serializing_if = \"Option::is_none\")]\n    pub anchor_how: Option<AnchorHow>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub orphan: Option<Orphan>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub target: Option<Target>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub answer: Option<Answer>,\n}"
     ],
     [
      "ImportBody",
-     663,
+     655,
      "/// The fields shared by thread and reply imports. `filePath` and `position` are required except\n/// on a reply that names its `threadId`.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct ImportBody {\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub id: Option<String>,\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub file_path: String,\n    #[serde(flatten, default, skip_serializing_if = \"Option::is_none\")]\n    pub anchor: Option<Anchor>,\n    pub body: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub created_at: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub updated_at: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub code_snapshot: Option<CodeSnapshot>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub repo: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thread_id: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub kind: Option<ThreadKind>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub blocking: Option<bool>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub target: Option<Target>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub answer: Option<Answer>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub state: Option<ThreadState>,\n}"
     ],
     [
      "CommentImport",
-     698,
+     690,
      "/// difit's `CommentImport`: `{\"type\":\"thread\"|\"reply\", ...}`.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(tag = \"type\", rename_all = \"lowercase\")]\npub enum CommentImport {\n    Thread(ImportBody),\n    Reply(ImportBody),\n}"
     ],
     [
      "ViewedRecord",
-     713,
+     705,
      "#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct ViewedRecord {\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    pub file_path: String,\n    pub viewed_at: String,\n    pub diff_content_hash: String,\n    /// Hunks viewed one by one; empty when the whole file was.\n    #[serde(default, skip_serializing_if = \"Vec::is_empty\")]\n    pub hunks: Vec<HunkViewed>,\n}"
     ],
     [
      "HunkViewed",
-     726,
+     718,
      "/// A viewed hunk by its stable id and the hash of its text when viewed.\n#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\npub struct HunkViewed {\n    pub id: String,\n    pub hash: String,\n}"
     ],
     [
      "Draft",
-     734,
+     726,
      "/// An unsent comment, kept across restarts.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Draft {\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    pub file_path: String,\n    #[serde(flatten)]\n    pub anchor: Anchor,\n    pub text: String,\n    /// The composer's mode and type: `question` for Question mode.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub kind: Option<ThreadKind>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub target: Option<Target>,\n}"
     ]
    ],
@@ -412,263 +412,270 @@ const catalog = {
     [
      "Note",
      30,
-     "/// `{\"id\",\"kind\",\"repo\"?,\"filePath\"?,\"position\"?,\"span\"?,\"title\"?,\"body\",\"author\"?,\"createdAt\",\"updatedAt\"}`.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Note {\n    #[serde(default)]\n    pub id: String,\n    pub kind: NoteKind,\n    /// Repo id; empty in single-repo sessions.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    /// Empty for story notes.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub file_path: String,\n    /// Set for line notes only.\n    #[serde(flatten, default, skip_serializing_if = \"Option::is_none\")]\n    pub anchor: Option<Anchor>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub title: Option<String>,\n    /// Markdown.\n    pub body: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default)]\n    pub created_at: String,\n    #[serde(default)]\n    pub updated_at: String,\n    /// The anchored lines when a line note was posted, so it re-anchors like a thread.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub code_snapshot: Option<CodeSnapshot>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub commit: Option<String>,\n    #[serde(default, skip_serializing_if = \"is_placed\")]\n    pub anchor_state: AnchorState,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub anchor_how: Option<AnchorHow>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub orphan: Option<Orphan>,\n}"
+     "/// `{\"id\",\"kind\",\"repo\"?,\"filePath\"?,\"position\"?,\"span\"?,\"title\"?,\"body\",\"author\"?,\"createdAt\",\"updatedAt\"}`.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Note {\n    #[serde(default)]\n    pub id: String,\n    pub kind: NoteKind,\n    /// Repo id; empty in single-repo sessions.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub repo: String,\n    /// Empty for story notes.\n    #[serde(default, skip_serializing_if = \"String::is_empty\")]\n    pub file_path: String,\n    /// Set for line notes only.\n    #[serde(flatten, default, skip_serializing_if = \"Option::is_none\")]\n    pub anchor: Option<Anchor>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub title: Option<String>,\n    /// Markdown.\n    pub body: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default)]\n    pub created_at: String,\n    #[serde(default)]\n    pub updated_at: String,\n    /// The anchored lines when a line note was posted, so it re-anchors like a thread.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub code_snapshot: Option<CodeSnapshot>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub commit: Option<String>,\n    #[serde(default, skip_serializing_if = \"crate::is_default\")]\n    pub anchor_state: AnchorState,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub anchor_how: Option<AnchorHow>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub orphan: Option<Orphan>,\n}"
+    ]
+   ],
+   "overview/scope.rs": [
+    [
+     "ScopedGraph",
+     17,
+     "/// Elements borrowed from the graph in document order.\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct ScopedGraph<'a> {\n    pub lanes: Vec<&'a GraphLane>,\n    pub nodes: Vec<&'a GraphNode>,\n    pub edges: Vec<&'a GraphEdge>,\n    pub flows: Vec<&'a GraphFlow>,\n    pub stores: Vec<&'a GraphStore>,\n    pub tables: Vec<&'a GraphTable>,\n    pub relations: Vec<&'a GraphRelation>,\n}"
     ]
    ],
    "overview.rs": [
     [
      "OverviewRepo",
-     18,
+     21,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct OverviewRepo {\n    pub id: String,\n    pub dir: String,\n    pub base: String,\n    /// A sha, or `WORKTREE` for uncommitted work on top of HEAD.\n    pub head: String,\n}"
     ],
     [
      "RiskLevel",
-     28,
+     31,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum RiskLevel {\n    Low,\n    Medium,\n    High,\n    Critical,\n}"
     ],
     [
      "ReadingOrderEntry",
-     36,
+     39,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct ReadingOrderEntry {\n    pub path: String,\n    pub why: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub risk: Option<RiskLevel>,\n}"
     ],
     [
      "GraphRevision",
-     45,
+     48,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum GraphRevision {\n    #[default]\n    Head,\n    Base,\n}"
     ],
     [
      "OverviewNote",
-     53,
+     56,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct OverviewNote {\n    pub id: String,\n    pub path: String,\n    pub start_line: u32,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub end_line: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub revision: Option<GraphRevision>,\n    pub text: String,\n}"
     ],
     [
      "IgnoreEntry",
-     65,
+     68,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct IgnoreEntry {\n    pub glob: String,\n    pub reason: String,\n}"
     ],
     [
      "RepoReadingOrder",
-     71,
+     74,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct RepoReadingOrder {\n    pub repo: String,\n    #[serde(default)]\n    pub review: Vec<ReadingOrderEntry>,\n    #[serde(default)]\n    pub ignore: Vec<IgnoreEntry>,\n}"
     ],
     [
      "PhaseStatus",
-     81,
+     84,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum PhaseStatus {\n    Done,\n    Pending,\n}"
     ],
     [
      "OverviewPhase",
-     88,
+     91,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct OverviewPhase {\n    pub id: String,\n    pub title: String,\n    pub status: PhaseStatus,\n    pub today: String,\n    pub proposed: String,\n    #[serde(default)]\n    pub node_ids: Vec<String>,\n}"
     ],
     [
      "OverviewDocument",
-     100,
+     103,
      "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct OverviewDocument {\n    pub format: String,\n    pub title: String,\n    pub repos: Vec<OverviewRepo>,\n    pub graph: OverviewGraph,\n    #[serde(default)]\n    pub reading_order: Vec<RepoReadingOrder>,\n    #[serde(default)]\n    pub phases: Vec<OverviewPhase>,\n    #[serde(default)]\n    pub notes: Vec<OverviewNote>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub diagrams: Option<OverviewDiagrams>,\n    #[serde(flatten)]\n    pub extra: Extra,\n}"
     ],
     [
      "OverviewDiagrams",
-     121,
-     "/// The animated diagrams an overview may carry, each a document of its rain-lab schema (`tour`\n/// A, `flowchart` S, `lineage` B, `icicle` C), kept as JSON: rain-overview validates them and the\n/// app reads them into rain-lab's types.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\npub struct OverviewDiagrams {\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub tour: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub flowchart: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub lineage: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub icicle: Option<Value>,\n}"
+     122,
+     "/// rain-overview validates each JSON document before the app reads it into rain-lab types.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\npub struct OverviewDiagrams {\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub tour: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub flowchart: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub lineage: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub icicle: Option<Value>,\n}"
     ],
     [
      "GraphDelta",
-     134,
+     135,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum GraphDelta {\n    Added,\n    #[default]\n    Modified,\n    Removed,\n    Unchanged,\n}"
     ],
     [
      "GraphLens",
-     144,
+     145,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum GraphLens {\n    Architecture,\n    DataFlow,\n    DataModel,\n}"
     ],
     [
      "GraphFileRef",
-     152,
+     153,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct GraphFileRef {\n    pub path: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub start_line: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub end_line: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub revision: Option<GraphRevision>,\n}"
     ],
     [
      "GraphLane",
-     163,
+     164,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphLane {\n    pub id: String,\n    pub label: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub subtitle: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub order: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub delta: Option<GraphDelta>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n}"
     ],
     [
      "GraphNode",
-     177,
+     178,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphNode {\n    pub id: String,\n    pub label: String,\n    pub kind: String,\n    pub delta: GraphDelta,\n    pub lane: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub group: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub subtitle: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    #[serde(default)]\n    pub files: Vec<GraphFileRef>,\n    #[serde(default)]\n    pub badges: Vec<String>,\n}"
     ],
     [
      "EdgeEmphasis",
-     197,
+     198,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum EdgeEmphasis {\n    #[default]\n    Normal,\n    Hero,\n    Muted,\n}"
     ],
     [
      "GraphEdge",
-     205,
+     206,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphEdge {\n    pub id: String,\n    pub from: String,\n    pub to: String,\n    pub kind: String,\n    pub delta: GraphDelta,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub label: Option<String>,\n    #[serde(default)]\n    pub emphasis: EdgeEmphasis,\n    #[serde(default)]\n    pub animated: bool,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    #[serde(default)]\n    pub files: Vec<GraphFileRef>,\n}"
     ],
     [
      "MessageKind",
-     225,
+     226,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum MessageKind {\n    #[default]\n    Sync,\n    Async,\n    Return,\n    #[serde(rename = \"self\")]\n    SelfCall,\n}"
     ],
     [
      "GraphFlowMessage",
-     235,
+     236,
      "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\npub struct GraphFlowMessage {\n    pub id: String,\n    pub from: String,\n    pub to: String,\n    pub label: String,\n    #[serde(default)]\n    pub kind: MessageKind,\n    pub delta: GraphDelta,\n    #[serde(default = \"yes\")]\n    pub animated: bool,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub repeat: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub note: Option<String>,\n    #[serde(default)]\n    pub files: Vec<GraphFileRef>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub payload: Option<Value>,\n}"
     ],
     [
      "FlowParticipant",
-     256,
+     257,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct FlowParticipant {\n    pub node: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub label: Option<String>,\n}"
     ],
     [
      "GraphFlow",
-     263,
+     264,
      "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\npub struct GraphFlow {\n    pub id: String,\n    pub title: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    #[serde(default)]\n    pub delta: GraphDelta,\n    pub participants: Vec<FlowParticipant>,\n    pub messages: Vec<GraphFlowMessage>,\n}"
     ],
     [
      "GraphViewScope",
-     276,
+     277,
      "#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\n#[serde(tag = \"kind\", rename_all = \"lowercase\")]\npub enum GraphViewScope {\n    #[default]\n    All,\n    Selection {\n        #[serde(default)]\n        lanes: Vec<String>,\n        #[serde(default)]\n        nodes: Vec<String>,\n        #[serde(default)]\n        edges: Vec<String>,\n        #[serde(default)]\n        flows: Vec<String>,\n        #[serde(default)]\n        tables: Vec<String>,\n    },\n}"
     ],
     [
      "GraphView",
-     295,
+     296,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct GraphView {\n    pub id: String,\n    pub title: String,\n    pub lens: GraphLens,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    #[serde(default)]\n    pub scope: GraphViewScope,\n    #[serde(default)]\n    pub default_open: bool,\n    #[serde(default)]\n    pub children: Vec<GraphView>,\n}"
     ],
     [
      "StepStage",
-     311,
+     312,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(tag = \"kind\", rename_all = \"lowercase\")]\npub enum StepStage {\n    View { view: String },\n    Flow { flow: String },\n}"
     ],
     [
      "StepFocus",
-     318,
+     319,
      "#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\n#[serde(tag = \"kind\", rename_all = \"lowercase\")]\npub enum StepFocus {\n    #[default]\n    All,\n    Selection {\n        #[serde(default)]\n        lanes: Vec<String>,\n        #[serde(default)]\n        nodes: Vec<String>,\n        #[serde(default)]\n        edges: Vec<String>,\n        #[serde(default)]\n        messages: Vec<String>,\n        #[serde(default)]\n        tables: Vec<String>,\n    },\n}"
     ],
     [
      "CiteRef",
-     337,
+     338,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(tag = \"kind\", rename_all = \"lowercase\")]\npub enum CiteRef {\n    Node { node: String },\n    Message { flow: String, message: String },\n    View { view: String },\n    Flow { flow: String },\n    File { path: String },\n    Table { table: String },\n    Column { table: String, column: String },\n}"
     ],
     [
      "StepCite",
-     348,
+     349,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct StepCite {\n    pub text: String,\n    #[serde(rename = \"ref\")]\n    pub reference: CiteRef,\n}"
     ],
     [
      "StepDetail",
-     355,
+     356,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct StepDetail {\n    pub text: String,\n    pub cites: Vec<StepCite>,\n}"
     ],
     [
      "WalkthroughStep",
-     361,
+     362,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct WalkthroughStep {\n    pub id: String,\n    pub heading: String,\n    pub body: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub stage: Option<StepStage>,\n    #[serde(default)]\n    pub focus: StepFocus,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub detail: Option<StepDetail>,\n}"
     ],
     [
      "Walkthrough",
-     374,
+     375,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct Walkthrough {\n    pub steps: Vec<WalkthroughStep>,\n}"
     ],
     [
      "ColumnKey",
-     380,
+     381,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ColumnKey {\n    Primary,\n    Foreign,\n    Index,\n}"
     ],
     [
      "GraphTableColumn",
-     388,
+     389,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct GraphTableColumn {\n    pub name: String,\n    #[serde(rename = \"type\")]\n    pub ty: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub key: Option<ColumnKey>,\n    pub delta: GraphDelta,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub previous_type: Option<String>,\n}"
     ],
     [
      "GraphTableIndex",
-     400,
+     401,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphTableIndex {\n    pub name: String,\n    pub columns: Vec<String>,\n    #[serde(default)]\n    pub unique: bool,\n    pub delta: GraphDelta,\n    #[serde(default)]\n    pub files: Vec<GraphFileRef>,\n}"
     ],
     [
      "GraphTable",
-     411,
+     412,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphTable {\n    pub id: String,\n    pub label: String,\n    pub store: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub name: Option<String>,\n    pub delta: GraphDelta,\n    #[serde(default)]\n    pub columns: Vec<GraphTableColumn>,\n    #[serde(default)]\n    pub indexes: Vec<GraphTableIndex>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    #[serde(default)]\n    pub files: Vec<GraphFileRef>,\n    #[serde(default)]\n    pub badges: Vec<String>,\n}"
     ],
     [
      "GraphStore",
-     431,
+     432,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphStore {\n    pub id: String,\n    pub label: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub platform: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub order: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub delta: Option<GraphDelta>,\n}"
     ],
     [
      "GraphRelationEnd",
-     443,
+     444,
      "#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\npub struct GraphRelationEnd {\n    pub table: String,\n    pub column: String,\n}"
     ],
     [
      "GraphRelation",
-     449,
+     450,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphRelation {\n    pub id: String,\n    pub from: GraphRelationEnd,\n    pub to: GraphRelationEnd,\n    pub delta: GraphDelta,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub label: Option<String>,\n    #[serde(default = \"yes\")]\n    pub enforced: bool,\n}"
     ],
     [
      "GraphDataModel",
-     461,
+     462,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct GraphDataModel {\n    pub stores: Vec<GraphStore>,\n    pub tables: Vec<GraphTable>,\n    #[serde(default)]\n    pub relations: Vec<GraphRelation>,\n}"
     ],
     [
      "ChipTone",
-     470,
+     471,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ChipTone {\n    #[default]\n    Neutral,\n    Added,\n    Modified,\n    Removed,\n    Hero,\n}"
     ],
     [
      "StatChip",
-     480,
+     481,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct StatChip {\n    pub label: String,\n    pub value: String,\n    #[serde(default)]\n    pub tone: ChipTone,\n}"
     ],
     [
      "GraphStats",
-     489,
+     490,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct GraphStats {\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub files_changed: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub additions: Option<u32>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub deletions: Option<u32>,\n    #[serde(default)]\n    pub chips: Vec<StatChip>,\n}"
     ],
     [
      "ProvenanceRepo",
-     505,
+     506,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct ProvenanceRepo {\n    pub owner: String,\n    pub name: String,\n    #[serde(default = \"github\")]\n    pub host: String,\n}"
     ],
     [
      "ProvenanceRev",
-     513,
+     514,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct ProvenanceRev {\n    pub sha: String,\n    #[serde(default, rename = \"ref\", skip_serializing_if = \"Option::is_none\")]\n    pub reference: Option<String>,\n}"
     ],
     [
      "Provenance",
-     521,
+     522,
      "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Provenance {\n    pub repo: ProvenanceRepo,\n    pub base: ProvenanceRev,\n    pub head: ProvenanceRev,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub pull_request: Option<Value>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub generator: Option<Value>,\n}"
     ],
     [
      "OverviewGraph",
-     534,
+     535,
      "/// The PR Lens GraphDoc after zod's defaults.\n#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct OverviewGraph {\n    pub schema_version: String,\n    /// Always `graph`.\n    pub kind: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub id: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub generated_at: Option<String>,\n    pub title: String,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub summary: Option<String>,\n    pub lenses: Vec<GraphLens>,\n    pub provenance: Provenance,\n    pub lanes: Vec<GraphLane>,\n    pub nodes: Vec<GraphNode>,\n    #[serde(default)]\n    pub edges: Vec<GraphEdge>,\n    #[serde(default)]\n    pub flows: Vec<GraphFlow>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub data_model: Option<GraphDataModel>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub stats: Option<GraphStats>,\n    #[serde(default)]\n    pub views: Vec<GraphView>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub walkthrough: Option<Walkthrough>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub layout: Option<Value>,\n    #[serde(flatten)]\n    pub extra: Extra,\n}"
     ],
     [
      "RenderTarget",
-     569,
+     570,
      "/// One picture the overview can show: `view` and `flow` are exclusive; neither = the whole lens.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct RenderTarget {\n    pub lens: GraphLens,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub view: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub flow: Option<String>,\n    pub title: String,\n    pub depth: u32,\n}"
     ],
     [
      "OverviewCoverage",
-     581,
+     582,
      "#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct OverviewCoverage {\n    pub repo: Option<String>,\n    pub review: Vec<String>,\n    pub missing_review: Vec<String>,\n    pub ignored: Vec<String>,\n    pub generated: Vec<String>,\n    pub uncovered: Vec<String>,\n    pub formatting_only: Vec<String>,\n}"
     ],
     [
      "AtlasBox",
-     593,
+     594,
      "/// difit's `Box` (renamed to stay clear of `std::boxed::Box`).\n#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]\npub struct AtlasBox {\n    pub x: f32,\n    pub y: f32,\n    pub width: f32,\n    pub height: f32,\n}"
     ],
     [
      "RenderAtlas",
-     602,
+     603,
      "#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]\n#[serde(default)]\npub struct RenderAtlas {\n    pub lanes: BTreeMap<String, AtlasBox>,\n    pub nodes: BTreeMap<String, AtlasBox>,\n    pub edges: BTreeMap<String, AtlasBox>,\n    pub messages: BTreeMap<String, BTreeMap<String, AtlasBox>>,\n    pub tables: BTreeMap<String, AtlasBox>,\n    pub columns: BTreeMap<String, BTreeMap<String, AtlasBox>>,\n    pub indexes: BTreeMap<String, BTreeMap<String, AtlasBox>>,\n}"
     ],
     [
      "Issue",
-     614,
+     615,
      "/// A validation finding; `path` is `graph.nodes[3].files[0].path` style.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct Issue {\n    pub code: String,\n    pub path: String,\n    pub message: String,\n}"
     ]
    ],
@@ -676,134 +683,134 @@ const catalog = {
    "session.rs": [
     [
      "ReaderMode",
-     23,
+     19,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ReaderMode {\n    /// Every file one under another.\n    #[default]\n    Stream,\n    /// One item at a time.\n    Single,\n}"
     ],
     [
      "LayoutMode",
-     34,
+     30,
      "/// Split or unified as the user chose it; `Auto` picks per window width.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum LayoutMode {\n    Auto,\n    #[default]\n    Split,\n    Unified,\n}"
     ],
     [
      "ReadingPlace",
-     44,
+     40,
      "/// Where the reviewer was, by file key and line rather than index, so it survives a reload.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ReadingPlace {\n    pub file: String,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub line: Option<u32>,\n    pub side: Side,\n    pub scroll: f32,\n    pub reader: ReaderMode,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub filter: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub chapter: Option<String>,\n}"
     ],
     [
      "AcceptedGroup",
-     60,
+     56,
      "/// A group marked viewed without reading, with the reason logged for the review record.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct AcceptedGroup {\n    pub group: Group,\n    pub files: Vec<String>,\n    pub reason: String,\n    pub at: String,\n    #[serde(skip_serializing_if = \"std::ops::Not::not\")]\n    pub undone: bool,\n}"
     ],
     [
      "Verdict",
-     71,
+     67,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Verdict {\n    Approve,\n    RequestChanges,\n    #[default]\n    Comment,\n}"
     ],
     [
      "ThreadOutcome",
-     81,
+     77,
      "/// A thread's outcome at the end of a round.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ThreadOutcome {\n    pub thread: String,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub disposition: Option<Disposition>,\n    pub state: ThreadState,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub dismiss_reason: Option<DismissReason>,\n}"
     ],
     [
      "ReviewRound",
-     93,
+     89,
      "/// One Finish review: what was decided against which shas.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ReviewRound {\n    pub n: u32,\n    pub at: String,\n    pub verdict: Verdict,\n    pub summary: String,\n    pub shas: Vec<SessionRepo>,\n    pub viewed: Vec<ViewedRecord>,\n    pub dispositions: Vec<ThreadOutcome>,\n    pub questions_open: Vec<String>,\n    pub drafts_unsent: usize,\n    pub accepted: Vec<AcceptedGroup>,\n}"
     ],
     [
      "PresenceState",
-     108,
+     104,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum PresenceState {\n    #[default]\n    Offline,\n    Idle,\n    Working,\n    Blocked,\n    Done,\n    Failed,\n}"
     ],
     [
      "Presence",
-     134,
+     130,
      "/// What the attached agent last said it was doing.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Presence {\n    pub state: PresenceState,\n    /// The thread or file it is working on.\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub on: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub reason: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub seen_at: Option<String>,\n}"
     ],
     [
      "SessionUi",
-     148,
+     144,
      "/// Per-session layout the user chose.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct SessionUi {\n    pub reader: ReaderMode,\n    pub list_open: bool,\n    pub zoomed: bool,\n    pub brief_folded: bool,\n}"
     ],
     [
      "SessionRepo",
-     168,
+     164,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct SessionRepo {\n    pub id: String,\n    pub repository_id: String,\n    pub base: String,\n    pub target: String,\n}"
     ],
     [
      "Session",
-     177,
-     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark\n    /// between a client's read and write doesn't turn its replace into a merge.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
+     173,
+     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark\n    /// between a client's read and write doesn't turn its replace into a merge.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
     ],
     [
      "Copied",
-     220,
+     216,
      "/// What [`Session::copy_from`] found different.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Copied {\n    pub threads: bool,\n    pub drafts: bool,\n    pub notes: bool,\n}"
     ],
     [
      "UiRequest",
-     328,
+     324,
      "/// Something another thread asks the open window to do.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum UiRequest {\n    /// Show `path` (`<repo>/<path>` in multi-repo sessions), at `line` of `side` when given.\n    Goto {\n        path: String,\n        line: Option<u32>,\n        side: Side,\n    },\n    GotoThread(String),\n    /// Reload the diff, keeping the reading place.\n    Reload,\n    /// Save and close the window, as WM_CLOSE does.\n    Close,\n    /// Spotlight `lines` of `path` in the reader; `step` is `(i, n)` when a tour drives it.\n    Highlight {\n        path: String,\n        lines: (u32, u32),\n        side: Side,\n        caption: Option<String>,\n        step: Option<(u32, u32)>,\n    },\n    Focus,\n}"
     ],
     [
      "EventKind",
-     353,
+     349,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum EventKind {\n    #[default]\n    Thread,\n    Reply,\n    Disposition,\n    State,\n    Viewed,\n    Ask,\n    Answer,\n    Submitted,\n    Reload,\n    Presence,\n    Brief,\n    Notes,\n    Overview,\n    /// An attached agent has had a while and set no brief.\n    #[serde(rename = \"brief-missing\")]\n    BriefMissing,\n}"
     ],
     [
      "Event",
-     376,
+     372,
      "/// One typed change, for `/api/events` readers that want deltas instead of a dump.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Event {\n    /// Assigned by [`Shared::push_event`]; strictly increasing from 1.\n    #[serde(default)]\n    pub seq: u64,\n    #[serde(default)]\n    pub at: String,\n    pub kind: EventKind,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thread: Option<String>,\n    #[serde(default, skip_serializing_if = \"serde_json::Value::is_null\")]\n    pub data: serde_json::Value,\n}"
     ],
     [
      "UiState",
-     397,
+     393,
      "/// What the window shows, published for `GET /api/state`.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct UiState {\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub file: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub line: Option<u32>,\n    pub side: Side,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub selection: Option<(u32, u32)>,\n    pub mode: LayoutMode,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub filter: Option<String>,\n    pub zoomed: bool,\n    pub reader: ReaderMode,\n}"
     ],
     [
      "AskCounts",
-     414,
+     410,
      "/// Questions the answering runtime is working on, for `health` and `/api/state`.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\npub struct AskCounts {\n    pub running: usize,\n    pub queued: usize,\n}"
     ],
     [
      "EventRing",
-     420,
+     416,
      "#[derive(Default)]\nstruct EventRing {\n    seq: u64,\n    buf: VecDeque<Event>,\n}"
     ],
     [
      "RepoFiles",
-     432,
+     428,
      "/// One repo's diff as the window loaded it: repo-relative paths. Kept in memory, never saved.\n#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct RepoFiles {\n    pub id: String,\n    pub files: Vec<String>,\n    pub generated: Vec<String>,\n    pub formatting_only: Vec<String>,\n}"
     ],
     [
      "Shared",
-     443,
+     439,
      "/// The session behind a mutex plus a hook that wakes the UI after another thread changes it.\n#[derive(Default)]\npub struct Shared {\n    pub session: Mutex<Session>,\n    wake: Mutex<Option<Wake>>,\n    requests: Mutex<Vec<UiRequest>>,\n    changed: Condvar,\n    diff: Mutex<Option<Vec<RepoFiles>>>,\n    events: Mutex<EventRing>,\n    event_added: Condvar,\n    excerpt_source: Mutex<Option<ExcerptSource>>,\n    brief_check: Mutex<Option<BriefCheck>>,\n    ui_state: Mutex<UiState>,\n    triage: Mutex<Option<serde_json::Value>>,\n    asks: Mutex<AskCounts>,\n    stale: std::sync::atomic::AtomicBool,\n}"
     ]
    ],
    "tags.rs": [
     [
      "FileTag",
-     10,
+     9,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum FileTag {\n    MustReview,\n    Review,\n    Skim,\n    FormattingOnly,\n    Generated,\n    Ignored,\n    Uncovered,\n}"
     ],
     [
      "Group",
-     82,
-     "/// Where triage puts a file. The first three are real changes ranked by risk; the rest are groups\n/// a reviewer can accept without reading.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Group {\n    Must,\n    #[default]\n    Review,\n    Skim,\n    Tests,\n    Moves,\n    FormattingOnly,\n    Generated,\n    Lockfile,\n    Huge,\n    Binary,\n    Ignored,\n}"
+     80,
+     "/// Triage groups in list order. Reviewers read the first three file by file.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Group {\n    Must,\n    #[default]\n    Review,\n    Skim,\n    Tests,\n    Moves,\n    FormattingOnly,\n    Generated,\n    Lockfile,\n    Huge,\n    Binary,\n    Ignored,\n}"
     ],
     [
      "Reason",
-     158,
-     "/// Why a file is in its group. `trusted` reasons come from a rule over the diff itself\n/// (`-w` empty, a path rule); untrusted ones are heuristics or the agent's word.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Reason {\n    pub group: Group,\n    pub trusted: bool,\n    pub text: String,\n}"
+     172,
+     "/// A trusted reason comes from a diff or path rule. Other reasons are heuristics or agent ratings.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Reason {\n    pub group: Group,\n    pub trusted: bool,\n    pub text: String,\n}"
     ],
     [
      "Item",
-     166,
+     180,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Item {\n    /// `<repo>/<path>` in multi-repo sessions, else the path.\n    pub key: String,\n    pub group: Group,\n    pub reason: Reason,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub risk: Option<RiskLevel>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub why: Option<String>,\n    /// A formatting change with one real line, which keeps the file out of FormattingOnly.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub real_line: Option<u32>,\n    /// Test ↔ subject key.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub pair: Option<String>,\n    /// Old key and the number of edited lines.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub moved_from: Option<(String, u32)>,\n}"
     ],
     [
      "Shape",
-     189,
+     203,
      "/// The shape of a change, which picks the reader mode and list state on first open.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Shape {\n    Tiny,\n    #[default]\n    Dense,\n    SparseHuge,\n    GeneratedHuge,\n    Iterative,\n}"
     ]
    ],
@@ -835,7 +842,7 @@ const catalog = {
     ],
     [
      "VerifyRefusal",
-     177,
+     171,
      "/// Why a checklist change was refused.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum VerifyRefusal {\n    Empty,\n    Duplicate,\n    Missing,\n}"
     ]
    ]
@@ -1067,21 +1074,21 @@ const catalog = {
     [
      "Op",
      108,
-     "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\nenum Op {\n    #[default]\n    None,\n    G,\n    Y,\n    Find {\n        forward: bool,\n        till: bool,\n    },\n}"
+     "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\nenum Op {\n    #[default]\n    None,\n    G,\n    Y,\n    Find {\n        till: bool,\n    },\n}"
     ],
     [
      "Pending",
-     120,
+     119,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub(crate) struct Pending {\n    count: u32,\n    op: Op,\n}"
     ],
     [
      "VisualSpan",
-     128,
+     127,
      "/// Visual mode's extent in row order: first and last rows, the first's start byte and the\n/// last's end byte (exclusive), and the side its text is read from.\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub(crate) struct VisualSpan {\n    pub line: bool,\n    pub side: Side,\n    pub rows: (u32, u32),\n    pub start: usize,\n    pub end: usize,\n}"
     ],
     [
      "FileLines",
-     149,
+     148,
      "/// One file's lines in row order, each on the side the cursor takes there.\npub(super) struct FileLines<'a> {\n    pub(super) st: &'a DiffState,\n    pub(super) f: usize,\n    pub(super) prefer: Side,\n}"
     ]
    ],
@@ -1194,11 +1201,11 @@ const catalog = {
     [
      "DiffState",
      477,
-     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The last `f` `t` (char, forward, till), for `;` and `,`.\n    last_find: Option<(char, bool, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Vec<(u32, f32)>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
+     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The character and whether `t` stops short of it. The repeat key sets the direction.\n    last_find: Option<(char, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Vec<(u32, f32)>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
     ],
     [
      "RowsOut",
-     2889,
+     2878,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -1338,7 +1345,7 @@ const catalog = {
     ],
     [
      "PostResult",
-     456,
+     449,
      "#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct PostResult {\n    /// The client's base was stale.\n    pub merged: bool,\n    /// Threads whose posted state, kind or blocking flag differs from the stored copy, which is\n    /// newer and was kept.\n    pub conflicts: Vec<String>,\n}"
     ]
    ],
@@ -1434,27 +1441,27 @@ const catalog = {
    "ui.rs": [
     [
      "CardAction",
-     18,
+     19,
      "#[derive(Clone, Debug, PartialEq, Eq)]\npub enum CardAction {\n    Toggle,\n    OpenReply,\n    /// Reply with a question for the agent (`@claude`): Ask on the user's own thread.\n    AskReply,\n    CancelReply,\n    Reply(String),\n    /// Send pressed on an empty reply box.\n    EmptyReply,\n    /// Set this disposition, or clear it when the thread already has it.\n    Disposition(Disposition),\n    /// Show the dismiss reasons; [`CardAction::Dismiss`] picks one.\n    OpenDismiss,\n    Dismiss(DismissReason),\n    /// The user agrees the thread was addressed.\n    Confirm,\n    Reopen,\n    Resolve,\n    /// Ask again after a failed, timed-out or cancelled answer.\n    Retry,\n    CancelAnswer,\n    /// Re-anchor an orphan where the cursor is.\n    Attach,\n    /// Close an orphan; its snapshot stays.\n    CloseOrphan,\n    EditMessage(String),\n    /// Removes the user's own thread; agents' threads are resolved or dismissed instead.\n    Delete,\n    /// The pointer entered (`true`) or left the card.\n    Hover(bool),\n}"
     ],
     [
      "ComposerMode",
-     171,
+     179,
      "/// The composer's two modes: a review comment, or a question the agent answers right away.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\npub enum ComposerMode {\n    #[default]\n    Comment,\n    Question,\n}"
     ],
     [
      "CardLook",
-     308,
+     296,
      "/// The colours a card paints beyond the kit's: its fill and ring, the focus outline, the drop\n/// shadow, the hairline between replies, and the avatars' (fill, letter) for the agent and you.\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct CardLook {\n    pub fill: Color,\n    pub border: Color,\n    pub focus: Color,\n    pub shadow: Color,\n    pub hairline: Color,\n    pub agent: (Color, Color),\n    pub you: (Color, Color),\n}"
     ],
     [
      "ThreadCard",
-     342,
-     "pub struct ThreadCard<'t, S> {\n    thread: &'t Thread,\n    collapsed: bool,\n    focused: bool,\n    hovered: bool,\n    dismissing: bool,\n    settled_dim: bool,\n    now: Option<String>,\n    location: Option<String>,\n    lines: Option<String>,\n    look: Option<CardLook>,\n    reply: Option<(TextEdit, EditAccess<S>)>,\n    on_action: Option<ActionFn<S>>,\n    avatars: Option<Pictures<'t>>,\n}"
+     330,
+     "pub struct ThreadCard<'t, S> {\n    thread: &'t Thread,\n    collapsed: bool,\n    focused: bool,\n    hovered: bool,\n    dismissing: bool,\n    now: Option<String>,\n    location: Option<String>,\n    lines: Option<String>,\n    look: Option<CardLook>,\n    reply: Option<(TextEdit, EditAccess<S>)>,\n    on_action: Option<ActionFn<S>>,\n    avatars: Option<Pictures<'t>>,\n}"
     ],
     [
      "Composer",
-     1205,
+     1179,
      "/// A comment box: the anchor it comments on, the selected text, and a growing text area.\n/// Enter adds a line, Ctrl+Enter submits the trimmed text (and clears the box), Esc cancels.\n/// Unfocused, it leaves every key to the window (`j`/`k` move the diff); focused, it keeps them.\n/// Given a [`ComposerMode`] it shows the Comment | Question tabs (Ctrl+1/2), the type picker and\n/// blocking toggle in Comment mode, `+ suggestion`, `⤢` and Send.\npub struct Composer<S> {\n    edit: TextEdit,\n    access: EditAccess<S>,\n    key: String,\n    anchor_label: Option<String>,\n    preview: Option<String>,\n    placeholder: Option<String>,\n    mode: Option<ComposerMode>,\n    kind: ThreadKind,\n    blocking: bool,\n    rows: (usize, usize),\n    on_submit: Option<SubmitFn<S>>,\n    on_cancel: Option<CancelFn<S>>,\n    on_empty: Option<CancelFn<S>>,\n    on_mode: Option<ModeFn<S>>,\n    on_kind: Option<KindFn<S>>,\n    on_blocking: Option<CancelFn<S>>,\n    on_suggest: Option<CancelFn<S>>,\n    expand: Option<(bool, CancelFn<S>)>,\n    markdown_preview: Option<El>,\n    kind_open: bool,\n    on_kind_menu: Option<CancelFn<S>>,\n    look: Option<CardLook>,\n}"
     ]
    ]
@@ -1526,11 +1533,11 @@ const catalog = {
     [
      "TreeView",
      41,
-     "/// The file tree panel over a [`TreeState`] in the app's state `S`: progress, a filter box,\n/// repo chips (with more than one repo), tag chips, a group bar when one tag is chosen, and the virtualised rows, each with a viewed\n/// checkbox first.\n///\n/// Callbacks run after the [`TreeState`] has changed: `on_viewed` once per file whose mark\n/// changed (also for folder and group marks), so the app persists from that one place.\npub struct TreeView<S> {\n    get: Get<S>,\n    get_mut: GetMut<S>,\n    on_open: Option<KeyFn<S>>,\n    on_select: Option<KeyFn<S>>,\n    on_viewed: Option<ViewedFn<S>>,\n    on_mark_group_viewed: Option<TagFn<S>>,\n    on_filter_change: Option<FilterFn<S>>,\n    icons: Option<GetIcons<S>>,\n    header: bool,\n    rows: bool,\n    progress: bool,\n    filter_box: bool,\n    chips: bool,\n}"
+     "/// The file tree panel over a [`TreeState`] in the app's state `S`: progress, a filter box,\n/// repo chips (with more than one repo), tag chips, a group bar when one tag is chosen, and the virtualised rows, each with a viewed\n/// checkbox first.\n///\n/// Callbacks run after the [`TreeState`] has changed: `on_viewed` once per file whose mark\n/// changed (also for folder and group marks), so the app persists from that one place.\npub struct TreeView<S> {\n    hooks: Hooks<S>,\n    icons: Option<GetIcons<S>>,\n    header: bool,\n    rows: bool,\n    progress: bool,\n    filter_box: bool,\n    chips: bool,\n}"
     ],
     [
      "Hooks",
-     58,
+     52,
      "/// The callbacks, shared by the header, the rows and the key handler.\nstruct Hooks<S> {\n    get: Get<S>,\n    get_mut: GetMut<S>,\n    on_open: Option<KeyFn<S>>,\n    on_select: Option<KeyFn<S>>,\n    on_viewed: Option<ViewedFn<S>>,\n    on_mark_group_viewed: Option<TagFn<S>>,\n    on_filter_change: Option<FilterFn<S>>,\n}"
     ]
    ]
@@ -1569,21 +1576,21 @@ const catalog = {
     [
      "X",
      326,
-     "#[derive(Clone, Copy, Debug)]\nenum X {\n    At(f32),\n    Corridor(usize),\n}"
+     "#[derive(Clone, Copy, Debug)]\nenum X {\n    Start,\n    End,\n    Corridor(usize),\n}"
     ],
     [
      "Y",
-     332,
-     "#[derive(Clone, Copy, Debug)]\nenum Y {\n    At(f32),\n    Band(usize),\n}"
+     333,
+     "#[derive(Clone, Copy, Debug)]\nenum Y {\n    Start,\n    End,\n    Band(usize),\n}"
     ],
     [
      "Card",
-     337,
+     339,
      "struct Card {\n    rect: [f32; 4],\n    lane: usize,\n    row: usize,\n}"
     ],
     [
      "Plan",
-     343,
+     345,
      "struct Plan<'g> {\n    edge: &'g GraphEdge,\n    from: (usize, Face),\n    to: (usize, Face),\n    /// Interior corners between the two ports.\n    via: Vec<(X, Y)>,\n}"
     ]
    ],
@@ -1699,13 +1706,7 @@ const catalog = {
      "struct PlacedTable {\n    rect: [f32; 4],\n    rows: HashMap<String, f32>,\n}"
     ]
    ],
-   "scope.rs": [
-    [
-     "Scoped",
-     11,
-     "/// The slice of a graph one picture draws.\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct Scoped<'g> {\n    pub lanes: Vec<&'g GraphLane>,\n    pub nodes: Vec<&'g GraphNode>,\n    pub edges: Vec<&'g GraphEdge>,\n    pub flows: Vec<&'g GraphFlow>,\n    pub stores: Vec<&'g GraphStore>,\n    pub tables: Vec<&'g GraphTable>,\n    pub relations: Vec<&'g GraphRelation>,\n}"
-    ]
-   ]
+   "scope.rs": []
   }
  },
  "rain-overview": {
@@ -1828,13 +1829,7 @@ const catalog = {
      "/// Changed lines per tier and the sessions they take at [`Budget::LINES_PER_SESSION`].\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Budget {\n    pub must: u64,\n    pub review: u64,\n    pub uncovered: u64,\n    pub skim: u64,\n    pub grouped: u64,\n    pub sessions: u64,\n}"
     ]
    ],
-   "targets.rs": [
-    [
-     "ScopedGraph",
-     136,
-     "/// The slice of a graph one picture draws.\n#[derive(Clone, Debug, Default)]\npub struct ScopedGraph<'a> {\n    pub lanes: Vec<&'a GraphLane>,\n    pub nodes: Vec<&'a GraphNode>,\n    pub edges: Vec<&'a GraphEdge>,\n    pub flows: Vec<&'a GraphFlow>,\n    pub stores: Vec<&'a GraphStore>,\n    pub tables: Vec<&'a GraphTable>,\n    pub relations: Vec<&'a GraphRelation>,\n}"
-    ]
-   ],
+   "targets.rs": [],
    "validate.rs": [
     [
      "Loaded",
@@ -2311,12 +2306,12 @@ const catalog = {
     ],
     [
      "Packet",
-     746,
+     741,
      "/// A dot running one stretch, and a label saying what the call carries, held still beside the\n/// stretch while the dot runs so it can be read.\n#[derive(Clone)]\npub(crate) struct Packet {\n    pub line: usize,\n    pub pulse: Pulse,\n    pub label: Option<String>,\n    /// The label's top-left on the map: beside the stretch's middle, clear of names, stations\n    /// and components.\n    pub label_at: [f32; 2],\n    pub label_alpha: Option<Track<f32>>,\n}"
     ],
     [
      "Anim",
-     858,
+     853,
      "/// How the map moves: per stretch and station, `None` where it stays as drawn.\n#[derive(Clone, Default)]\npub(crate) struct Anim {\n    /// New stretches drawing on.\n    pub trim: Vec<Option<WriteOn>>,\n    /// A new stretch's fragment tag, landing with it.\n    pub tag: Vec<Option<Track<f32>>>,\n    /// The solid line of a removed stretch.\n    pub solid: Vec<Option<Track<f32>>>,\n    /// The dashed ghost a removed stretch leaves.\n    pub ghost: Vec<Option<Track<f32>>>,\n    /// The halo of a changed stretch.\n    pub halo: Vec<Option<Track<f32>>>,\n    /// New stations popping in, scale and opacity.\n    pub pop: Vec<Option<Track<f32>>>,\n    /// Interchange rings.\n    pub ring: Vec<Option<Track<f32>>>,\n    pub packets: Vec<Packet>,\n}"
     ]
    ]
@@ -2333,53 +2328,33 @@ const catalog = {
   "modules": {
    "lib.rs": [
     [
-     "Group",
-     26,
-     "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Group {\n    Must,\n    Review,\n    Skim,\n    Tests,\n    Moves,\n    FormattingOnly,\n    Generated,\n    Lockfile,\n    Huge,\n    Binary,\n    Ignored,\n}"
-    ],
-    [
-     "Reason",
-     102,
-     "/// Why a file is in its group. `trusted` reasons are facts about the diff (path rules, `-w`,\n/// renames); the rest are heuristics or the agent's word.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Reason {\n    pub group: Group,\n    pub trusted: bool,\n    pub text: String,\n}"
-    ],
-    [
-     "Item",
-     110,
-     "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Item {\n    /// `<repoId>/<path>`.\n    pub key: String,\n    pub group: Group,\n    pub reason: Reason,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub risk: Option<RiskLevel>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub why: Option<String>,\n    /// The one real line of an otherwise whitespace-only change.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub real_line: Option<u32>,\n    /// A test's subject, or a subject's test, by key.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub pair: Option<String>,\n    /// The old key of a renamed file and its changed line count.\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub moved_from: Option<(String, u32)>,\n}"
-    ],
-    [
-     "Shape",
-     132,
-     "#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Shape {\n    /// Under 10 files and 200 changed lines.\n    Tiny,\n    #[default]\n    Dense,\n    /// 100+ files, most of them in groups.\n    SparseHuge,\n    /// Generated, lockfile and huge files carry most of the lines.\n    GeneratedHuge,\n    /// A second or later round.\n    Iterative,\n}"
-    ],
-    [
      "GroupCount",
-     147,
+     27,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct GroupCount {\n    pub group: Group,\n    pub count: usize,\n    /// Added plus removed lines.\n    pub lines: u64,\n    /// Every file's reason is trusted.\n    pub trusted: bool,\n    /// The first file's reason.\n    pub reason: String,\n}"
     ],
     [
      "TestOff",
-     160,
+     40,
      "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct TestOff {\n    pub key: String,\n    pub line: u32,\n    pub marker: String,\n}"
     ],
     [
      "Facts",
-     168,
+     48,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Facts {\n    pub files: usize,\n    pub lines: u64,\n    /// Files read one by one (Must, Review, Skim).\n    pub real: usize,\n    pub tests: usize,\n    pub tests_added: usize,\n    pub tests_removed: usize,\n    /// Added lines in tests that skip, focus or ignore a test.\n    pub tests_off: Vec<TestOff>,\n    pub migrations: usize,\n    pub renames: usize,\n    pub binaries: usize,\n    /// Real changes the overview's reading order never mentions (`None` without one).\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub uncited: Option<usize>,\n}"
     ],
     [
      "Triage",
-     189,
+     69,
      "/// What `GET /api/triage` returns.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Triage {\n    pub shape: Shape,\n    pub groups: Vec<GroupCount>,\n    /// In list order.\n    pub items: Vec<Item>,\n    pub facts: Facts,\n}"
     ],
     [
      "Input",
-     204,
+     84,
      "#[derive(Clone, Copy, Debug, Default)]\npub struct Input<'a> {\n    pub files: &'a [FileDiff],\n    /// `<repoId>/<path>` per file.\n    pub keys: &'a [String],\n    /// Rename similarity per file (empty, or parallel to `files`).\n    pub similarity: &'a [Option<u8>],\n    /// Keys whose every change vanishes under `git diff -w`.\n    pub formatting_only: Option<&'a BTreeSet<String>>,\n    /// Keys whose every changed line is part of a block moved unchanged (see\n    /// [`rain_core::moves`]).\n    pub moved_only: Option<&'a BTreeSet<String>>,\n    /// The overview's reading order by key; its presence also makes `Facts::uncited` known.\n    pub rated: Option<&'a BTreeMap<String, Rated>>,\n    /// Keys the overview's ignore globs cover.\n    pub ignored: Option<&'a BTreeSet<String>>,\n    pub round: u32,\n}"
     ],
     [
      "Decided",
-     222,
+     102,
      "struct Decided {\n    group: Group,\n    reason: Reason,\n    risk: Option<RiskLevel>,\n    notes: Vec<String>,\n    real_line: Option<u32>,\n    moved_from: Option<(String, u32)>,\n}"
     ]
    ],
@@ -2501,12 +2476,12 @@ const catalog = {
    "routes/compat.rs": [
     [
      "ImportReply",
-     111,
+     107,
      "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]\nstruct ImportReply {\n    success: bool,\n    changed: bool,\n    count: usize,\n    import_id: String,\n    warnings: Vec<String>,\n}"
     ],
     [
      "PostReply",
-     170,
+     166,
      "#[derive(Serialize)]\nstruct PostReply<'a> {\n    success: bool,\n    merged: bool,\n    version: u64,\n    threads: &'a [Thread],\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    conflicts: Vec<String>,\n}"
     ]
    ],
@@ -2520,7 +2495,7 @@ const catalog = {
     ],
     [
      "Health",
-     191,
+     185,
      "enum Health {\n    /// Rain answered with this pid.\n    Pid(u32),\n    /// Nothing accepts a connection on the port.\n    Closed,\n    /// Something answered, but not as Rain.\n    Other,\n    /// Connected, but no full reply in time: a busy window, or a stuck listener.\n    Silent,\n}"
     ]
    ],
@@ -2659,19 +2634,19 @@ const catalog = {
    "background.rs": [],
    "client.rs": [
     [
-     "Fail",
-     19,
-     "enum Fail {\n    Connect,\n    Other(String),\n}"
-    ],
-    [
      "Http",
-     24,
+     19,
      "struct Http {\n    port: u16,\n    agent: Agent,\n    /// The window's token from its lock file, looked up on the first write.\n    token: std::cell::OnceCell<String>,\n}"
     ],
     [
      "Lines",
-     314,
+     303,
      "/// The lines a thread hangs on: `--line N` or `--lines A-B`.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum Lines {\n    One(u32),\n    Range(u32, u32),\n}"
+    ],
+    [
+     "Removal",
+     603,
+     "enum Removal {\n    ResolveThread,\n    RemoveNote,\n}"
     ]
    ],
    "exit_log.rs": [],
@@ -2770,22 +2745,22 @@ const catalog = {
    "app/board.rs": [
     [
      "Row",
-     123,
+     106,
      "/// One row of the list's scrolling part (Waiting on you is drawn below it).\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum Row {\n    Header(u8),\n    /// A change group's sub-heading inside Changes.\n    Sub(Group),\n    /// A file, by full-list index.\n    File(usize),\n    /// An accepted group in Done, by index into the session's `accepted`.\n    Accepted(usize),\n    /// A file of an opened accepted group, by full-list index.\n    AcceptedFile(usize),\n}"
     ],
     [
      "Listing",
-     138,
+     121,
      "/// The list as drawn: its rows, and per section the files the filter shows and those an\n/// Accept would mark.\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct Listing {\n    pub rows: Vec<Row>,\n    pub shown: [usize; 12],\n    pub acceptable: [usize; 12],\n    /// Whether the section has any file at all, filter or not.\n    pub present: [bool; 12],\n    /// Per change group (as [`CHANGE_GROUPS`]), the files the filter shows.\n    pub changes: [usize; 3],\n    /// Folded group sections, drawn under the scrolling rows so they and their Accept always show.\n    pub footer: Vec<u8>,\n    /// [`App::list_order`] as of this listing.\n    pub order: Vec<usize>,\n    pub version: u64,\n}"
     ],
     [
      "Pick",
-     155,
+     138,
      "/// What file-at-a-time shows.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub enum Pick {\n    /// Counts and the Accept row, before anything is chosen.\n    #[default]\n    Landing,\n    File(usize),\n    Group(Group),\n}"
     ],
     [
      "BoardState",
-     164,
+     147,
      "#[derive(Default)]\npub struct BoardState {\n    /// Triage's items in list order.\n    pub items: Vec<Item>,\n    /// Per full-list file, its item.\n    item_of: Vec<Option<usize>>,\n    /// Changes drawn as the folder tree instead of by group.\n    pub folders: bool,\n    /// File-at-a-time's one-file diff (empty for a card).\n    pub single: Option<Subset>,\n    pub pick: Pick,\n    /// The picked file's key, which a reload re-finds.\n    pick_key: Option<String>,\n    back: Vec<String>,\n    forward: Vec<String>,\n    /// The accept snackbar's text and when it appeared.\n    pub snack: Option<(String, Instant)>,\n    /// Accepted groups in Done opened to list their files, by index into `accepted`.\n    pub open_accepted: BTreeSet<usize>,\n    cache: RefCell<Option<(u64, Arc<Listing>)>>,\n}"
     ]
    ],
@@ -3127,47 +3102,47 @@ const catalog = {
    "app/tour.rs": [
     [
      "TourStage",
-     24,
+     25,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub enum TourStage {\n    #[default]\n    Start,\n    Step,\n    End,\n}"
     ],
     [
      "Anchored",
-     34,
+     35,
      "/// Where a step's range sits in the loaded diff, and the text it held when the tour first saw it.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Anchored {\n    pub key: String,\n    pub side: Side,\n    pub lines: (u32, u32),\n    /// The cite's own lines when this was anchored; a new brief that moves them re-anchors.\n    pub cite_lines: Option<(u32, u32)>,\n    pub text: Vec<String>,\n    /// The code under the step changed since the tour first saw it.\n    #[serde(default)]\n    pub changed: bool,\n}"
     ],
     [
      "TourView",
-     48,
+     49,
      "/// A step as the card shows it.\n#[derive(Clone, Debug, PartialEq)]\npub struct TourView {\n    pub id: String,\n    pub title: String,\n    pub text: String,\n    pub cite: Cite,\n    /// `None` when the cite names no file of this diff.\n    pub at: Option<Anchored>,\n    /// Set for a step the agent drives through `POST /api/highlight`.\n    pub live: bool,\n}"
     ],
     [
      "Finding",
-     61,
+     62,
      "/// A thread on the step's range, and who found it.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Finding {\n    pub id: String,\n    pub who: FoundBy,\n    pub body: String,\n}"
     ],
     [
      "FoundBy",
-     68,
+     69,
      "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum FoundBy {\n    You,\n    Agent,\n    Both,\n}"
     ],
     [
      "Saved",
-     87,
+     88,
      "/// What a session keeps of its tour.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\nstruct Saved {\n    stage: TourStage,\n    step: usize,\n    my_pass_first: bool,\n    understood: Vec<usize>,\n    revealed: Vec<usize>,\n    anchors: Vec<Option<Anchored>>,\n}"
     ],
     [
      "Scroll",
-     98,
+     99,
      "/// Whether putting a step up scrolls the reader to it.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\nenum Scroll {\n    Never,\n    IfHidden,\n    Always,\n}"
     ],
     [
      "TourState",
-     114,
+     115,
      "pub struct TourState {\n    pub stage: TourStage,\n    /// The step on screen, 0-based.\n    pub step: usize,\n    pub my_pass_first: bool,\n    pub understood: BTreeSet<usize>,\n    /// Steps whose findings were revealed under \"My pass first\".\n    pub revealed: BTreeSet<usize>,\n    /// One per step, in step order.\n    pub anchors: Vec<Option<Anchored>>,\n    /// Left with `Esc` mid-tour: `Enter` or `T` resumes.\n    pub resumable: bool,\n    /// The step an agent's highlight put up when the brief has no such step.\n    pub live: Option<TourView>,\n    /// Thread ids the reader leaves out while their step's findings are hidden.\n    pub hidden: BTreeSet<String>,\n    /// The spotlight should be put up (and the range scrolled to) at the next poll.\n    pending: Option<Scroll>,\n    /// The spot this tour last put up, to put it back after a rebuild and take it down on leave.\n    spot: Option<(usize, Spot)>,\n    /// The key list the anchors were checked against; a new allocation means a load installed.\n    load_mark: usize,\n    loaded: Option<PathBuf>,\n    saves: Arc<TourSaves>,\n}"
     ],
     [
      "TourSaves",
-     142,
+     143,
      "/// Tour writes off the UI thread: the newest wins, and a failure waits for the next poll.\n#[derive(Default)]\nstruct TourSaves {\n    issued: AtomicU64,\n    written: Mutex<u64>,\n    error: Mutex<Option<String>>,\n}"
     ]
    ],
@@ -3442,7 +3417,7 @@ const catalog = {
    "view/board.rs": [
     [
      "RowLook",
-     41,
+     34,
      "/// What a list row needs of the look, shared by the virtual rows.\nstruct RowLook {\n    kit: Kit,\n    s: Surfaces,\n    r: Roles,\n    /// The rows' width as last laid out; `None` before the first layout.\n    width: Option<f32>,\n    /// What the colours and the Viewed tooltip's key come from, for a file row's memo.\n    scheme: crate::theme::Scheme,\n    viewed_key: Option<String>,\n}"
     ]
    ],
@@ -3472,13 +3447,7 @@ const catalog = {
    "view/notes.rs": [],
    "view/overview.rs": [],
    "view/palette.rs": [],
-   "view/peek.rs": [
-    [
-     "Tints",
-     17,
-     "struct Tints {\n    line: Color,\n    gutter: Color,\n    word: Color,\n    sign: Color,\n}"
-    ]
-   ],
+   "view/peek.rs": [],
    "view/picker.rs": [],
    "view/playground.rs": [],
    "view/ruler.rs": [],
@@ -3503,14 +3472,14 @@ const catalog = {
    "view/tour.rs": [
     [
      "Nav",
-     239,
+     228,
      "/// A nav button's label, tooltip and which side its chevron sits on.\nenum Nav {\n    Back(&'static str, &'static str),\n    Forward(&'static str, &'static str),\n}"
     ]
    ],
    "view/ui.rs": [
     [
      "Ghost",
-     107,
+     122,
      "/// A ghost button: icon and/or label in muted 12 point text, the hover overlay, `on` pressed.\npub(crate) struct Ghost {\n    key: String,\n    icon: Option<&'static Icon>,\n    label: Option<String>,\n    hint: Option<String>,\n    help: Option<String>,\n    on: bool,\n    height: f32,\n    extra: Vec<El>,\n}"
     ]
    ],
