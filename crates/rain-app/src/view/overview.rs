@@ -35,7 +35,7 @@ fn h1(t: impl Into<String>, k: &Kit) -> El {
     heading(t, TYPE.h1, k)
 }
 
-fn h2(t: impl Into<String>, k: &Kit) -> El {
+pub(super) fn h2(t: impl Into<String>, k: &Kit) -> El {
     heading(t, TYPE.h2, k)
 }
 

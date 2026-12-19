@@ -11,7 +11,7 @@ use rune_kit::Kit;
 use super::icons;
 use super::lab::{self, Slot};
 use super::muted;
-use super::overview::{artifact_composer, dot, thread_card};
+use super::overview::{artifact_composer, dot, h2, thread_card};
 use super::ui::{Activate, Ghost, outline, sr};
 use crate::app::{App, ComposeMode, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
@@ -104,7 +104,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                         .gap(6.0)
                         .items_center()
                         .flex_wrap()
-                        .child(text(l.title.clone()).font(TYPE.h2).wrap().grow(1.0))
+                        .child(h2(l.title.clone(), k).grow(1.0))
                         .child(
                             outline("expand-overview-diagram", "Expand in Map", None, 24.0, k)
                                 .on_activate(move |s: &mut App| s.expand_overview_diagram(tab)),
