@@ -16,11 +16,6 @@ use crate::args::{
 use crate::launch::format_issues;
 use crate::sessions;
 
-enum Fail {
-    Connect,
-    Other(String),
-}
-
 struct Http {
     port: u16,
     agent: Agent,
@@ -47,11 +42,11 @@ impl Http {
         }
     }
 
-    fn call(&self, method: &str, path: &str, body: Option<String>) -> Result<(u16, String), Fail> {
+    fn call(&self, method: &str, path: &str, body: Option<String>) -> Result<(u16, String), String> {
         self.call_as(method, path, body, "application/json")
     }
 
-    fn call_as(&self, method: &str, path: &str, body: Option<String>, media: &str) -> Result<(u16, String), Fail> {
+    fn call_as(&self, method: &str, path: &str, body: Option<String>, media: &str) -> Result<(u16, String), String> {
         let url = format!("http://localhost:{}{path}", self.port);
         let token = || {
             self.token
@@ -75,8 +70,10 @@ impl Http {
             _ => self.agent.get(&url).call(),
         };
         let mut res = sent.map_err(|e| match e {
-            ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => Fail::Connect,
-            e => Fail::Other(e.to_string()),
+            ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
+                format!("Cannot connect to Rain server on port {}. Is the server running?", self.port)
+            }
+            e => e.to_string(),
         })?;
         let status = res.status().as_u16();
         let text = res
@@ -84,17 +81,8 @@ impl Http {
             .with_config()
             .limit(u64::MAX)
             .read_to_string()
-            .map_err(|e| Fail::Other(e.to_string()))?;
+            .map_err(|e| e.to_string())?;
         Ok((status, text))
-    }
-
-    /// Prints a failure as difit does and returns exit code 1.
-    fn fail(&self, f: Fail) -> i32 {
-        match f {
-            Fail::Connect => eprintln!("Error: Cannot connect to Rain server on port {}. Is the server running?", self.port),
-            Fail::Other(m) => eprintln!("Error: {m}"),
-        }
-        1
     }
 }
 
@@ -171,14 +159,12 @@ impl Http {
 
     /// [`Http::json`] with a body of another media type; the reply is still JSON.
     fn send(&self, method: &str, path: &str, body: Option<String>, media: &str, fallback: &str) -> Result<String, String> {
-        match self.call_as(method, path, body, media) {
-            Ok((200..=299, text)) => Ok(text.trim_end().to_owned()),
-            Ok((_, text)) => Err(error_of(&text).unwrap_or_else(|| fallback.to_owned())),
-            Err(Fail::Connect) => Err(format!(
-                "Cannot connect to Rain server on port {}. Is the server running?",
-                self.port
-            )),
-            Err(Fail::Other(m)) => Err(m),
+        let (status, mut text) = self.call_as(method, path, body, media)?;
+        if (200..=299).contains(&status) {
+            text.truncate(text.trim_end().len());
+            Ok(text)
+        } else {
+            Err(error_of(&text).unwrap_or_else(|| fallback.to_owned()))
         }
     }
 }
@@ -583,7 +569,7 @@ fn comment_add(a: &CommentAdd, port: u16) -> i32 {
             eprintln!("Error: {}", error_of(&text).unwrap_or_else(|| "Failed to add comments".into()));
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
@@ -607,7 +593,7 @@ fn comment_get(port: u16, format: Format, repo: Option<&str>, all: bool) -> i32 
             eprintln!("Error: Failed to retrieve comments");
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
@@ -622,7 +608,7 @@ fn comment_resolve(ids: &[String], port: u16) -> i32 {
                 "threadId": id,
                 "error": error_of(&text).unwrap_or_else(|| format!("Failed to resolve thread {id}")),
             })),
-            Err(f) => return http.fail(f),
+            Err(e) => return report(Err(e)),
         }
     }
     let ok = not_found.is_empty() && errors.is_empty();
@@ -659,7 +645,7 @@ pub fn overview(cmd: OverviewCmd) -> i32 {
                     eprintln!("Error: Failed to retrieve overview");
                     1
                 }
-                Err(f) => http.fail(f),
+                Err(e) => report(Err(e)),
             }
         }),
         OverviewCmd::Validate { file } => overview_validate(&file),
@@ -726,7 +712,7 @@ fn overview_set(file: &Path, port: u16, self_repo: Option<String>, links: Vec<(S
             }
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
@@ -907,7 +893,7 @@ fn note_remove(ids: &[String], port: u16) -> i32 {
                 "id": id,
                 "error": error_of(&text).unwrap_or_else(|| format!("Failed to remove note {id}")),
             })),
-            Err(f) => return http.fail(f),
+            Err(e) => return report(Err(e)),
         }
     }
     let ok = not_found.is_empty() && errors.is_empty();
