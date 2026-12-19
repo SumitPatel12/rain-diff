@@ -95,8 +95,10 @@ pub struct BriefDoc {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub written_against: Vec<RepoSha>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The observable outcome and any caveat a reader needs before diving into the code.
     pub plain_language: Option<Section>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// A short explanation of the mechanism, shared by both Overview views.
     pub core_logic: Option<Section>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<Section>,
@@ -133,13 +135,14 @@ impl BriefDoc {
                 *id = v;
             }
         }
-        for (section, id) in [(&mut self.plain_language, "plain-language"), (&mut self.core_logic, "core-logic")] {
+        for (section, id) in [
+            (&mut self.plain_language, "plain-language"),
+            (&mut self.core_logic, "core-logic"),
+            (&mut self.intent, "intent"),
+        ] {
             if let Some(s) = section {
                 fill(&mut s.id, id.into());
             }
-        }
-        if let Some(s) = &mut self.intent {
-            fill(&mut s.id, "intent".into());
         }
         for (i, h) in self.how.iter_mut().enumerate() {
             fill(&mut h.id, format!("how.{}", i + 1));

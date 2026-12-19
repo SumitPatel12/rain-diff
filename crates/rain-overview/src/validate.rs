@@ -1409,6 +1409,27 @@ fn integrity(g: &OverviewGraph, out: &mut Vec<Issue>) {
 
 fn warnings(w: &Wrapper, g: &OverviewGraph) -> Vec<String> {
     let mut out = Vec::new();
+    let mut check_prose = |field: &str, text: &str| {
+        for label in rain_core::brief_md::opaque_labels(text) {
+            out.push(format!(
+                "{field} refers to {label}. Describe the behaviour so readers can follow it without the ticket."
+            ));
+        }
+    };
+    check_prose("title", &w.title);
+    check_prose("graph.title", &g.title);
+    if let Some(text) = &g.summary {
+        check_prose("graph.summary", text);
+    }
+    if let Some(walkthrough) = &g.walkthrough {
+        for step in &walkthrough.steps {
+            check_prose(&step.id, &step.heading);
+            check_prose(&step.id, &step.body);
+            if let Some(detail) = &step.detail {
+                check_prose(&step.id, &detail.text);
+            }
+        }
+    }
     for (i, r) in w.repos.iter().enumerate() {
         if r.head == "WORKTREE" {
             out.push(format!("repos[{i}].head is WORKTREE: '{}' includes uncommitted work", r.id));
@@ -1811,6 +1832,17 @@ mod tests {
         let mut d = json(SAMPLE);
         d["graph"]["walkthrough"]["steps"][1].as_object_mut().unwrap().remove("stage");
         assert_issue(d, INVALID_DOCUMENT, "graph.walkthrough.steps[1].focus.messages");
+    }
+
+    #[test]
+    fn opaque_labels_in_the_summary_and_walkthrough_are_advisory() {
+        let mut doc = json(SAMPLE);
+        doc["graph"]["summary"] = json!("Implements AC1");
+        doc["graph"]["walkthrough"]["steps"][0]["heading"] = json!("Fixes F01");
+        let warnings = load_value(doc).unwrap().warnings;
+        for label in ["AC1", "F01"] {
+            assert!(warnings.iter().any(|w| w.contains(label)), "{warnings:?}");
+        }
     }
 
     #[test]

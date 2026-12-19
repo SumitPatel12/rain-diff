@@ -1220,7 +1220,7 @@ fn brief_check(port: u16, format: Format) -> i32 {
     i32::from(issues > 0)
 }
 
-/// One line per problem the check reports, and how many there are.
+/// Format all diagnostics and count only errors. Editorial warnings leave the exit status unchanged.
 pub fn check_text(check: &Value, stale: bool) -> (String, usize) {
     let list = |k: &str| check[k].as_array().cloned().unwrap_or_default();
     let mut lines = Vec::new();
@@ -1239,13 +1239,6 @@ pub fn check_text(check: &Value, stale: bool) -> (String, usize) {
     for f in list("filesNotCited") {
         lines.push(format!("not cited: {}", str_of(&f)));
     }
-    for c in list("opaqueLabels") {
-        lines.push(format!(
-            "opaque label in {}: {} (spell out what it means)",
-            str_of(&c["section"]),
-            str_of(&c["label"])
-        ));
-    }
     for s in list("stale") {
         lines.push(format!(
             "stale: {} written against {}, loaded {}",
@@ -1258,10 +1251,19 @@ pub fn check_text(check: &Value, stale: bool) -> (String, usize) {
         lines.push("stale: written against another sha than the one loaded".into());
     }
     let n = lines.len();
-    if n == 0 {
+    if n > 0 {
+        lines.insert(0, format!("brief check: {n} issue(s)"));
+    }
+    for c in list("opaqueLabels") {
+        lines.push(format!(
+            "warning: opaque label in {}: {} (spell out what it means)",
+            str_of(&c["section"]),
+            str_of(&c["label"])
+        ));
+    }
+    if lines.is_empty() {
         return ("brief check: nothing to fix".into(), 0);
     }
-    lines.insert(0, format!("brief check: {n} issue(s)"));
     (lines.join("\n"), n)
 }
 
@@ -1685,6 +1687,9 @@ mod tests {
     fn brief_check_lines() {
         let (text, n) = check_text(&json!({}), false);
         assert_eq!((text.as_str(), n), ("brief check: nothing to fix", 0));
+        let (text, n) = check_text(&json!({"opaqueLabels": [{"section": "intent", "label": "AC1"}]}), false);
+        assert_eq!(n, 0);
+        assert!(text.contains("warning: opaque label in intent: AC1"));
         let check = json!({
             "phantomPaths": ["server/Nope.cs"],
             "citesOutsideDiff": [{ "section": "how.2", "path": "server/A.cs", "lines": [40, 44] }],

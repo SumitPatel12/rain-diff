@@ -622,10 +622,10 @@ app/src/assets/i18n/*.json
         let doc = BriefDoc::from_markdown(include_str!("../../../fixtures/brief/checkout.md"), &[]).unwrap();
         let summary = doc.section("checkout-outcome").unwrap();
         assert_eq!(summary.title, "Plain language");
-        assert!(summary.text.contains("If the payment fails"));
+        assert!(summary.text.contains("leaves the total unchanged"));
         let core = doc.core_logic.as_ref().unwrap();
         assert_eq!(core.id, "core-logic");
-        assert_eq!(core.cites[1].lines, Some((27, 31)));
+        assert_eq!(doc.how[1].cites[0].lines, Some((27, 31)));
         let json = serde_json::to_value(&doc).unwrap();
         assert_eq!(json["plainLanguage"]["id"], "checkout-outcome");
         assert_eq!(json["coreLogic"]["id"], "core-logic");
@@ -634,7 +634,7 @@ app/src/assets/i18n/*.json
 
     #[test]
     fn opaque_labels_skip_markup_targets_code_and_qualified_names() {
-        let text = "Satisfies **AC1** and AC2-AC3. See F01? AC1 appears twice.                     Keep `AC4`, F1, paths/AC5.cs, AC6::value, has_F02, [source](https://example.test/AC7).\n\n```txt\nF09\n```";
+        let text = "Satisfies **AC1** and AC2-AC3. See F01? AC1 appears twice. Keep `AC4`, F1, paths/AC5.cs, AC6::value, has_F02, [source](https://example.test/AC7).\n\n```txt\nF09\n```";
         assert_eq!(opaque_labels(text), ["AC1", "AC2", "AC3", "F01"]);
     }
 

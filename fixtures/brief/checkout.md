@@ -2,15 +2,11 @@
 
 ## Plain language {#checkout-outcome}
 
-Customers can include an optional voucher when they pay an account. An accepted voucher appears in the displayed account total once the payment succeeds. If the payment fails, the account shows no voucher for that attempt.
+Customers can now add a voucher at checkout. The account total includes the voucher immediately. Entering zero or a negative amount leaves the total unchanged.
 
 ## Core logic
 
-`server/src/Api/VouchersController.cs:23` rejects an amount outside the allowed range. `server/src/Services/VoucherService.cs:27-31` saves the voucher and payment in one transaction, so both records survive or neither does. The account query then includes the saved vouchers when it calculates the total.
-
-## Intent
-
-Keeping the voucher and payment together prevents an incomplete checkout from changing a customer's account total.
+The checkout API checks that the amount is positive. It then saves the voucher before recalculating the total, so the next balance includes the new amount without a separate refresh.
 
 ## How it works
 
@@ -18,13 +14,13 @@ Keeping the voucher and payment together prevents an incomplete checkout from ch
 
 `server/src/Api/VouchersController.cs:23` checks the requested amount before calling the payment service.
 
-### Save the voucher with the payment {#save-payment}
+### Recalculate the total after saving {#save-payment}
 
-`server/src/Services/VoucherService.cs:27-31` writes both records in the same transaction. `server/src/Services/AccountService.cs:44-58` includes committed vouchers in the total.
+`server/src/Services/VoucherService.cs:27-31` saves the new voucher. `server/src/Services/AccountService.cs:44-58` includes committed vouchers in the total.
 
 ## Invariants
 
-- A voucher amount is positive and no higher than the account total. {#inv.amount}
+- A voucher amount is positive. {#inv.amount}
   Enforced: `server/src/Api/VouchersController.cs:23`
 
 ## Not changed
@@ -34,4 +30,4 @@ A payment with no voucher follows the existing checkout flow.
 ## Verify by hand
 
 - Pay an account with a valid voucher and confirm the total includes it after reload.
-- Interrupt a payment before it completes and confirm that no voucher appears for that attempt.
+- Submit a voucher of zero and confirm that checkout rejects it without changing the total.

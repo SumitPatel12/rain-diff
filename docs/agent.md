@@ -141,7 +141,7 @@ form says the diff is not loaded yet.
 & $r brief set '@C:\tmp\brief.json' --session review-ACME-1   # PUT /api/brief
 & $r brief set C:\tmp\brief.md --session review-ACME-1        # the same Brief written as Markdown (§4.1)
 & $r brief get --session review-ACME-1                        # GET /api/brief
-& $r brief check --session review-ACME-1                      # text; exit 1 when it reports anything
+& $r brief check --session review-ACME-1                      # exit 1 for citation, coverage or revision errors
 & $r brief check --session review-ACME-1 --format json
 ```
 The document (`rain-brief/v1`; ids are yours and must stay stable between versions, Rain assigns
@@ -177,8 +177,8 @@ to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved"
 `not cited: <key>`, `stale: <repo> written against <sha>, loaded <sha>`, or
 `brief check: nothing to fix`. Generated, formatting-only and `notCovered` files are never
 "not cited". The check reports opaque prose labels such as `AC1` or `F01` as
-`opaque label in <section>: <label> (spell out what it means)`. It leaves source references,
-code spans and stored text intact. The report omits `opaqueLabels` when empty.
+`warning: opaque label in <section>: <label> (spell out what it means)`. It leaves source references,
+code spans and stored text intact. These warnings do not change the exit status. The report omits `opaqueLabels` when empty.
 A `PUT` re-anchors the threads on Brief sections (§5.6).
 
 Every `text` field is **CommonMark** and is rendered: bold, italics, code, lists, links and fenced

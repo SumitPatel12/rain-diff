@@ -91,6 +91,12 @@ shas of the first repo — never `WORKTREE` (use `git rev-parse HEAD`) — with 
 
 ## 4. Writing the graph
 
+Make the title, summary and walkthrough understandable without the ticket. Write “Rejects
+duplicate payments” instead of “Fixes F01” or “Implements AC1”. Keep identifiers in reference
+fields and paths in source metadata. If a reader needs a file in the explanation, use the
+filename and attach a source reference. Prefer one focused view that also works as a small
+inline diagram. Check the prose warnings from `rain overview validate`.
+
 The graph is a PR Lens document, contract `schemaVersion: "0.3.0"`, `kind: "graph"`. Every schema is
 strict: an unknown key is a rejection.
 
