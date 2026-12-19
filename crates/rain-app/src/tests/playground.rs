@@ -99,6 +99,8 @@ fn picking_a_style_switches_the_canvas() {
     click(&mut rt, "playground-style-1");
     assert!(rt.find("tour-map-station-voucher-service").is_some());
     assert!(rt.find("playground-schema").is_none(), "the tour reads the trace only");
+    click(&mut rt, "segment2");
+    assert_eq!(rt.state.playground.lab.clock.speed(), 2.0);
 }
 
 #[test]

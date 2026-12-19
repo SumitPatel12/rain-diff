@@ -323,8 +323,8 @@ fn the_shortcuts_screen_records_reports_a_conflict_saves_and_cancels() {
     press(&mut rt, Key::Command(','), ctrl());
     assert!(rt.state.shortcuts.open, "Ctrl+, opens it too");
     click(&mut rt, "sc-reset-all");
-    rt.update(|s, _| s.shortcuts_profile(Profile::VsCode));
-    settle(&mut rt);
+    click(&mut rt, "segment1");
+    assert_eq!(rt.state.shortcuts.profile, Profile::VsCode);
     assert_eq!(rt.state.shortcuts.draft.hint(Command::Palette), "Ctrl+Shift+P");
     assert!(!rt.state.shortcuts.changed(Command::Palette), "against the new profile's keys");
     click(&mut rt, "sc-cancel");

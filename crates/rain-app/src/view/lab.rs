@@ -153,18 +153,14 @@ fn controls(lab: &Lab, slot: Slot, k: &Kit, surf: &Surfaces, r: &Roles) -> El {
                 .on_activate(move |s: &mut App| slot.with(s, Lab::restart)),
         )
         .child(vsep(k));
-    let speeds: Vec<String> = SPEEDS.iter().map(|v| format!("{v}×")).collect();
+    let speeds = SPEEDS.map(|v| format!("{v}×"));
     let speed = SPEEDS.iter().position(|v| (*v - lab.clock.speed()).abs() < 1e-3);
     let bar = bar
         .child(
             SegmentedControl::new(&speeds, speed)
                 .label("Speed")
                 .fit()
-                .on_pick(move |s: &mut App, i, _: &mut Tx| {
-                    if let Some(v) = SPEEDS.get(i) {
-                        slot.with(s, |l| l.set_speed(*v));
-                    }
-                })
+                .on_pick(move |s: &mut App, i, _: &mut Tx| slot.with(s, |l| l.set_speed(SPEEDS[i])))
                 .build(k)
                 .key(slot.key("speed")),
         )
