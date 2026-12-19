@@ -47,16 +47,7 @@ fn shift_y_copies_the_cursor_location_and_maps_old_lines_to_new() {
     let mut rt = runtime(a);
     let clipboard = rune::clipboard::memory();
     rt.use_clipboard(&clipboard);
-    let shift_y = |rt: &mut Runtime<App>| {
-        press(
-            rt,
-            Key::Text("Y".into()),
-            Mods {
-                shift: true,
-                ..Mods::default()
-            },
-        )
-    };
+    let shift_y = |rt: &mut Runtime<App>| press(rt, Key::Text("Y".into()), shift());
     put_cursor(&mut rt, g, Side::New, 40);
     shift_y(&mut rt);
     assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("a.cs:40"));

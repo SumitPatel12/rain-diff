@@ -14,13 +14,6 @@ fn alt() -> Mods {
     }
 }
 
-fn click(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is drawn"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 fn info(rt: &Runtime<App>, key: &str) -> rune::ElementInfo {
     let all = rt.elements().into_iter();
     all.filter(|e| !e.exiting)
@@ -232,10 +225,7 @@ fn enter_steps_through_fuzzy_matches_in_document_order() {
     assert_eq!(cursor_line(&rt), Some(found[1]), "the reader goes to the match");
     press(&mut rt, Key::Enter, Mods::default());
     assert_eq!((rt.state.find.at, cursor_line(&rt)), (2, Some(found[2])));
-    let back = Mods {
-        shift: true,
-        ..Mods::default()
-    };
+    let back = shift();
     press(&mut rt, Key::Enter, back);
     press(&mut rt, Key::Enter, back);
     press(&mut rt, Key::Enter, back);
@@ -247,15 +237,11 @@ fn enter_steps_through_fuzzy_matches_in_document_order() {
 
 /// A patch adding one file of `lines` lines, each about 40 bytes.
 pub(super) fn big_patch(lines: usize) -> std::path::PathBuf {
-    let dir = temp_dir();
-    std::fs::create_dir_all(&dir).unwrap();
     let mut text = format!("diff --git a/big.txt b/big.txt\nnew file mode 100644\n--- /dev/null\n+++ b/big.txt\n@@ -0,0 +1,{lines} @@\n");
     for i in 0..lines {
         text.push_str(&format!("+let total_{i:06} = ledger.sum(entries);\n"));
     }
-    let path = dir.join("big.patch");
-    std::fs::write(&path, text).unwrap();
-    path
+    patch_file("big.patch", text)
 }
 
 #[test]

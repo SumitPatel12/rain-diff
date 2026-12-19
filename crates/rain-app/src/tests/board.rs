@@ -14,16 +14,6 @@ fn groups_app() -> App {
     app(workspace("crates/rain-triage/tests/fixtures/groups.patch"), false)
 }
 
-/// Hovers `key` (header actions show on hover), then presses it.
-fn tap(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element {key}"));
-    rt.pointer_move(x, y);
-    settle(rt);
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 fn unfold_all(s: &mut App) {
     for sec in SECTION_ORDER {
         s.unfold_section(sec);
@@ -216,39 +206,18 @@ fn shift_a_accepts_the_current_files_group_and_refuses_real_changes() {
     let mut rt = runtime(groups_app());
     let first = rt.state.current().unwrap();
     assert!(rt.state.group_of(first).is_change());
-    press(
-        &mut rt,
-        Key::Text("A".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("A".into()), shift());
     assert!(
         rt.state.status.starts_with("Real changes are read one by one"),
         "{}",
         rt.state.status
     );
     let lock = (0..rt.state.keys.len()).find(|&g| rt.state.group_of(g) == Group::Lockfile).unwrap();
-    press(
-        &mut rt,
-        Key::Text("S".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("S".into()), shift());
     rt.update(|s, tx| s.goto_file(lock, tx));
     settle(&mut rt);
     assert_eq!(rt.state.current(), Some(lock));
-    press(
-        &mut rt,
-        Key::Text("A".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("A".into()), shift());
     assert!(rt.state.is_viewed(lock));
     assert!(rt.state.status.contains("lockfile accepted without reading"), "{}", rt.state.status);
 }
@@ -308,14 +277,7 @@ fn the_board_single_scene_shows_its_group_card() {
 fn file_at_a_time_shows_one_item_and_pages() {
     let mut rt = runtime(app(story(), true));
     let first = rt.state.current().unwrap();
-    press(
-        &mut rt,
-        Key::Text("S".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("S".into()), shift());
     assert!(rt.state.single_mode());
     assert_eq!(rt.state.shared.lock().ui.reader, rain_core::ReaderMode::Single);
     assert_eq!(reader(&rt.state), vec![first], "one file, the one we were on");
@@ -338,14 +300,7 @@ fn file_at_a_time_shows_one_item_and_pages() {
     settle(&mut rt);
     assert!(rt.find("group-card").is_some());
     assert!(rt.state.active().files().is_empty());
-    press(
-        &mut rt,
-        Key::Text("S".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("S".into()), shift());
     assert!(!rt.state.single_mode());
     assert_eq!(rt.state.active().files().len(), rt.state.keys.len(), "stream again");
 }
@@ -353,14 +308,7 @@ fn file_at_a_time_shows_one_item_and_pages() {
 #[test]
 fn space_in_file_at_a_time_is_done_and_next() {
     let mut rt = runtime(app(story(), true));
-    press(
-        &mut rt,
-        Key::Text("S".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("S".into()), shift());
     let first = rt.state.current().unwrap();
     press(&mut rt, Key::Text(" ".into()), Mods::default());
     assert!(rt.state.is_viewed(first));
@@ -719,8 +667,6 @@ fn a_saved_place_wins_over_the_lists_first_file() {
 
 /// Long file names a few folders deep, as in a 100+ file .NET change, with the list `width` wide.
 fn long_names(width: f32) -> Runtime<App> {
-    let dir = temp_dir();
-    std::fs::create_dir_all(&dir).unwrap();
     let patch: String = [
         "src/Api/Features/Settings/AdditionalServices/AdditionalServicesController.cs",
         "src/Api/Features/Settings/Branches/BranchesController.cs",
@@ -735,11 +681,9 @@ fn long_names(width: f32) -> Runtime<App> {
         )
     })
     .collect();
-    let path = dir.join("long.patch");
-    std::fs::write(&path, patch).unwrap();
     let mut a = app_with(Launch {
         session: "t".into(),
-        fixture: Some(path),
+        fixture: Some(patch_file("long.patch", patch)),
         ..Launch::default()
     });
     a.sidebar = crate::app::layout::list_pane(width, true);

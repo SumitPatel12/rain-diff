@@ -9,13 +9,6 @@ use rain_diffview::LineRef;
 
 use super::*;
 
-fn shift() -> Mods {
-    Mods {
-        shift: true,
-        ..Mods::default()
-    }
-}
-
 fn rev(dir: &Path, r: &str) -> String {
     let out = std::process::Command::new("git")
         .arg("-C")
@@ -152,10 +145,7 @@ fn viewed_records_hunks_and_a_reload_reads_only_the_changed_hunk_unviewed() {
     );
     assert!(rt.find("changed-0").is_some(), "the header says so");
     assert!(rt.state.status.contains("1 file changed since you viewed"), "{}", rt.state.status);
-    let (x, y) = rt.find("changed-0").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "changed-0");
     let hunk2 = rt.state.diff.files()[0].hunks[1].new_start;
     assert_eq!(rt.state.active().cursor().map(|(_, at)| at.line), Some(hunk2));
     rt.update(|s, _| s.set_viewed(0, true));
@@ -250,10 +240,7 @@ fn go_to_first_must_closes_the_dialog_and_jumps() {
     let mut rt = sized_runtime(app(story(), true), (1920.0, 1080.0));
     press(&mut rt, Key::Text("F".into()), shift());
     let first = rt.state.must_unviewed()[0];
-    let (x, y) = rt.find("finish-go-must").expect("Go to first");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "finish-go-must");
     assert!(!rt.state.layout.is_open(Overlay::Finish));
     assert_eq!(rt.state.current(), Some(first));
 }
@@ -306,10 +293,7 @@ fn since_round_shows_only_the_hunks_changed_after_the_round() {
     );
     reload(&mut rt);
     assert_eq!(rt.state.active().files()[0].hunks.len(), 1, "the lens survives a reload");
-    let (x, y) = rt.find("round-reset").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "round-reset");
     assert!(rt.state.review.lens.is_none());
     assert_eq!(rt.state.active().files()[0].hunks.len(), 2, "Show all puts every hunk back");
 }
@@ -380,8 +364,7 @@ fn the_round_scenes_draw_what_they_name() {
     ] {
         for dark in [true, false] {
             let mut a = app(story(), true);
-            let setup = crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap();
-            setup(&mut a);
+            shell_scene(name)(&mut a);
             let mut rt = Runtime::new(a, view, (1366.0, 768.0), Env::new(dark, 1.0));
             rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
             rt.frame(0.0);
@@ -392,13 +375,7 @@ fn the_round_scenes_draw_what_they_name() {
         }
     }
     let mut a = app(story(), true);
-    let setup = crate::spec()
-        .scenes
-        .iter()
-        .find(|(n, _)| *n == "since-round")
-        .map(|(_, f)| *f)
-        .unwrap();
-    setup(&mut a);
+    shell_scene("since-round")(&mut a);
     let lens = a.review.lens.clone().expect("the lens is on");
     assert_eq!(a.active().files().len(), lens.files.len());
     assert!(

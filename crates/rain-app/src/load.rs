@@ -569,16 +569,12 @@ mod tests {
 
     #[test]
     fn worker_hashes_follow_files_into_reading_order() {
-        let dir = crate::tests::temp_dir();
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("large.patch");
         let text = format!(
             "--- /dev/null\n+++ b/Cargo.lock\n@@ -0,0 +1 @@\n+{}\n--- /dev/null\n+++ b/main.rs\n@@ -0,0 +1 @@\n+fn main() {{}}\n",
             "x".repeat(1 << 20)
         );
-        std::fs::write(&path, text).unwrap();
         let launch = Launch {
-            fixture: Some(path),
+            fixture: Some(crate::tests::patch_file("large.patch", text)),
             ..Launch::default()
         };
         let d = load(&launch, &Shared::default(), &|_| {}).unwrap();

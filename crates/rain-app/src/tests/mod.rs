@@ -113,6 +113,14 @@ pub(crate) fn temp_dir() -> PathBuf {
 }
 
 /// A scene's setup by name.
+pub(crate) fn patch_file(name: &str, text: impl AsRef<[u8]>) -> PathBuf {
+    let dir = temp_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
 pub(crate) fn shell_scene(name: &str) -> fn(&mut App) {
     crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap()
 }
@@ -190,6 +198,51 @@ pub(crate) fn typed(rt: &mut Runtime<App>, s: &str) {
     for c in s.chars() {
         press(rt, Key::Text(c.to_string()), Mods::default());
     }
+}
+
+pub(crate) fn shift() -> Mods {
+    Mods {
+        shift: true,
+        ..Mods::default()
+    }
+}
+
+pub(crate) fn ctrl_shift() -> Mods {
+    Mods { shift: true, ..ctrl() }
+}
+
+pub(crate) fn click(rt: &mut Runtime<App>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element {key}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+/// Hovers `key` (header actions show on hover), then presses it.
+pub(crate) fn tap(rt: &mut Runtime<App>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element {key}"));
+    rt.pointer_move(x, y);
+    settle(rt);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+pub(crate) fn live(rt: &Runtime<App>, key: &str) -> bool {
+    rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key))
+}
+
+pub(crate) fn help(rt: &Runtime<App>, key: &str) -> Option<String> {
+    rt.elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+        .and_then(|e| e.help)
+}
+
+pub(crate) fn story_rt() -> Runtime<App> {
+    let mut rt = runtime(app(story(), true));
+    typed(&mut rt, "jj");
+    rt
 }
 
 pub(crate) fn ctrl() -> Mods {

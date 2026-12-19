@@ -2,17 +2,14 @@ use rain_core::Command;
 use rain_core::keymap::{Profile, with_active};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
+use super::vim::at;
 use super::*;
 use crate::settings::ViewLayout;
 
 /// One modified file: line 2 and line 5 change, the rest is context.
 fn modified_patch() -> PathBuf {
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
     let p = "diff --git a/m.rs b/m.rs\n--- a/m.rs\n+++ b/m.rs\n@@ -1,6 +1,6 @@\n fn alpha(beta, gamma) {\n-    let old_name = 1;\n+    let new_name = 22;\n     keep_one();\n     keep_two();\n-    gone();\n+    added_here();\n }\n";
-    let path = d.join("m.patch");
-    std::fs::write(&path, p).unwrap();
-    path
+    patch_file("m.patch", p)
 }
 
 fn rt_in(profile: Profile, layout: ViewLayout) -> Runtime<App> {
@@ -23,29 +20,6 @@ fn rt_in(profile: Profile, layout: ViewLayout) -> Runtime<App> {
     });
     settle(&mut rt);
     rt
-}
-
-fn shift() -> Mods {
-    Mods {
-        shift: true,
-        ..Mods::default()
-    }
-}
-
-fn ctrl_shift() -> Mods {
-    Mods { shift: true, ..ctrl() }
-}
-
-fn at(rt: &Runtime<App>) -> (u32, usize) {
-    let a = rt.state.active();
-    (a.cursor().unwrap().1.line, a.cursor_byte().unwrap())
-}
-
-fn help(rt: &Runtime<App>, key: &str) -> Option<String> {
-    rt.elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
-        .and_then(|e| e.help)
 }
 
 fn click(rt: &mut Runtime<App>, key: &str) {

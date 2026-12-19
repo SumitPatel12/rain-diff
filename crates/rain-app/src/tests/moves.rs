@@ -37,11 +37,7 @@ const TOTAL: &str = "src/orders/total.rs";
 const RATES: &str = "src/shop/rates.rs";
 
 fn moved_app() -> App {
-    let dir = temp_dir();
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("moved.patch");
-    std::fs::write(&path, PATCH).unwrap();
-    app(path, false)
+    app(patch_file("moved.patch", PATCH), false)
 }
 
 #[test]

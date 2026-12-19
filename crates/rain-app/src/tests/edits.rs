@@ -94,14 +94,7 @@ fn an_edit_to_a_tracked_file_raises_the_banner_once_and_a_reload_takes_it_down()
     assert_eq!(rt.stats.commits, commits, "more edits under the banner redraw nothing");
     assert_eq!(rt.state.reloader.banner, edits_banner());
 
-    press(
-        &mut rt,
-        Key::Text("R".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("R".into()), shift());
     assert_eq!(rt.state.reloader.banner, None, "a reload takes the banner down");
     assert!(!rt.state.shared.stale());
     assert_eq!(

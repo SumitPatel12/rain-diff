@@ -281,14 +281,7 @@ fn manual_guides_preview_place_and_scroll_in_window_points() {
     assert!(has_label(&rt, "X 280 pt"));
     press(&mut rt, Key::Right, Mods::default());
     assert!(has_label(&rt, "X 281 pt"));
-    press(
-        &mut rt,
-        Key::Left,
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Left, shift());
     assert!(has_label(&rt, "X 271 pt"));
     rt.wheel(x, y, -4500.);
     presented(&mut rt);
@@ -301,14 +294,7 @@ fn manual_guides_preview_place_and_scroll_in_window_points() {
     rt.pointer_leave();
     presented(&mut rt);
     assert!(!has_label(&rt, "X 271 pt") && has_label(&rt, "Y 130 pt"));
-    press(
-        &mut rt,
-        Key::Delete,
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Delete, shift());
     assert!(!has_label(&rt, "Y 130 pt") && !has_label(&rt, "Y 181 pt"));
 }
 

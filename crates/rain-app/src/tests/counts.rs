@@ -165,12 +165,6 @@ const WHEEL: Counts = Counts {
     ..ZERO
 };
 
-fn story_rt() -> Runtime<App> {
-    let mut rt = runtime(app(story(), true));
-    typed(&mut rt, "jj");
-    rt
-}
-
 #[test]
 fn one_cursor_down_stays_within_its_counts() {
     let mut rt = story_rt();

@@ -38,13 +38,6 @@ fn info(rt: &Runtime<App>, key: &str) -> ElementInfo {
         .unwrap_or_else(|| panic!("no {key}"))
 }
 
-fn click(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 fn opened() -> Runtime<App> {
     let mut rt = with_verify();
     click(&mut rt, "verify-head");
@@ -81,10 +74,7 @@ fn a_tick_lands_in_the_session_and_the_head_folds_it() {
 #[test]
 fn shift_h_opens_and_folds_the_checklist_and_its_controls_take_the_keyboard() {
     let mut rt = with_verify();
-    let shift = Mods {
-        shift: true,
-        ..Mods::default()
-    };
+    let shift = shift();
     press(&mut rt, Key::Text("H".into()), shift);
     assert!(rt.find("verify-0").is_some(), "open");
     let focusable = |rt: &Runtime<App>, k: &str| info(rt, k).focusable;
@@ -98,14 +88,7 @@ fn shift_h_opens_and_folds_the_checklist_and_its_controls_take_the_keyboard() {
 #[test]
 fn shift_h_without_verify_items_says_so() {
     let mut rt = runtime(app(story(), true));
-    press(
-        &mut rt,
-        Key::Text("H".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("H".into()), shift());
     assert!(rt.state.status.starts_with("Nothing to verify by hand"), "{}", rt.state.status);
 }
 

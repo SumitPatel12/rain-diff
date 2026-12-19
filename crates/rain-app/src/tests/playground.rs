@@ -1,15 +1,7 @@
 use rain_core::command::Command;
-use rune::{Key, Mods, Runtime};
+use rune::{Key, Mods};
 
 use super::*;
-use crate::app::App;
-
-fn on(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
 
 fn lineage() -> usize {
     style("lineage")
@@ -51,7 +43,7 @@ fn the_more_menu_and_the_palette_open_it() {
     settle(&mut rt);
     assert!(rt.state.playground.open, "from the ⋯ menu");
     assert!(!rt.state.menus.more);
-    on(&mut rt, "playground-close");
+    click(&mut rt, "playground-close");
     assert!(!rt.state.playground.open);
 
     let rows = crate::palette::filtered(&rt.state, "diagram playground");
@@ -86,13 +78,13 @@ fn picking_a_style_switches_the_canvas() {
     let mut rt = runtime(app(story(), true));
     rt.update(|s, _| s.open_playground());
     settle(&mut rt);
-    on(&mut rt, "playground-style-3");
+    click(&mut rt, "playground-style-3");
     assert_eq!(rt.state.playground.lab.style().id(), "lineage");
     assert!(rt.find("icicle-frame-record").is_none());
     press(&mut rt, Key::Down, Mods::default());
     assert_eq!(rt.state.playground.lab.style().id(), "icicle", "Down goes to the next style");
     assert!(rt.find("icicle-frame-record").is_some());
-    on(&mut rt, "playground-style-2");
+    click(&mut rt, "playground-style-2");
     assert_eq!(rt.state.playground.lab.style().id(), "flowchart");
     assert_eq!(rt.state.playground.lab.schema(), rain_lab::SchemaId::S, "it plays the scene script");
     rt.update(|s, _| s.playground.lab.seek_frac(1.0));
@@ -108,7 +100,7 @@ fn picking_a_style_switches_the_canvas() {
         "each beat is a card naming its shapes"
     );
     assert!(rt.find("playground-schema").is_none(), "one schema, no switch");
-    on(&mut rt, "playground-style-1");
+    click(&mut rt, "playground-style-1");
     assert!(rt.find("tour-map-station-voucher-service").is_some());
     assert!(rt.find("playground-schema").is_none(), "the tour reads the trace only");
 }
@@ -218,9 +210,9 @@ fn the_step_buttons_and_reduced_motion_land_on_steps() {
     settle(&mut rt);
     rt.set_system_reduced_motion(true);
     settle(&mut rt);
-    on(&mut rt, "playground-forward");
+    click(&mut rt, "playground-forward");
     assert_eq!(rt.state.playground.lab.step().map(|(i, _)| i), Some(1));
-    on(&mut rt, "playground-play");
+    click(&mut rt, "playground-play");
     assert!(
         rt.state.playground.lab.playing(),
         "reduced motion plays, it does not jump to the end"
@@ -229,13 +221,13 @@ fn the_step_buttons_and_reduced_motion_land_on_steps() {
     settle(&mut rt);
     assert!(rt.state.playground.lab.clock.at_end());
     let last = rt.state.playground.lab.rig().unwrap().steps.len() - 1;
-    on(&mut rt, "playground-back");
+    click(&mut rt, "playground-back");
     assert_eq!(
         rt.state.playground.lab.step().map(|(i, _)| i),
         Some(last),
         "back from the end: the last step"
     );
-    on(&mut rt, "playground-back");
+    click(&mut rt, "playground-back");
     assert_eq!(rt.state.playground.lab.step().map(|(i, _)| i), Some(last - 1));
     assert!(rt.find("playground-step").is_some());
 }
@@ -283,18 +275,18 @@ fn pressing_an_icicle_frame_zooms_into_it_and_the_top_frame_zooms_out() {
     let mut rt = runtime(a);
     rt.update(|s, _| s.playground.lab.seek_frac(1.0));
     settle(&mut rt);
-    on(&mut rt, "icicle-frame-record");
+    click(&mut rt, "icicle-frame-record");
     assert_eq!(rt.state.playground.lab.pick(), Some("record"));
-    on(&mut rt, "icicle-frame-record");
+    click(&mut rt, "icicle-frame-record");
     assert_eq!(rt.state.playground.lab.pick(), None, "pressing the zoomed frame zooms back out");
-    on(&mut rt, "icicle-tab-1");
+    click(&mut rt, "icicle-tab-1");
     assert_eq!(rt.state.playground.lab.pick(), Some("q"), "the query's call tree");
     assert!(rt.find("icicle-frame-q.total").is_some());
-    on(&mut rt, "icicle-frame-q.total");
+    click(&mut rt, "icicle-frame-q.total");
     assert_eq!(rt.state.playground.lab.pick(), Some("q.total"));
-    on(&mut rt, "icicle-frame-q.total");
+    click(&mut rt, "icicle-frame-q.total");
     assert_eq!(rt.state.playground.lab.pick(), Some("q"), "zooming out stays on the query");
-    on(&mut rt, "icicle-tab-0");
+    click(&mut rt, "icicle-tab-0");
     assert_eq!(rt.state.playground.lab.pick(), None);
 }
 

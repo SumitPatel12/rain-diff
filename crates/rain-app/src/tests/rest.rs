@@ -113,10 +113,7 @@ fn the_buttons_drain_it() {
     let mut a = reminder(90.0);
     a.rest.weather = Weather::Flood(Instant::now().checked_sub(Duration::from_secs(12)).unwrap());
     let mut rt = runtime(a);
-    let (x, y) = rt.find("break-taken").expect("the button");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "break-taken");
     assert!(!rt.state.raining());
     assert_eq!(rt.state.rest.active, Duration::ZERO);
 }

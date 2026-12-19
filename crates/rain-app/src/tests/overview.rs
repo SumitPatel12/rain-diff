@@ -436,10 +436,6 @@ fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_below_it_on_a_narrow_o
     assert!(rect(&narrow, "overview-cards")[1] >= rect(&narrow, "brief-sections")[1] + rect(&narrow, "brief-sections")[3]);
 }
 
-fn live(rt: &Runtime<App>, key: &str) -> bool {
-    rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key))
-}
-
 fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
     rt.elements()
         .into_iter()
@@ -459,9 +455,7 @@ fn tap(rt: &mut Runtime<App>, key: &str) {
 
 /// The story brief's Overview at 1920x1080.
 fn brief_page() -> Runtime<App> {
-    let mut rt = sized_runtime(brief_app(story_brief()), (1920.0, 1080.0));
-    settle(&mut rt);
-    rt
+    sized_runtime(brief_app(story_brief()), (1920.0, 1080.0))
 }
 
 /// The Overview with the first words of the Intent dragged over and released.

@@ -3,19 +3,15 @@
 
 use std::time::{Duration, Instant};
 
-use rain_core::brief::BriefDoc;
 use rune::{Key, Mods, Runtime};
 
 use super::*;
 use crate::app::{OverviewDepth, PeekTarget, ReaderTab};
 use crate::theme::Scheme;
 
-const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
-
 fn overview() -> Runtime<App> {
     let mut a = app(story(), true);
-    let mut d: BriefDoc = serde_json::from_str(STORY_BRIEF).unwrap();
-    d.assign_ids();
+    let d = story_brief();
     a.mutate(|s| {
         s.brief = Some(d);
         s.bump_brief();
@@ -93,19 +89,7 @@ fn a_real_pointer_dwell_on_a_chip_opens_it() {
 fn a_press_jumps_and_space_on_a_focused_chip_peeks_and_esc_closes() {
     let mut rt = overview();
     let t = chip_target(&rt);
-    let mut focused = false;
-    for _ in 0..400 {
-        press(&mut rt, Key::Tab, Mods::default());
-        if rt
-            .elements()
-            .iter()
-            .any(|e| e.focused && e.key.as_deref() == Some(t.anchor.as_str()))
-        {
-            focused = true;
-            break;
-        }
-    }
-    assert!(focused, "Tab reaches the chip");
+    assert!(tab_to(&mut rt, &t.anchor), "Tab reaches the chip");
     press(&mut rt, Key::Text(" ".into()), Mods::default());
     assert_eq!(rt.state.brief.peek.open.as_ref(), Some(&t), "Space peeks");
     assert!(rt.state.brief.peek.pinned);
@@ -134,10 +118,7 @@ fn a_cite_link_in_the_text_opens_a_pinned_peek_and_open_in_reader_jumps() {
             "a pressed peek stays when the pointer leaves"
         );
     });
-    let (x, y) = rt.find("peek-open").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "peek-open");
     assert!(rt.find("peek").is_none());
     assert_eq!(rt.state.reader_tab(), ReaderTab::Changes);
     assert_eq!(rt.state.current_key().as_deref(), Some("server/src/Services/VoucherService.cs"));
@@ -241,10 +222,7 @@ fn pop_out_without_a_window_says_so_and_closes_the_peek() {
     let t = chip_target(&rt);
     rt.update(|s, _| s.open_peek(t, true));
     settle(&mut rt);
-    let (x, y) = rt.find("peek-popout").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "peek-popout");
     assert!(rt.state.brief.peek.open.is_none());
     assert_eq!(rt.state.status, "No window to pop out into here");
 }

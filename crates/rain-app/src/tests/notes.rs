@@ -131,10 +131,7 @@ fn a_long_note_clips_and_show_all_expands_it() {
     let clipped = height(&rt);
     let button = live(&rt, &more).expect("Show all");
     assert_eq!(button.label.as_deref(), Some("Show all"));
-    let (x, y) = rt.find(&more).unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, &more);
     assert!(rt.state.note_expanded(&ids[0]));
     assert_eq!(live(&rt, &more).unwrap().label.as_deref(), Some("Show less"));
     assert!(height(&rt) > clipped + 20.0, "{} vs {clipped}", height(&rt));

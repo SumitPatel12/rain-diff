@@ -1,6 +1,6 @@
 use rain_core::Command;
 use rain_core::keymap::Profile;
-use rune::{Key, Mods, Runtime};
+use rune::{Key, Runtime};
 
 use super::*;
 use crate::load::LARGE_FILE_LINES;
@@ -20,11 +20,7 @@ fn folds_patch() -> PathBuf {
     for i in 0..n {
         p.push_str(&format!("+line {i}\n"));
     }
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("folds.patch");
-    std::fs::write(&path, p).unwrap();
-    path
+    patch_file("folds.patch", p)
 }
 
 fn collapsed(rt: &Runtime<App>) -> Vec<bool> {
@@ -73,11 +69,7 @@ fn wide_patch() -> PathBuf {
         "diff --git a/a.rs b/a.rs\nnew file mode 100644\n--- /dev/null\n+++ b/a.rs\n@@ -0,0 +1,2 @@\n+one\n+two\n\
          diff --git a/min.js b/min.js\nnew file mode 100644\n--- /dev/null\n+++ b/min.js\n@@ -0,0 +1 @@\n+{line}\n"
     );
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("wide.patch");
-    std::fs::write(&path, p).unwrap();
-    path
+    patch_file("wide.patch", p)
 }
 
 #[test]
@@ -118,15 +110,12 @@ fn one_line_patch(chars: usize) -> PathBuf {
     let mut new = "var a=b.c(d,e)+f[g];".repeat(chars / 20 + 1);
     new.truncate(chars);
     let old = new.replacen("var a", "let a", 1);
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("one-line.patch");
-    std::fs::write(
-        &path,
-        format!("diff --git a/web/app.js b/web/app.js\nindex 1111111..2222222 100644\n--- a/web/app.js\n+++ b/web/app.js\n@@ -1 +1 @@\n-{old}\n+{new}\n"),
+    patch_file(
+        "one-line.patch",
+        format!(
+            "diff --git a/web/app.js b/web/app.js\nindex 1111111..2222222 100644\n--- a/web/app.js\n+++ b/web/app.js\n@@ -1 +1 @@\n-{old}\n+{new}\n"
+        ),
     )
-    .unwrap();
-    path
 }
 
 #[test]
@@ -207,7 +196,7 @@ fn menu_shortcut(rt: &mut Runtime<App>, label: &str) -> Option<String> {
 
 #[test]
 fn fold_commands_answer_their_keys_and_show_them_in_the_menu_and_palette_per_profile() {
-    let shift_ctrl = Mods { shift: true, ..ctrl() };
+    let shift_ctrl = ctrl_shift();
     for (p, collapse, expand, keys) in [
         (Profile::Vim, '_', '+', ["Ctrl+Shift+-", "Ctrl+Shift+=", "Z"]),
         (Profile::VsCode, '{', '}', ["Ctrl+Shift+[", "Ctrl+Shift+]", ""]),

@@ -4,13 +4,6 @@ use rain_core::command::Command;
 
 use super::*;
 
-fn shift() -> Mods {
-    Mods {
-        shift: true,
-        ..Mods::default()
-    }
-}
-
 #[test]
 fn shift_escape_twice_restores_the_layout_exactly() {
     let mut rt = sized_runtime(app(story(), true), (1920.0, 1080.0));
@@ -193,10 +186,7 @@ fn t_without_a_brief_says_so_and_the_accent_button_opens_finish() {
     assert_eq!(rt.state.status, "No tour: the brief has no steps or cites", "T");
     assert!(!rt.state.layout.is_open(Overlay::Tour));
     rt.update(|s, _| s.status.clear());
-    let (x, y) = rt.find("finish-review").expect("the accent button");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "finish-review");
     assert!(rt.state.layout.is_open(Overlay::Finish), "the accent button opens Finish review");
     assert!(rt.find("finish-submit").is_some());
 }
@@ -249,10 +239,7 @@ fn the_toolbar_carries_title_meter_more_and_finish() {
         "the key lives in the tooltip, not on the chip"
     );
     assert_eq!(rt.state.waiting_count(), 2);
-    let (x, y) = rt.find("status-waiting").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    click(&mut rt, "status-waiting");
     assert!(rt.state.focused_thread.is_some(), "the waiting button goes to a waiting thread");
     let shows = rt
         .elements()
@@ -311,11 +298,7 @@ fn long_path_patch() -> std::path::PathBuf {
         "Nested/Deeper/StillDeeper/GetStorefrontThemeStyles"
     );
     let p = format!("diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,2 @@\n+one\n+two\n");
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
-    let f = d.join("long.patch");
-    std::fs::write(&f, p).unwrap();
-    f
+    patch_file("long.patch", p)
 }
 
 #[test]

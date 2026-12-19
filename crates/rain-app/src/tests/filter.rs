@@ -120,7 +120,7 @@ fn ctrl_shift_l_and_the_clear_button_clear_the_filter() {
     let mut rt = m();
     tap(&mut rt, "chip-repo-0");
     assert!(rt.state.filter.subset.is_some());
-    press(&mut rt, Key::Command('l'), Mods { shift: true, ..ctrl() });
+    press(&mut rt, Key::Command('l'), ctrl_shift());
     assert!(rt.state.filter.subset.is_none());
     tap(&mut rt, "chip-repo-0");
     assert!(rt.find("filter-clear").is_some());

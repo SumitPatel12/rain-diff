@@ -946,7 +946,7 @@ fn round_two_keys_reach_their_commands() {
     for k in ["e", "E"] {
         typed(&mut rt, k);
     }
-    press(&mut rt, Key::Command('l'), Mods { shift: true, ..ctrl() });
+    press(&mut rt, Key::Command('l'), ctrl_shift());
     assert_eq!(rt.state.phase, Phase::Ready);
 }
 
@@ -965,10 +965,6 @@ fn scene_runtime(a: App, size: (f32, f32)) -> Runtime<App> {
     rt.frame(0.0);
     settle(&mut rt);
     rt
-}
-
-fn scene(name: &str) -> fn(&mut App) {
-    crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap()
 }
 
 #[test]
@@ -1017,7 +1013,7 @@ fn round_two_scenes_seed_what_they_show() {
     let mut a = app(story(), true);
     a.settings.theme = Theme::Light;
     a.settings.list_open = false;
-    scene("ruler")(&mut a);
+    shell_scene("ruler")(&mut a);
     assert_eq!(a.settings.theme, Theme::System, "--theme decides, not saved settings");
     assert!(a.sidebar.is_open());
     assert_eq!(a.mirror.notes.len(), 3);
@@ -1029,7 +1025,7 @@ fn round_two_scenes_seed_what_they_show() {
     assert!(rt.find("story-notes").is_some(), "the story note is on the Overview tab");
 
     let mut a = app(story(), true);
-    scene("filter")(&mut a);
+    shell_scene("filter")(&mut a);
     let sub = a.filter.subset.as_ref().expect("a filter subset");
     assert!(!sub.files.is_empty() && sub.files.len() < a.keys.len());
     let rt = scene_runtime(a, (1920.0, 1080.0));
@@ -1037,7 +1033,7 @@ fn round_two_scenes_seed_what_they_show() {
 
     let repo = scratch_repo();
     let mut a = repo_app(&repo, Arc::new(Shared::default()), false);
-    scene("wholefile")(&mut a);
+    shell_scene("wholefile")(&mut a);
     let g = a.keys.iter().position(|k| k.ends_with("a.cs")).unwrap();
     assert!(a.diff.whole(g));
     let rt = scene_runtime(a, (1920.0, 1080.0));

@@ -38,13 +38,6 @@ fn with_brief(mut a: App) -> App {
     a
 }
 
-fn shift() -> Mods {
-    Mods {
-        shift: true,
-        ..Mods::default()
-    }
-}
-
 fn key(k: &str) -> Key {
     Key::Text(k.into())
 }
@@ -127,7 +120,6 @@ fn step_text_draws_backticked_code_as_code_spans() {
 #[test]
 fn the_tour_never_starts_by_itself() {
     let mut rt = runtime(with_brief(app(story(), true)));
-    settle(&mut rt);
     assert!(!rt.state.layout.is_open(Overlay::Tour));
     assert!(rt.find("overlay-tour").is_none());
     assert!(rt.state.active().spotlight().is_none());

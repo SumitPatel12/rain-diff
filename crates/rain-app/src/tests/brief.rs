@@ -25,13 +25,6 @@ fn with_brief(overview: bool) -> Runtime<App> {
     rt
 }
 
-fn click(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is drawn"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 #[test]
 fn the_overview_shows_every_section_under_headings_and_b_switches_to_the_changes() {
     let mut rt = with_brief(false);
@@ -388,9 +381,8 @@ fn a_narrow_map_stacks_its_lanes() {
 }
 
 fn scene_runtime(name: &str, dark: bool) -> Runtime<App> {
-    let setup = crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap();
     let mut a = app(story(), true);
-    setup(&mut a);
+    shell_scene(name)(&mut a);
     let mut rt = Runtime::new(a, view, (1920.0, 1080.0), rune::Env::new(dark, 1.0));
     rt.on_key = Some(on_key);
     rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
@@ -600,7 +592,6 @@ fn enter_presses_the_focused_ask_button_and_ctrl_enter_does_not() {
 fn a_pending_ask_for_a_brief_holds_the_nudge_back_a_full_wait() {
     use std::time::{Duration, Instant};
     let mut rt = runtime(app(story(), false));
-    settle(&mut rt);
     let t0 = Instant::now();
     attach_agent(&mut rt);
     rt.state.brief_nudge_at(t0);
@@ -627,7 +618,6 @@ fn nudges(rt: &Runtime<App>) -> usize {
 fn an_attached_agent_with_no_brief_is_nudged_once_after_two_minutes() {
     use std::time::{Duration, Instant};
     let mut rt = runtime(app(story(), false));
-    settle(&mut rt);
     let t0 = Instant::now();
     assert_eq!(rt.state.brief_nudge_at(t0), None, "nobody attached, nothing to wait for");
     attach_agent(&mut rt);
@@ -651,7 +641,6 @@ fn an_attached_agent_with_no_brief_is_nudged_once_after_two_minutes() {
 fn a_brief_set_before_two_minutes_stops_the_nudge() {
     use std::time::{Duration, Instant};
     let mut rt = runtime(app(story(), false));
-    settle(&mut rt);
     let t0 = Instant::now();
     attach_agent(&mut rt);
     rt.state.brief_nudge_at(t0);

@@ -34,15 +34,6 @@ fn info(rt: &Runtime<App>, key: &str) -> rune::ElementInfo {
         .unwrap_or_else(|| panic!("no element {key}"))
 }
 
-fn tap(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element {key}"));
-    rt.pointer_move(x, y);
-    settle(rt);
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 #[test]
 fn a_clipped_comment_shows_more_and_folds_back_while_a_short_one_has_no_control() {
     let (mut rt, long, short) = two_comments();
@@ -81,15 +72,7 @@ fn a_clipped_comment_shows_more_and_folds_back_while_a_short_one_has_no_control(
 fn show_more_is_reached_with_tab_and_pressed_with_space() {
     let (mut rt, long, _) = two_comments();
     let more = format!("conv-more-{long}");
-    let mut reached = false;
-    for _ in 0..300 {
-        press(&mut rt, Key::Tab, Mods::default());
-        if info(&rt, &more).focused {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab reaches Show more");
+    assert!(tab_to(&mut rt, &more), "Tab reaches Show more");
     press(&mut rt, Key::Text(" ".into()), Mods::default());
     assert!(rt.state.conversation.expanded.contains(&long), "Space presses it");
 }

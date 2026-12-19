@@ -14,8 +14,6 @@ fn vim_patch(n: usize) -> PathBuf {
         String::new(),
     ];
     lines.extend((4..=n).map(|i| format!("    line_{i} = value_{i};")));
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
     let mut p = format!(
         "diff --git a/v.rs b/v.rs\nnew file mode 100644\n--- /dev/null\n+++ b/v.rs\n@@ -0,0 +1,{} @@\n",
         lines.len()
@@ -25,9 +23,7 @@ fn vim_patch(n: usize) -> PathBuf {
         p.push_str(l);
         p.push('\n');
     }
-    let path = d.join("v.patch");
-    std::fs::write(&path, p).unwrap();
-    path
+    patch_file("v.patch", p)
 }
 
 pub(super) fn vim_rt(n: usize) -> Runtime<App> {
@@ -39,17 +35,6 @@ pub(super) fn vim_rt(n: usize) -> Runtime<App> {
 
 fn keys(rt: &mut Runtime<App>, k: &str) {
     typed(rt, k);
-}
-
-fn shift() -> Mods {
-    Mods {
-        shift: true,
-        ..Mods::default()
-    }
-}
-
-fn ctrl_shift() -> Mods {
-    Mods { shift: true, ..ctrl() }
 }
 
 pub(super) fn at(rt: &Runtime<App>) -> (u32, usize) {
@@ -96,11 +81,7 @@ fn split_patch() -> (PathBuf, String) {
     let p = format!(
         "diff --git a/s.rs b/s.rs\n--- a/s.rs\n+++ b/s.rs\n@@ -1,3 +1,4 @@\n fn alpha(beta, gamma) {{\n-    let x = old_value;\n+    let x = new_value;\n+{long}\n }}\n"
     );
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("s.patch");
-    std::fs::write(&path, p).unwrap();
-    (path, long)
+    (patch_file("s.patch", p), long)
 }
 
 fn el_of(rt: &Runtime<App>, key: &str) -> Vec<(usize, rune::ElementInfo)> {
@@ -480,16 +461,12 @@ fn hold(rt: &mut Runtime<App>, key: &str, n: usize) -> (f64, f64, u64) {
 
 /// A patch adding one `n`-line file whose lines are 40 to 120 columns of code.
 fn big_patch(n: usize) -> PathBuf {
-    let d = temp_dir();
-    std::fs::create_dir_all(&d).unwrap();
     let mut p = format!("diff --git a/big.rs b/big.rs\nnew file mode 100644\n--- /dev/null\n+++ b/big.rs\n@@ -0,0 +1,{n} @@\n");
     for i in 0..n {
         let pad = "x".repeat(i % 80);
         p.push_str(&format!("+    let value_{i} = compute(alpha, beta, {pad}); // note {i}\n"));
     }
-    let path = d.join("big.patch");
-    std::fs::write(&path, p).unwrap();
-    path
+    patch_file("big.patch", p)
 }
 
 /// Frame cost of holding keys on a 20k-line file:

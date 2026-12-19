@@ -7,17 +7,6 @@ use rune::{Key, Mods, Runtime};
 
 use super::*;
 
-fn live(rt: &Runtime<App>, key: &str) -> bool {
-    rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key))
-}
-
-fn click(rt: &mut Runtime<App>, key: &str) {
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element {key}"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(rt);
-}
-
 /// The story fixture with the cursor on an added line of the first file that has no thread.
 fn on_a_line() -> Runtime<App> {
     on_a_line_of(app(story(), true))

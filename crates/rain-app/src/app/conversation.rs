@@ -735,7 +735,7 @@ mod tests {
     use rain_core::{Answer, AnswerStatus, CodeSnapshot, Orphan, OrphanReason, Side, UiRequest};
 
     use super::*;
-    use crate::tests::{app, runtime, settle, story};
+    use crate::tests::{app, runtime, settle, shell_scene, story};
 
     /// Five threads, one per section, on the story's first file with added lines.
     fn seeded() -> (App, BTreeMap<Section, String>) {
@@ -1055,16 +1055,12 @@ mod tests {
         assert_ne!(section_of(t), Section::Orphaned);
     }
 
-    fn scene(name: &str) -> fn(&mut App) {
-        crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap()
-    }
-
     #[test]
     fn the_scenes_draw_the_overlay_presence_and_toasts_in_both_themes() {
         for size in [(1366.0, 768.0), (1920.0, 1080.0)] {
             for dark in [true, false] {
                 let mut a = app(story(), true);
-                scene("conversation")(&mut a);
+                shell_scene("conversation")(&mut a);
                 let mut rt = rune::Runtime::new(a, crate::view, size, rune::Env::new(dark, 1.0));
                 rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
                 rt.frame(0.0);
@@ -1099,7 +1095,7 @@ mod tests {
                 assert_eq!(rt.state.presence_line().0, PresenceState::Working);
 
                 let mut a = app(story(), true);
-                scene("presence")(&mut a);
+                shell_scene("presence")(&mut a);
                 // Held as if hovered, so a slow run can't time them out: this checks that the
                 // scene's load keeps them, not their five-second life.
                 for t in &mut a.conversation.toasts {

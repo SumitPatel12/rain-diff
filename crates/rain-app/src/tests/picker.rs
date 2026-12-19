@@ -533,8 +533,6 @@ fn the_palette_matches_and_marks_once_per_query_not_per_key_or_frame() {
 
 /// A change adding a file of so many lines at each path.
 fn added(files: &[(&str, usize)]) -> App {
-    let dir = temp_dir();
-    std::fs::create_dir_all(&dir).unwrap();
     let patch: String = files
         .iter()
         .map(|(p, n)| {
@@ -544,11 +542,9 @@ fn added(files: &[(&str, usize)]) -> App {
             )
         })
         .collect();
-    let path = dir.join("added.patch");
-    std::fs::write(&path, patch).unwrap();
     app_with(Launch {
         session: "t".into(),
-        fixture: Some(path),
+        fixture: Some(patch_file("added.patch", patch)),
         ..Launch::default()
     })
 }
@@ -808,14 +804,7 @@ fn vim_mode_opens_the_picker_in_insert_and_esc_gives_normal_mode() {
     press(&mut rt, Key::Up, Mods::default());
     press(&mut rt, Key::Up, Mods::default());
     assert_eq!(rt.state.picker.sel, 1, "the arrows too");
-    press(
-        &mut rt,
-        Key::Text("G".into()),
-        Mods {
-            shift: true,
-            ..Mods::default()
-        },
-    );
+    press(&mut rt, Key::Text("G".into()), shift());
     assert_eq!(rt.state.picker.sel, n - 1, "G: the bottom");
     assert!(shown_in(&rt, "picker-list", &format!("pick-{}", n - 1)));
     typed(&mut rt, "g");

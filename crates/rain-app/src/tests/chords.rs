@@ -43,13 +43,6 @@ fn later(rt: &mut Runtime<App>, after: Duration) {
     settle(rt);
 }
 
-fn help(rt: &Runtime<App>, key: &str) -> Option<String> {
-    rt.elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
-        .and_then(|e| e.help)
-}
-
 fn list(rt: &Runtime<App>) -> bool {
     rt.state.sidebar.is_open()
 }
@@ -289,10 +282,7 @@ fn arrows_and_every_default_key_do_what_they_did_beside_a_two_key_shortcut() {
     press(&mut rt, Key::Down, Mods::default());
     press(&mut rt, Key::Down, Mods::default());
     assert_eq!((at(&rt).0, held(&rt)), (2, None), "Down");
-    let shift = Mods {
-        shift: true,
-        ..Mods::default()
-    };
+    let shift = shift();
     press(&mut rt, Key::Down, shift);
     assert!(rt.state.active().visual().is_some(), "Shift+Down selects");
     assert_eq!(at(&rt).0, 3);

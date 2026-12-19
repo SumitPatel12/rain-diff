@@ -29,12 +29,6 @@ const MARK_BESIDE_THREADS: Counts = Counts {
     ..MARK
 };
 
-fn story_rt() -> Runtime<App> {
-    let mut rt = runtime(app(story(), true));
-    typed(&mut rt, "jj");
-    rt
-}
-
 /// The cost of marking the current file viewed through `mark`, to the window's rest.
 fn marked(mark: impl FnOnce(&mut App, usize, &mut Tx)) -> Counts {
     let mut rt = story_rt();
@@ -119,8 +113,6 @@ fn header_shows(rt: &Runtime<App>, g: usize) -> bool {
 /// `files` added files of `lines` lines each, then a last one: of `last` lines, or one line too
 /// wide to draw whole for `None`.
 fn walk_rt(files: usize, lines: usize, last: Option<usize>) -> Runtime<App> {
-    let dir = temp_dir();
-    std::fs::create_dir_all(&dir).unwrap();
     let file = |p: String, body: Vec<String>| {
         let n = body.len();
         let text: String = body.iter().map(|l| format!("+{l}\n")).collect();
@@ -136,9 +128,7 @@ fn walk_rt(files: usize, lines: usize, last: Option<usize>) -> Runtime<App> {
             None => vec!["x".repeat(12_000)],
         },
     ));
-    let path = dir.join("walk.patch");
-    std::fs::write(&path, patch).unwrap();
-    runtime(app(path, false))
+    runtime(app(patch_file("walk.patch", patch), false))
 }
 
 #[test]

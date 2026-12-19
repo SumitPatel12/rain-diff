@@ -9,10 +9,6 @@ fn tick(rt: &mut Runtime<App>) {
     rt.frame(1.0 / 60.0);
 }
 
-fn live(rt: &Runtime<App>, key: &str) -> bool {
-    rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key))
-}
-
 fn el(rt: &Runtime<App>, key: &str) -> ElementInfo {
     rt.elements()
         .into_iter()
@@ -413,8 +409,7 @@ fn a_line_range_shows_the_toolbar_at_its_last_row() {
 fn a_narrow_editor_keeps_cancel_and_send_together_inside_the_card() {
     let mut a = app(story(), true);
     shell_scene("selection-composer")(&mut a);
-    let mut rt = sized_runtime(a, (560., 640.));
-    settle(&mut rt);
+    let rt = sized_runtime(a, (560., 640.));
     let card = el(&rt, "composer").rect;
     let cancel = el(&rt, "cancel-btn").rect;
     let send = el(&rt, "send-btn").rect;
