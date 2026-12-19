@@ -27,10 +27,10 @@ const ICON: f32 = 16.0;
 type Get<S> = fn(&S) -> &TreeState;
 type GetMut<S> = fn(&mut S) -> &mut TreeState;
 type GetIcons<S> = fn(&S) -> &FileIcons;
-type KeyFn<S> = Rc<dyn Fn(&mut S, &str, &mut Tx)>;
-type ViewedFn<S> = Rc<dyn Fn(&mut S, &str, bool, &mut Tx)>;
-type TagFn<S> = Rc<dyn Fn(&mut S, FileTag, &mut Tx)>;
-type FilterFn<S> = Rc<dyn Fn(&mut S, &TreeFilter, &mut Tx)>;
+type KeyFn<S> = Box<dyn Fn(&mut S, &str, &mut Tx)>;
+type ViewedFn<S> = Box<dyn Fn(&mut S, &str, bool, &mut Tx)>;
+type TagFn<S> = Box<dyn Fn(&mut S, FileTag, &mut Tx)>;
+type FilterFn<S> = Box<dyn Fn(&mut S, &TreeFilter, &mut Tx)>;
 
 /// The file tree panel over a [`TreeState`] in the app's state `S`: progress, a filter box,
 /// repo chips (with more than one repo), tag chips, a group bar when one tag is chosen, and the virtualised rows, each with a viewed
@@ -39,13 +39,7 @@ type FilterFn<S> = Rc<dyn Fn(&mut S, &TreeFilter, &mut Tx)>;
 /// Callbacks run after the [`TreeState`] has changed: `on_viewed` once per file whose mark
 /// changed (also for folder and group marks), so the app persists from that one place.
 pub struct TreeView<S> {
-    get: Get<S>,
-    get_mut: GetMut<S>,
-    on_open: Option<KeyFn<S>>,
-    on_select: Option<KeyFn<S>>,
-    on_viewed: Option<ViewedFn<S>>,
-    on_mark_group_viewed: Option<TagFn<S>>,
-    on_filter_change: Option<FilterFn<S>>,
+    hooks: Hooks<S>,
     icons: Option<GetIcons<S>>,
     header: bool,
     rows: bool,
@@ -78,18 +72,22 @@ impl<S: 'static> Hooks<S> {
     fn toggle_node(&self, s: &mut S, id: &str, tx: &mut Tx) {
         let st = (self.get_mut)(s);
         let Some(node) = st.model.get(id) else { return };
-        let (changed, on) = match node.kind {
+        match node.kind {
             NodeKind::File(i) => {
                 let on = !st.files[i as usize].viewed;
-                (if st.set_viewed(id, on) { vec![id.to_owned()] } else { Vec::new() }, on)
+                if st.set_viewed(id, on)
+                    && let Some(f) = &self.on_viewed
+                {
+                    f(s, id, on, tx);
+                }
             }
             NodeKind::Dir | NodeKind::Repo(_) => {
                 let (v, t) = st.folder_counts(id);
                 let on = v < t;
-                (st.set_viewed_under(id, on), on)
+                let changed = st.set_viewed_under(id, on);
+                self.viewed(s, changed, on, tx);
             }
-        };
-        self.viewed(s, changed, on, tx);
+        }
     }
 
     fn open(&self, s: &mut S, id: &str, tx: &mut Tx) {
@@ -98,19 +96,14 @@ impl<S: 'static> Hooks<S> {
         }
     }
 
-    fn filter_changed(&self, s: &mut S, tx: &mut Tx) {
-        if let Some(f) = &self.on_filter_change {
-            let filter = (self.get)(s).filter.clone();
-            f(s, &filter, tx);
-        }
-    }
-
     fn set_filter(&self, s: &mut S, tx: &mut Tx, change: impl FnOnce(&mut TreeFilter)) {
         let st = (self.get_mut)(s);
         let mut filter = st.filter.clone();
         change(&mut filter);
         st.apply(&filter);
-        self.filter_changed(s, tx);
+        if let Some(f) = &self.on_filter_change {
+            f(s, &filter, tx);
+        }
     }
 
     fn mark_group(&self, s: &mut S, tag: FileTag, tx: &mut Tx) {
@@ -131,17 +124,18 @@ impl<S: 'static> Hooks<S> {
             key: k,
             mods: Default::default(),
         };
-        let before = st.model.cursor().map(str::to_owned);
-        let out = match &ev.key {
-            Key::Text(t) if t == " " || t == "v" => {
-                if tx.key_repeat() {
-                    return true;
-                }
-                if let Some(id) = before {
-                    self.toggle_node(s, &id, tx);
-                }
-                return true;
+        if let Key::Text(t) = &ev.key
+            && (t == " " || t == "v")
+        {
+            if !tx.key_repeat()
+                && let Some(id) = st.model.cursor().map(str::to_owned)
+            {
+                self.toggle_node(s, &id, tx);
             }
+            return true;
+        }
+        let before = self.on_select.as_ref().and_then(|_| st.model.cursor()).map(str::to_owned);
+        let out = match &ev.key {
             Key::Text(t) if t == "f" => {
                 st.filter_edit.focused = true;
                 return true;
@@ -164,10 +158,11 @@ impl<S: 'static> Hooks<S> {
         match out {
             TreeKey::Ignored => false,
             TreeKey::Handled => {
-                let after = (self.get)(s).model.cursor().map(str::to_owned);
-                if after != before
-                    && let (Some(f), Some(id)) = (&self.on_select, after)
+                if let Some(f) = &self.on_select
+                    && let Some(id) = st.model.cursor()
+                    && before.as_deref() != Some(id)
                 {
+                    let id = id.to_owned();
                     f(s, &id, tx);
                 }
                 true
@@ -183,13 +178,15 @@ impl<S: 'static> Hooks<S> {
 impl<S: 'static> TreeView<S> {
     pub fn new(get: Get<S>, get_mut: GetMut<S>) -> Self {
         TreeView {
-            get,
-            get_mut,
-            on_open: None,
-            on_select: None,
-            on_viewed: None,
-            on_mark_group_viewed: None,
-            on_filter_change: None,
+            hooks: Hooks {
+                get,
+                get_mut,
+                on_open: None,
+                on_select: None,
+                on_viewed: None,
+                on_mark_group_viewed: None,
+                on_filter_change: None,
+            },
             icons: None,
             header: true,
             rows: true,
@@ -232,31 +229,31 @@ impl<S: 'static> TreeView<S> {
 
     /// A file row was clicked, or Return pressed on it: show that file. Gets its `repoId/path`.
     pub fn on_open(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
-        self.on_open = Some(Rc::new(f));
+        self.hooks.on_open = Some(Box::new(f));
         self
     }
 
     /// The keyboard cursor moved to a row (file, folder or repo id).
     pub fn on_select(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
-        self.on_select = Some(Rc::new(f));
+        self.hooks.on_select = Some(Box::new(f));
         self
     }
 
     /// A file's viewed mark changed (checkbox, Space, a folder's checkbox or a group mark).
     pub fn on_viewed(mut self, f: impl Fn(&mut S, &str, bool, &mut Tx) + 'static) -> Self {
-        self.on_viewed = Some(Rc::new(f));
+        self.hooks.on_viewed = Some(Box::new(f));
         self
     }
 
     /// "Mark all viewed" on the group bar, after `on_viewed` has run for each file it changed.
     pub fn on_mark_group_viewed(mut self, f: impl Fn(&mut S, FileTag, &mut Tx) + 'static) -> Self {
-        self.on_mark_group_viewed = Some(Rc::new(f));
+        self.hooks.on_mark_group_viewed = Some(Box::new(f));
         self
     }
 
     /// The filter changed (chip, toggle or text), after it was applied.
     pub fn on_filter_change(mut self, f: impl Fn(&mut S, &TreeFilter, &mut Tx) + 'static) -> Self {
-        self.on_filter_change = Some(Rc::new(f));
+        self.hooks.on_filter_change = Some(Box::new(f));
         self
     }
 
@@ -268,15 +265,7 @@ impl<S: 'static> TreeView<S> {
 
     /// The panel, filling the height its parent gives it.
     pub fn build(self, s: &S, k: &Kit) -> El {
-        let hooks = Rc::new(Hooks {
-            get: self.get,
-            get_mut: self.get_mut,
-            on_open: self.on_open,
-            on_select: self.on_select,
-            on_viewed: self.on_viewed,
-            on_mark_group_viewed: self.on_mark_group_viewed,
-            on_filter_change: self.on_filter_change,
-        });
+        let hooks = Rc::new(self.hooks);
         let st = (hooks.get)(s);
         let mut panel = col().key("tree-panel").w_full().min_h(0.0);
         if self.rows {
@@ -371,27 +360,31 @@ fn repo_color(r: u16, k: &Kit) -> Color {
 }
 
 fn header<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, with_progress: bool) -> El {
-    let p = st.progress();
-    let summary = format!("{}/{} viewed", p.viewed, p.total);
-    let must = format!("Must review {}/{}", p.must_viewed, p.must_total);
-    let progress = row()
-        .key("progress")
-        .role("status")
-        .label(format!("{summary}, {must}"))
-        .w_full()
-        .gap(12.0)
-        .center_y()
-        .child(text(summary).font(k.ty.text_small_medium).color(k.c.text_base).a11y_hidden())
-        .child(
-            text(must)
-                .font(k.ty.text_small)
-                .color(if p.must_viewed < p.must_total {
-                    k.c.danger.fg
-                } else {
-                    k.c.text_muted
-                })
-                .a11y_hidden(),
-        );
+    let mut c = col().key("tree-header").w_full().pl(10.0).pr(6.0).pt(10.0).gap(6.0);
+    if with_progress {
+        let p = st.progress();
+        let summary = format!("{}/{} viewed", p.viewed, p.total);
+        let must = format!("Must review {}/{}", p.must_viewed, p.must_total);
+        let progress = row()
+            .key("progress")
+            .role("status")
+            .label(format!("{summary}, {must}"))
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(text(summary).font(k.ty.text_small_medium).color(k.c.text_base).a11y_hidden())
+            .child(
+                text(must)
+                    .font(k.ty.text_small)
+                    .color(if p.must_viewed < p.must_total {
+                        k.c.danger.fg
+                    } else {
+                        k.c.text_muted
+                    })
+                    .a11y_hidden(),
+            );
+        c = c.child(progress);
+    }
     let (h1, h2, h3) = (hooks.clone(), hooks.clone(), hooks.clone());
     let get_mut = hooks.get_mut;
     let input = TextInput::new(&st.filter_edit)
@@ -416,10 +409,6 @@ fn header<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, with_progre
         })
         .build(k)
         .key("filter");
-    let mut c = col().key("tree-header").w_full().pl(10.0).pr(6.0).pt(10.0).gap(6.0);
-    if with_progress {
-        c = c.child(progress);
-    }
     c.child(input)
 }
 
@@ -433,28 +422,29 @@ fn chip<S: 'static>(
     on: bool,
     k: &Kit,
     press: impl Fn(&mut S, &mut Tx) + 'static,
-    parts: Vec<El>,
+    leading: impl FnOnce() -> El,
     checklist: bool,
 ) -> El {
     let c = &k.c;
+    let toggle = row()
+        .key(key)
+        .role("toggle")
+        .label(said)
+        .checked(on)
+        .focusable(true)
+        .center_y()
+        .focus_ring(1.0, 1.0, c.border_active)
+        .on_press(press);
     if !checklist {
-        let e = row()
-            .key(key)
-            .role("toggle")
-            .label(said)
-            .checked(on)
-            .focusable(true)
+        let e = toggle
             .h(22.0)
             .px(6.0)
             .gap(4.0)
-            .center_y()
             .radius(k.radius.sm)
             .border(1.0, if on { c.border_focus } else { c.border_weak })
             .fill(if on { k.alpha(c.text_accent, 0.18) } else { Color::TRANSPARENT })
-            .focus_ring(1.0, 1.0, c.border_active)
-            .children(parts)
-            .child(text(label).font(k.ty.text_xsmall_medium).color(c.text_base).a11y_hidden())
-            .on_press(press);
+            .child(leading())
+            .child(text(label).font(k.ty.text_xsmall_medium).color(c.text_base).a11y_hidden());
         return k.interactive(e);
     }
     let mut boxed = row().key("box").size(14.0, 14.0).center().radius(3.0).a11y_hidden();
@@ -463,23 +453,15 @@ fn chip<S: 'static>(
     } else {
         boxed.border(1.5, c.text_muted)
     };
-    let e = row()
-        .key(key)
-        .role("toggle")
-        .label(said)
-        .checked(on)
-        .focusable(true)
+    let e = toggle
         .w_full()
         .h(26.0)
         .px(8.0)
         .gap(10.0)
-        .center_y()
         .radius(5.0)
-        .focus_ring(1.0, 1.0, c.border_active)
         .child(boxed)
         .child(text(label).font(k.ty.ui).color(c.text_base).a11y_hidden())
-        .child(el().grow(1.0).a11y_hidden())
-        .on_press(press);
+        .child(el().grow(1.0).a11y_hidden());
     k.interactive(e)
 }
 
@@ -508,7 +490,7 @@ fn repo_chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checkli
             continue;
         }
         let h = hooks.clone();
-        let dot = el().size(8.0, 8.0).radius(4.0).fill(repo_color(r, k)).self_center().a11y_hidden();
+        let dot = || el().size(8.0, 8.0).radius(4.0).fill(repo_color(r, k)).self_center().a11y_hidden();
         let count = text(n.to_string()).font(k.ty.small.mono()).color(k.c.text_faint).a11y_hidden();
         let press = move |s: &mut S, tx: &mut Tx| {
             h.set_filter(s, tx, |f| {
@@ -518,7 +500,7 @@ fn repo_chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checkli
             })
         };
         let said = format!("{name}, {n} files");
-        let e = chip(format!("chip-repo-{r}"), name.clone(), said, on, k, press, vec![dot], checklist);
+        let e = chip(format!("chip-repo-{r}"), name.clone(), said, on, k, press, dot, checklist);
         wrap = wrap.child(e.child(count));
     }
     wrap
@@ -537,10 +519,12 @@ fn chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checklist: b
             continue;
         }
         let h = hooks.clone();
-        let glyph = text(t.glyph())
-            .font(k.ty.text_xsmall_medium.mono())
-            .color(tag_color(t, k))
-            .a11y_hidden();
+        let glyph = || {
+            text(t.glyph())
+                .font(k.ty.text_xsmall_medium.mono())
+                .color(tag_color(t, k))
+                .a11y_hidden()
+        };
         let count = text(n.to_string()).font(k.ty.small.mono()).color(k.c.text_faint).a11y_hidden();
         let press = move |s: &mut S, tx: &mut Tx| {
             h.set_filter(s, tx, |f| {
@@ -551,7 +535,7 @@ fn chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checklist: b
         };
         let said = format!("{}, {n} files", t.label());
         let label = t.label().to_owned();
-        let e = chip(format!("chip-{}", tag_slug(t)), label, said, on, k, press, vec![glyph], checklist);
+        let e = chip(format!("chip-{}", tag_slug(t)), label, said, on, k, press, glyph, checklist);
         wrap = wrap.child(e.child(count));
     }
     let (h1, h2) = (hooks.clone(), hooks.clone());
@@ -566,7 +550,7 @@ fn chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checklist: b
         f.unviewed_only,
         k,
         move |s: &mut S, tx: &mut Tx| h1.set_filter(s, tx, |f| f.unviewed_only = !f.unviewed_only),
-        vec![icon(&glyphs::EYE_OFF, 14.0).color(k.c.icon_muted).a11y_hidden()],
+        || icon(&glyphs::EYE_OFF, 14.0).color(k.c.icon_muted).a11y_hidden(),
         checklist,
     ));
     wrap.child(chip(
@@ -576,7 +560,7 @@ fn chips<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, checklist: b
         f.commented_only,
         k,
         move |s: &mut S, tx: &mut Tx| h2.set_filter(s, tx, |f| f.commented_only = !f.commented_only),
-        vec![icon(&COMMENT, 14.0).color(k.c.icon_muted).a11y_hidden()],
+        || icon(&COMMENT, 14.0).color(k.c.icon_muted).a11y_hidden(),
         checklist,
     ))
 }
@@ -763,7 +747,7 @@ fn rows<S: 'static>(st: &TreeState, k: &Kit, hooks: &Rc<Hooks<S>>, icons: Option
             }
         };
         let (h1, h2) = (h.clone(), h.clone());
-        let (toggle_id, press_id) = (id.clone(), id.clone());
+        let (toggle_id, press_id) = (id.clone(), id);
         let file = matches!(node.kind, NodeKind::File(_));
         let openable = r.expanded.is_some();
         let picture = icons.and_then(|f| {
