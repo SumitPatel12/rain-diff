@@ -532,13 +532,17 @@ Notes explain the change: a **story** note for the whole change (the Brief's fal
 **file** note (under the file header) and **line** notes (inline). They are Markdown, persist in
 the session and are **never** part of comment readback. The overview's `notes[]` appear as line
 notes with ids `overview:<id>` and author `overview`. A Brief replaces most story notes.
+Before adding a line note, read the hunk, nearby comments, existing notes and review threads.
+Explain a constraint the reader cannot see there. Leave the code alone if it already explains
+why the order matters. Omit speculation and put findings in review threads.
+
 Commands: `rain note add`, `rain note list`, `rain note remove`.
 
 ```powershell
 & $r note add --session review-ACME-1 --story --title 'Vouchers at checkout' --body '@C:\tmp\story.md'
 & $r note add --session review-ACME-1 --file server/src/Services/VoucherService.cs --body 'New service; one `Voucher` row per payment.'
-& $r note add --session review-ACME-1 --file server/src/Api/VouchersController.cs --line 22 --body 'Order matters: voucher before RefreshTotal.'
-& $r note add --session review-ACME-1 --file server/src/Services/AccountService.cs --lines 44-52 --side old --body 'The old total ignored vouchers.'
+& $r note add --session review-ACME-1 --file server/src/Api/VouchersController.cs --line 22 --body 'RefreshTotal reads stored vouchers. Refreshing before the insert leaves the balance stale until reload.'
+& $r note add --session review-ACME-1 --file server/src/Services/AccountService.cs --lines 44-52 --side old --body 'Older clients cache this total until logout, so an incorrect balance can last the whole session.'
 & $r note add --session review-ACME-1 --story --replace --body 'Second take on the summary.'
 & $r note add --session review-ACME-1 --file server/src/Services/VoucherService.cs --id k7p2qa --body 'Revised wording.'
 & $r note add --session review-ACME-1 --json '@C:\tmp\notes.json' --repo server

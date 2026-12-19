@@ -55,6 +55,8 @@ Tell the user the window is open once; there is no URL to hand over.
 ```
 Write it to a file and run `& $r brief set '<abs path>.md' --session <s>` after `open`. A Brief also fills the Overview tab, so add `## Intent` (one paragraph) when you have one; leave out sections you have nothing real for. Ticks are not part of comment readback. The user may reword, remove or add checks; a later `brief set` keeps their edits, and `& $r brief get --session <s>` → `verify.items[]` (`text`, `done`, `source`) is the list as they have it (docs §4.2).
 
+**Intent notes** are optional. Before adding a line note or an Overview note, check the code, source comments, review threads and existing notes. Only add a supported explanation the reader would otherwise miss, such as a hidden compatibility constraint or a failure prevented by the order of operations. Skip repetition and guesses. See [the examples](references/overview-guide.md#5b-intent-notes).
+
 **Overview** (optional): write it per [`references/overview-guide.md`](references/overview-guide.md), validate with `& $r overview validate <abs path>` (exit 1 prints the issues), pass `-Overview`. It drives the Map, per-file risk and intent notes. Include its `diagrams` block (guide §7a: tour almost always; flowchart, lineage, icicle when the change calls for them) — that is what puts the animated diagrams on the Map; without it the Map shows only the graph views. Repo ids come from the overview's `repos[].dir` matching the folder name. Never read back.
 
 ## Stay attached while the user reviews (live loop)

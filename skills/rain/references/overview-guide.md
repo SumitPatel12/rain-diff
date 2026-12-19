@@ -251,25 +251,28 @@ this stops daily work", not "important". `why` is always shown, so a wrong ratin
 reader. Rain warns on an unrated file and on a `low` or `medium` file whose path looks
 domain-critical. Read the warning, keep the rating if step 1 or 4 applies, and fix it if not.
 
-### 5b. Intent notes (round 2)
+### 5b. Intent notes
 
 `notes` are short read-only cards anchored to a diff line. Each answers "why is this code the way it is?"
 Rain shows them inline in the diff as "Intent" notes (author `overview`), and the user can pop one out
 into its own window. They live in the overview, so `rain-story.ps1 -Mode get` and comment readback never
 see them.
 
-Write a note only for:
-- an **ordering** constraint (A must run before B);
-- a **workaround** (for a library bug, a platform quirk or a data shape);
-- an **invariant** the code relies on but does not state;
-- a **compatibility** shim (old clients, old rows, a feature flag);
-- the **road not taken**, when the obvious approach was rejected.
+Before writing, read the surrounding hunk and its source comments. Check the review threads,
+session notes (`rain note list`) and other Overview notes on the same code. Ask what a reader
+would miss if you removed the note. If the answer is nothing, omit it. **Zero notes is fine.**
 
-Rules:
-- **Grounded.** Base it on a commit message, the PR description, the story's acceptance criteria or a
-  code comment. Without one, start it with "Likely …" or skip it. When reviewing someone else's code,
-  this rule is strict.
-- **Never a finding.** A problem goes in a comment thread. Never restate what the code does.
+Explain one hidden dependency, compatibility constraint, trade-off or failure mode. Ground it in
+evidence such as a caller, test, documented guarantee or recorded decision. Cite the relevant
+fact in the note itself. Skip guesses about the author's motives. Put problems in review threads.
+
+For example, suppose the code already says `// Retry failed requests three times`.
+
+- Omit “The request retries three times.” The source already tells us that.
+- If the provider contract and retry schedule support it, write “The provider deduplicates
+  payments for 30 seconds. A fourth retry would fall outside that window and risk a second charge.”
+- If the source comment or review already explains the deadline, omit the note too.
+
 - **≤ 8 per repo** (Rain warns past that), `text` 1-600 chars with light markdown. The **first sentence is
   the summary** shown in the list, so make it stand on its own.
 - **Anchor** `startLine` (and `endLine`) to a **changed** line on the head side. Use `revision: "base"`
@@ -456,7 +459,7 @@ unless the story is exceptional, and then say why in the summary.
 ## 10. A complete example
 
 Two repos, three lanes, a hero edge, one flow with its own view, a three-step walkthrough, a rated
-reading order, two phases and three intent notes (one with "Likely …"). It predates the §4 label rule:
+reading order, two phases and three intent notes. It predates the §4 label rule:
 `POST /api/invoices/{id}/tip` (27 chars) would be `Tip endpoint` with the route in `subtitle` today.
 Run it through `overview validate` (expect one `WORKTREE` warning) and `overview render` to see the Map.
 
@@ -580,7 +583,7 @@ Run it through `overview validate` (expect one `WORKTREE` warning) and `overview
   ],
   "notes": [
     { "id": "record-before-refresh", "path": "api/src/Api/TipsController.cs", "startLine": 22, "text": "RecordTip runs before the invoice total refresh so the refreshed total already includes the new tip. Swapping the two calls would show the old total until the next reload." },
-    { "id": "single-insert", "path": "api/src/Services/TipService.cs", "startLine": 27, "text": "The tip is written as one row in the same unit of work as the validation. Likely kept in one transaction so a rejected amount never leaves a partial Tip behind." },
+    { "id": "single-insert", "path": "api/src/Services/TipService.cs", "startLine": 27, "text": "The controller rejects nonpositive amounts before calling this service. A caller that bypasses the controller must enforce the same rule or a negative tip could lower the total." },
     { "id": "total-includes-tips", "path": "api/src/Services/InvoiceService.cs", "startLine": 44, "endLine": 52, "text": "Existing invoices have no Tip rows, so adding tips to the total leaves their totals unchanged." }
   ]
 }

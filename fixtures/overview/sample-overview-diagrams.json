@@ -676,7 +676,7 @@
       "id": "single-insert",
       "path": "server/src/Services/VoucherService.cs",
       "startLine": 27,
-      "text": "The voucher is written as one row in the same unit of work as the validation. Likely kept in one transaction so a rejected amount never leaves a partial Voucher behind."
+      "text": "The controller rejects nonpositive amounts before calling this service. A caller that bypasses the controller must enforce the same rule or a negative voucher could lower the total."
     },
     {
       "id": "total-includes-vouchers",
