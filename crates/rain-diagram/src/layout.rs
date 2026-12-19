@@ -204,7 +204,6 @@ pub struct Route {
     pub label: Option<(String, [f32; 4])>,
     pub delta: GraphDelta,
     pub emphasis: EdgeEmphasis,
-    pub animated: bool,
     pub head: bool,
     /// Key family hue (data model).
     pub family: Option<usize>,
@@ -221,7 +220,6 @@ impl Route {
             label: None,
             delta: GraphDelta::Unchanged,
             emphasis: EdgeEmphasis::Normal,
-            animated: false,
             head: true,
             family: None,
             ends: None,

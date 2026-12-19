@@ -239,7 +239,6 @@ pub fn data_flow(graph: &OverviewGraph, flow_id: &str) -> Option<Layout> {
         };
         let mut r = Route::new(id.clone(), kind, points);
         r.delta = m.delta;
-        r.animated = m.animated;
         r.label = Some((label, label_box));
         r.ends = Some((
             ItemId::Participant {

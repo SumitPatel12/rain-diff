@@ -29,13 +29,8 @@ impl Zoom {
     /// The least scale that keeps a node title at 11 points or more.
     pub const READABLE: f32 = 11.0 / TITLE_SIZE;
 
-    /// The scale this zoom draws `width` at in a viewport `viewport_w` wide.
-    pub fn factor(self, width: f32, viewport_w: f32) -> f32 {
-        self.factor_in((width, 0.0), (viewport_w, 0.0), 1.0)
-    }
-
-    /// [`Zoom::factor`] where `Fit` may also enlarge a diagram smaller than the viewport, up to
-    /// `grow`, until it meets the viewport's width or height.
+    /// The scale this zoom draws `size` at in `viewport`. `Fit` may also enlarge a diagram smaller
+    /// than the viewport, up to `grow`, until it meets the viewport's width or height.
     pub fn factor_in(self, size: (f32, f32), viewport: (f32, f32), grow: f32) -> f32 {
         let (width, viewport_w) = (size.0, viewport.0);
         let k = match self {

@@ -659,7 +659,6 @@ fn route_all(layout: &mut Layout, plans: &[Plan], cards: &[Card], corridors: &[(
         let mut r = Route::new(ItemId::Edge(e.id.clone()), RouteKind::Edge, pts);
         r.delta = e.delta;
         r.emphasis = e.emphasis;
-        r.animated = e.animated;
         r.ends = Some((ItemId::Node(e.from.clone()), ItemId::Node(e.to.clone())));
         r.label = e.label.as_ref().map(|l| (l.clone(), pill_clear_of(&r.points, l, &obstacles)));
         layout.routes.push(r);

@@ -136,16 +136,9 @@ pub struct BriefCheck {
     /// Real changes no cite names and `notCovered` does not exclude.
     pub files_not_cited: Vec<String>,
     pub stale: Vec<StaleSha>,
-    /// Advisory writing feedback. These entries do not affect [`Self::is_clean`].
+    /// Advisory writing feedback.
     #[serde(flatten)]
     pub prose: ProseCheck,
-}
-
-impl BriefCheck {
-    /// Whether all sources resolve, required changes are covered and revisions are current.
-    pub fn is_clean(&self) -> bool {
-        self.phantom_paths.is_empty() && self.cites_outside_diff.is_empty() && self.files_not_cited.is_empty() && self.stale.is_empty()
-    }
 }
 
 /// Whether file `key` shows any of `lines` on `side`.

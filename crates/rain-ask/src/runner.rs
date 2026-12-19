@@ -125,11 +125,9 @@ pub trait Job {
     fn try_wait(&mut self) -> Option<Outcome>;
     /// Ends the run (and its children); the outcome follows with `cancelled` set.
     fn cancel(&mut self);
-    fn pid(&self) -> Option<u32>;
 }
 
 pub struct Handle {
-    pid: u32,
     cancel: Arc<AtomicBool>,
     rx: Receiver<Outcome>,
     done: Option<Outcome>,
@@ -166,10 +164,6 @@ impl Job for Handle {
 
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::SeqCst);
-    }
-
-    fn pid(&self) -> Option<u32> {
-        Some(self.pid)
     }
 }
 
@@ -213,7 +207,6 @@ pub fn spawn(req: Request) -> io::Result<Handle> {
             return Err(e);
         }
     };
-    let pid = child.id();
     let stdin = child.stdin.take();
     let input = req.stdin.clone();
     thread::Builder::new().name("rain-ask-stdin".into()).spawn(move || {
@@ -246,12 +239,7 @@ pub fn spawn(req: Request) -> io::Result<Handle> {
             w();
         }
     })?;
-    Ok(Handle {
-        pid,
-        cancel,
-        rx,
-        done: None,
-    })
+    Ok(Handle { cancel, rx, done: None })
 }
 
 /// Waits for `child` to exit, ending it at `deadline` or when `cancel` is set:
@@ -568,7 +556,6 @@ mod tests {
         let (tx, rx) = channel::<Outcome>();
         drop(tx);
         let mut h = Handle {
-            pid: 0,
             cancel: Arc::new(AtomicBool::new(false)),
             rx,
             done: None,

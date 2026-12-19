@@ -39,10 +39,6 @@ impl Job for FakeJob {
             ..Outcome::default()
         });
     }
-
-    fn pid(&self) -> Option<u32> {
-        None
-    }
 }
 
 fn stub(a: &mut App) -> Rc<RefCell<Ctl>> {

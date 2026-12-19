@@ -74,7 +74,6 @@ pub const TRACK_PITCH_MAX: f32 = 16.0;
 pub const TRACK_PITCH_MIN: f32 = 10.0;
 pub const PORT_PITCH: f32 = 16.0;
 pub const PORT_INSET: f32 = 14.0;
-pub const BEND_RADIUS_MAX: f32 = 34.0;
 
 pub const PARTICIPANT_TOP: f32 = 18.0;
 pub const LIFELINE_GAP: f32 = 2.0;
@@ -166,11 +165,6 @@ fn hex(v: u32) -> Color {
 impl DiagramStyle {
     pub fn for_theme(dark: bool) -> DiagramStyle {
         if dark { Self::dark() } else { Self::light() }
-    }
-
-    /// The theme a rune-kit `Kit` was built for.
-    pub fn from_kit(k: &rune_kit::Kit) -> DiagramStyle {
-        Self::for_theme(k.dark)
     }
 
     pub fn light() -> DiagramStyle {

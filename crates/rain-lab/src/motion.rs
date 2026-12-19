@@ -576,20 +576,6 @@ impl Camera {
         zx.min(zy).clamp(0.5, 3.0)
     }
 
-    /// Looks at `rect` now (a click, a tour step); bound smoothly, it glides there.
-    pub fn look_at(&self, rect: [f32; 4], pad: f32) {
-        let zoom = self.fit(rect, pad);
-        let (o, s) = self.pose([rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0], zoom);
-        self.offset.set(o);
-        self.scale.set(s);
-    }
-
-    /// Back to the whole picture.
-    pub fn reset(&self) {
-        self.offset.set([0.0; 2]);
-        self.scale.set(1.0);
-    }
-
     /// `world` moved by the camera; it glides unless motion is reduced.
     pub fn bind(&self, world: El, reduced: bool) -> El {
         if reduced {
