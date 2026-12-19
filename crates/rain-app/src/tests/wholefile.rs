@@ -442,7 +442,12 @@ fn a_failed_read_ends_the_whole_file_ask() {
     rt.update(|s, _| {
         s.diff.set_whole(a, true);
         let key = s.keys[a].clone();
-        s.install_texts(crate::load::Msg::Texts { key, old: None, new: None });
+        s.install_texts(crate::load::Msg::Texts {
+            installs: s.reloader.installs(),
+            key,
+            old: None,
+            new: None,
+        });
     });
     assert!(!rt.state.diff.whole(a) && !rt.state.diff.needs_texts(a));
     assert!(rt.state.status.starts_with("Could not read"), "{}", rt.state.status);
@@ -456,6 +461,7 @@ fn texts_landing_after_the_file_was_folded_back_are_dropped() {
     rt.update(|s, _| {
         let key = s.keys[a].clone();
         s.install_texts(crate::load::Msg::Texts {
+            installs: s.reloader.installs(),
             key,
             old: Some(Arc::from("x\n")),
             new: Some(Arc::from("y\n")),
@@ -550,5 +556,26 @@ fn row_estimates_and_the_scroll_offset_agree_after_jumping_over_unseen_files() {
             (estimated - drawn).abs() <= 2.0,
             "file {f}: the estimate puts the cursor {estimated} pt down, it is drawn {drawn} pt down"
         );
+    }
+}
+
+#[test]
+fn a_late_whole_file_read_cannot_satisfy_an_identical_path_after_reload() {
+    let mut a = repo_app(&whole_repo(), Arc::default(), false);
+    let g = a.keys.iter().position(|k| k.ends_with("a.cs")).unwrap();
+    let installs = a.reloader.installs();
+    let key = a.keys[g].clone();
+    a.load_now();
+    a.diff.set_whole(g, true);
+    assert!(a.diff.needs_texts(g));
+    for text in [Some(Arc::from("obsolete")), None] {
+        a.install_texts(crate::load::Msg::Texts {
+            installs,
+            key: key.clone(),
+            old: text.clone(),
+            new: text,
+        });
+        assert!(a.diff.whole(g));
+        assert!(a.diff.needs_texts(g));
     }
 }

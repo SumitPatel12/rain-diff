@@ -853,7 +853,8 @@ impl App {
 
     fn tour_path(&self) -> Option<PathBuf> {
         self.autosave.as_ref()?;
-        Some(self.session_path.as_ref()?.with_extension("tour.json"))
+        let session = self.session_path.as_ref()?;
+        Some(session.parent()?.join("tours").join(session.file_name()?))
     }
 
     /// Reads the session's tour once.
@@ -863,7 +864,15 @@ impl App {
             return;
         }
         self.tour.loaded = Some(p.clone());
-        let Some(saved) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Saved>(&b).ok()) else {
+        let bytes = match std::fs::read(&p) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => self
+                .session_path
+                .as_ref()
+                .and_then(|path| rain_comments::SessionFile::legacy_tour(&path.with_extension("tour.json"))),
+            Err(_) => None,
+        };
+        let Some(saved) = bytes.and_then(|b| serde_json::from_slice::<Saved>(&b).ok()) else {
             return;
         };
         self.tour.stage = saved.stage;

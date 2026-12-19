@@ -21,7 +21,7 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
                 None => error(404, &format!("No review round {}", &p["/api/review/".len()..])),
             }
         }
-        (Method::Post, "/api/review") => post(ctx, r.body),
+        (Method::Post, "/api/review") => post(ctx, r),
         _ => return None,
     })
 }
@@ -29,7 +29,8 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
 /// `{"verdict","summary"?,"target"?}` → appends a round; Finish review from the API. `target`
 /// is the sha the reviewer read: 409 when the session has loaded another since, as the dialog
 /// refuses after a reload.
-fn post(ctx: &Ctx, body: &str) -> Reply {
+fn post(ctx: &Ctx, req: &Req) -> Reply {
+    let body = req.body;
     let Ok(Value::Object(o)) = serde_json::from_str::<Value>(body) else {
         return error(400, "Invalid review data");
     };
@@ -42,27 +43,24 @@ fn post(ctx: &Ctx, body: &str) -> Reply {
         Some(Value::String(t)) if !t.is_empty() => Some(t.clone()),
         Some(_) => return error(400, "Invalid review field: target"),
     };
-    let mut s = ctx.shared.lock();
-    if let Some(t) = expected
-        && !s.repos.iter().any(|r| r.target.starts_with(&t))
-    {
-        let now: Vec<&str> = s.repos.iter().map(|r| r.target.as_str()).collect();
-        return error(
-            409,
-            &format!(
-                "The diff was reloaded since {t} (now at {}); read what changed and finish again",
-                now.join(", ")
-            ),
-        );
-    }
-    let accepted = s.accepted.clone();
-    let n = rain_comments::ops::submit_review(&mut s, verdict, summary, accepted);
-    let saved = ctx.save(&s);
-    drop(s);
-    ctx.write(saved);
-    push(ctx, EventKind::Submitted, None, None, json!({ "round": n, "verdict": verdict }));
-    ctx.shared.notify();
-    value(200, &json!({ "success": true, "round": n }))
+    ctx.change(req, |s| {
+        if let Some(t) = expected
+            && !s.repos.iter().any(|r| r.target.starts_with(&t))
+        {
+            let now: Vec<&str> = s.repos.iter().map(|r| r.target.as_str()).collect();
+            return error(
+                409,
+                &format!(
+                    "The diff was reloaded since {t} (now at {}); read what changed and finish again",
+                    now.join(", ")
+                ),
+            );
+        }
+        let accepted = s.accepted.clone();
+        let n = rain_comments::ops::submit_review(s, verdict, summary, accepted);
+        push(ctx, EventKind::Submitted, None, None, json!({ "round": n, "verdict": verdict }));
+        value(200, &json!({ "success": true, "round": n }))
+    })
 }
 
 #[cfg(test)]
@@ -101,6 +99,7 @@ mod tests {
         route(
             ctx,
             &Req {
+                operation: None,
                 method: &Method::Post,
                 path: "/api/review",
                 query: &q,

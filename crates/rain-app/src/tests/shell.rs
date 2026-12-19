@@ -1229,3 +1229,38 @@ fn window_setup_adopts_the_pending_load_and_wakes_for_what_it_already_sent() {
     assert_eq!(rt.state.phase, Phase::Ready);
     assert_eq!(rt.state.reloader.installs(), 1);
 }
+
+#[test]
+fn remote_reload_recovers_from_error_and_defers_one_retry_while_loading() {
+    let mut a = app(story(), true);
+    a.phase = Phase::Error("failed load".into());
+    a.shared.push_request(rain_core::UiRequest::Reload);
+    let mut rt = runtime(a);
+    assert_eq!(rt.state.phase, Phase::Ready);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (wake, events) = std::sync::mpsc::channel();
+    rt.state.attach_loader(
+        tx.clone(),
+        rx,
+        Arc::new(move || {
+            let _ = wake.send(());
+        }),
+    );
+    let n = rt.state.reloader.installs();
+    for _ in 0..1000 {
+        rt.state.reload();
+    }
+    assert_eq!(rt.state.reloader.installs(), n);
+    tx.send(crate::load::Msg::Done(Box::new(Err("gated failure".into())))).unwrap();
+    rt.update(|s, tx| {
+        s.poll(tx);
+    });
+    while rt.state.phase != Phase::Ready {
+        events.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        rt.update(|s, tx| {
+            s.poll(tx);
+        });
+    }
+    assert_eq!(rt.state.phase, Phase::Ready);
+    assert_eq!(rt.state.reloader.installs(), n + 1);
+}

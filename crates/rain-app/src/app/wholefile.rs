@@ -159,6 +159,7 @@ impl App {
             return;
         }
         let total = jobs.len();
+        let installs = self.reloader.installs();
         match (self.texts_tx.clone(), self.wake.clone()) {
             (Some(sender), Some(wake)) => {
                 self.status = format!("Whole file 0/{total}");
@@ -177,16 +178,20 @@ impl App {
                                     let Some((dir, resolved, f, key)) = queue.lock().ok().and_then(|mut q| q.next()) else {
                                         return;
                                     };
-                                    let msg = load::read_texts(&dir, &resolved, &f, key);
+                                    let msg = load::read_texts(&dir, &resolved, &f, key, installs);
                                     let Ok(mut o) = out.lock() else { return };
                                     o.read += 1;
                                     o.batch.push(msg);
                                     if o.batch.len() >= o.size || o.read == total {
                                         let batch = std::mem::take(&mut o.batch);
                                         o.size *= 2;
-                                        let _ = o.sender.send(Msg::Batch(batch));
+                                        if o.sender.send(Msg::Batch(batch)).is_err() {
+                                            return;
+                                        }
                                     }
-                                    let _ = o.sender.send(Msg::Progress(format!("Whole file {}/{total}", o.read)));
+                                    if o.sender.send(Msg::Progress(format!("Whole file {}/{total}", o.read))).is_err() {
+                                        return;
+                                    }
                                     wake();
                                 }
                             });
@@ -201,7 +206,7 @@ impl App {
             _ => {
                 let texts = jobs
                     .into_iter()
-                    .map(|(dir, resolved, f, key)| load::read_texts(&dir, &resolved, &f, key));
+                    .map(|(dir, resolved, f, key)| load::read_texts(&dir, &resolved, &f, key, installs));
                 self.install_texts_many(texts.collect());
                 self.status = done;
             }

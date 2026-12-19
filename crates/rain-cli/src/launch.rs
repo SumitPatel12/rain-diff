@@ -11,7 +11,7 @@ use rain_comments::store::sanitize;
 use rain_comments::{SessionFile, from_difit_json, import};
 use rain_core::overview::Issue;
 use rain_core::{Launch, RepoLaunch, Session, Shared};
-use rain_server::{ServerOptions, set_overview, start_with};
+use rain_server::{ServerOptions, set_overview, start_initialized};
 
 use crate::args::OpenArgs;
 use crate::passthrough::RuneArgs;
@@ -372,13 +372,11 @@ fn load_saved(file: &Path, clean: bool) -> Result<(Session, bool), String> {
 
 /// For the window that owns the session: moves the unreadable file out of the way of the next
 /// save, and says what happened.
-fn set_unreadable_aside(file: &Path) -> String {
-    let kept = SessionFile::set_aside(file)
-        .inspect_err(|e| eprintln!("Rain: {} could not be moved aside: {e}", file.display()))
-        .ok();
-    let notice = SessionFile::backup_notice(file, kept.as_deref());
+fn set_unreadable_aside(file: &Path) -> Result<String, String> {
+    let kept = SessionFile::set_aside(file).map_err(|e| format!("cannot recover {}: {e}", file.display()))?;
+    let notice = SessionFile::backup_notice(file, Some(&kept));
     eprintln!("Rain: {notice}");
-    notice
+    Ok(notice)
 }
 
 fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
@@ -389,12 +387,8 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
     if live {
         rain_app::warm_gpu();
     }
-    let (saved, from_backup) = load_saved(&file, launch.clean)?;
-    let mut session_notice = from_backup.then(|| SessionFile::backup_notice(&file, None));
-    let loaded_version = saved.version;
-    let session = prepare_session(o, &launch, saved)?;
-    let changed = launch.clean || session.version != loaded_version;
-    let shared = Arc::new(Shared::new(session));
+    let shared = Arc::new(Shared::default());
+    let mut session_notice = None;
     // A snapshot, so it can't land after a save of a request that came in first.
     let save = || {
         let snap = SessionFile::snapshot(&file, &shared.lock());
@@ -402,25 +396,34 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
             eprintln!("Rain: saving {} failed: {e}", file.display());
         }
     };
+    let mut initialize = |read_only: bool| -> Result<(), String> {
+        let (saved, from_backup) = load_saved(&file, launch.clean)?;
+        let loaded_version = saved.version;
+        let session = prepare_session(o, &launch, saved)?;
+        let changed = launch.clean || session.version != loaded_version;
+        if from_backup {
+            session_notice = Some(if read_only {
+                SessionFile::backup_notice(&file, None)
+            } else {
+                set_unreadable_aside(&file)?
+            });
+        }
+        *shared.lock() = session;
+        if !read_only && changed {
+            save();
+        }
+        Ok(())
+    };
     let server = if live {
         let opts = ServerOptions {
             preferred: launch.port,
             session_file: Some(file.clone()),
             repo_folder: self_folder(&launch),
         };
-        let handle = start_with(shared.clone(), opts).map_err(|e| format!("cannot start the comment server: {e}"))?;
-        if handle.read_only {
-            // The server has already said why the lock could not be taken.
-            if !background::is_child() && handle.lock_error.is_none() {
-                eprintln!("{}", background::READ_ONLY_WARNING);
-            }
-        } else {
-            if from_backup {
-                session_notice = Some(set_unreadable_aside(&file));
-            }
-            if changed || from_backup {
-                save();
-            }
+        let handle = start_initialized(shared.clone(), opts, |ro| initialize(ro).map_err(std::io::Error::other))
+            .map_err(|e| format!("cannot start the comment server: {e}"))?;
+        if handle.read_only && !background::is_child() && handle.lock_error.is_none() {
+            eprintln!("{}", background::READ_ONLY_WARNING);
         }
         crate::sessions::write_record(&rain_comments::store::data_dir(), &launch);
         let line = background::handshake_line(handle.port, &handle.url, std::process::id());
@@ -433,6 +436,7 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
         exit_log::record(&format!("started: session {}, port {}", launch.session, handle.port));
         Some(handle)
     } else {
+        initialize(true)?;
         None
     };
     // The session already holds the start-up comments; the app re-applying them would duplicate
@@ -540,7 +544,7 @@ mod tests {
         );
         assert!(file.exists(), "a window that may be read-only moves nothing");
 
-        let notice = set_unreadable_aside(&file);
+        let notice = set_unreadable_aside(&file).unwrap();
         assert_eq!(
             notice,
             "s.json was unreadable: opened the save before it; the unreadable file is kept as s.json.corrupt"

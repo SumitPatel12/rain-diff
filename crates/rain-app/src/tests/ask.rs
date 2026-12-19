@@ -1047,3 +1047,197 @@ fn ask_scenes_draw_in_both_themes() {
         }
     }
 }
+
+fn overflow_ring(a: &App) {
+    for _ in 0..rain_core::session::EVENT_RING_CAP {
+        a.shared.push_event(rain_core::Event {
+            kind: EventKind::Viewed,
+            ..Default::default()
+        });
+    }
+}
+
+#[test]
+fn replay_question_schedules_across_reload_and_ring_loss() {
+    question_schedules(false);
+}
+
+#[test]
+fn replay_question_schedules_through_loopback_with_lost_responses() {
+    question_schedules(true);
+}
+
+fn question_schedules(http: bool) {
+    let client: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into();
+    for seed in 0..32 {
+        let (mut a, ctl) = setup();
+        let start = Instant::now();
+        let time = |n| start + Duration::from_secs(n);
+        a.ask_tick_at(start);
+        let window = http.then(|| rain_server::start(a.shared.clone(), Some(0)).unwrap());
+        let post = |path: &str, key: &str, body: serde_json::Value| {
+            let server = window.as_ref().unwrap();
+            let send = || {
+                client
+                    .post(format!("{}{path}", server.url))
+                    .header("Content-Type", "application/json")
+                    .header(rain_server::TOKEN_HEADER, &server.token)
+                    .header("Idempotency-Key", key)
+                    .send(body.to_string())
+                    .unwrap()
+                    .body_mut()
+                    .read_to_string()
+                    .unwrap()
+            };
+            assert_eq!(send(), send(), "seed {seed} replay {key}");
+        };
+        let id = if http {
+            post(
+                "/api/comment-imports",
+                "ask",
+                serde_json::json!({
+                    "type":"thread","kind":"question","id":"job","filePath":"a.cs",
+                    "position":{"side":"new","line":1},"body":"First?"
+                }),
+            );
+            "job".to_owned()
+        } else {
+            ask(&mut a, "First?")
+        };
+        let respond = |app: &mut App| {
+            if http {
+                post(
+                    "/api/comment-imports",
+                    "reply",
+                    serde_json::json!({
+                        "type":"reply","threadId":id,"author":"claude","body":"Agent answer"
+                    }),
+                );
+            } else {
+                reply(app, &id, "Agent answer");
+            }
+        };
+        if seed & 1 != 0 {
+            a.load_now();
+        }
+        if seed & 2 != 0 {
+            overflow_ring(&a);
+        }
+        let agent = seed >> 3;
+        match agent {
+            1 if http => post("/api/comments/job/claim", "claim", serde_json::json!({})),
+            1 => claim(&mut a, &id, false),
+            2 => respond(&mut a),
+            3 => {
+                a.sync_session();
+                a.cancel_answer(&id);
+            }
+            _ => {}
+        }
+        if seed & 4 != 0 {
+            a.load_now();
+        }
+        a.ask_tick_at(time(1));
+        assert_eq!(ctl.borrow().reqs.len(), usize::from(agent == 0), "seed {seed} at admission");
+        assert_eq!(a.ask.is_tracking(&id), agent <= 1, "seed {seed} at admission");
+        if agent == 0 {
+            a.card_action(&id, CardAction::Reply("Follow-up?".into()), &mut Tx::default());
+            answer(&ctl, 0, ok("First answer"));
+        } else if agent == 1 {
+            respond(&mut a);
+        }
+        if seed & 2 == 0 {
+            overflow_ring(&a);
+        }
+        a.load_now();
+        a.ask_tick_at(time(2));
+        if agent == 0 {
+            assert_eq!(ctl.borrow().reqs.len(), 2, "seed {seed} at follow-up");
+            assert!(ctl.borrow().reqs[1].stdin.contains("Follow-up?"));
+            answer(&ctl, 1, ok("Second answer"));
+        }
+        a.ask_tick_at(time(3));
+        a.ask_tick_at(time(600));
+        assert!(!a.ask.is_tracking(&id), "seed {seed} at rest");
+        assert_eq!(thread(&a, &id).messages.len(), [4, 2, 2, 1][agent], "seed {seed} at rest");
+        assert_eq!(
+            status(&a, &id).status,
+            if agent == 3 {
+                AnswerStatus::Cancelled
+            } else {
+                AnswerStatus::Answered
+            }
+        );
+    }
+}
+
+#[test]
+fn a_gap_does_not_adopt_another_windows_queue_or_relaunch_a_running_job() {
+    let (mut a, ctl) = setup();
+    a.launch.read_only = true;
+    let start = Instant::now();
+    a.ask_tick_at(start);
+    a.mutate(|s| {
+        s.threads[0].answer = Some(Answer::default());
+        s.bump_comments();
+    });
+    overflow_ring(&a);
+    a.ask_tick_at(start);
+    assert!(ctl.borrow().reqs.is_empty());
+    a.launch.read_only = false;
+    a.mutate(|s| {
+        s.threads[0].answer = None;
+        s.bump_comments();
+    });
+    let id = ask(&mut a, "Once?");
+    a.ask_tick_at(start);
+    overflow_ring(&a);
+    a.load_now();
+    a.ask_tick_at(start);
+    a.shared.push_event(rain_core::Event {
+        kind: EventKind::Ask,
+        thread: Some(id.clone()),
+        ..Default::default()
+    });
+    answer(&ctl, 0, ok("Only answer"));
+    a.ask_tick_at(start);
+    assert_eq!(ctl.borrow().reqs.len(), 1);
+    assert!(!a.ask.is_tracking(&id));
+}
+
+#[test]
+fn agent_wins_inside_the_launchers_completion_callback() {
+    struct Race(Arc<Shared>, String, bool);
+    impl Job for Race {
+        fn try_wait(&mut self) -> Option<Outcome> {
+            ops::reply(&mut self.0.lock(), &self.1, "Agent", Some("attached"));
+            Some(if self.2 {
+                ok("Too late")
+            } else {
+                Outcome {
+                    timed_out: true,
+                    ..Default::default()
+                }
+            })
+        }
+        fn cancel(&mut self) {}
+    }
+    for success in [true, false] {
+        let (mut a, _) = setup();
+        let id = ask(&mut a, "Race?");
+        let shared = a.shared.clone();
+        let tid = id.clone();
+        a.ask
+            .set_spawner(Box::new(move |_| Ok(Box::new(Race(shared.clone(), tid.clone(), success)))));
+        let now = Instant::now();
+        a.ask_tick_at(now);
+        a.ask_tick_at(now + Duration::from_secs(1));
+        assert_eq!(thread(&a, &id).messages.len(), 2);
+        assert_eq!(status(&a, &id).by.as_deref(), Some("attached"));
+        assert_eq!(status(&a, &id).status, AnswerStatus::Answered);
+    }
+}

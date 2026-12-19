@@ -382,6 +382,7 @@ impl App {
     }
 
     pub(crate) fn attach_loader(&mut self, tx: Sender<Msg>, rx: Receiver<Msg>, wake: rune::Waker) {
+        self.reloader.loading = true;
         self.rx = Some(rx);
         self.texts_tx = Some(tx);
         self.wake = Some(wake);
@@ -423,6 +424,10 @@ impl App {
     }
 
     pub fn reload(&mut self) {
+        if self.reloader.loading {
+            self.reloader.requested = true;
+            return;
+        }
         match self.wake.clone() {
             Some(w) if self.phase == Phase::Ready => self.reload_in_place(w),
             Some(w) => self.start_loading(w),
@@ -452,20 +457,30 @@ impl App {
         diff.set_moves(self.moves.clone(), (0..self.keys.len() as u32).collect());
         diff.set_repo_ids(self.repos.iter().map(|r| r.id.clone()).collect());
         self.diff = diff;
-        self.install_excerpt_source();
+        let excerpts = self.excerpt_source();
+        let check = self.prepare_brief_check(&d.triage, &d.publication.repos);
         self.filter.subset = None;
-        self.mirror = self.shared.lock().clone();
+        {
+            let mut s = self.shared.lock();
+            self.shared.set_excerpt_source(excerpts);
+            self.shared.set_brief_check(check);
+            d.publication.publish(&self.shared, &mut s, self.overview.as_ref(), &self.repos);
+            self.mirror = s.clone();
+        }
+        self.shared.notify_waiters();
         self.seen_version = self.mirror.version;
         self.seen_overview_version = self.mirror.overview_version;
         self.recompute_viewed();
         self.drop_hidden_reply();
         self.rebuild_overview_views();
-        self.install_brief_facts(&d.triage);
         self.settle_reader_tab();
         let viewed = |k: &str| self.by_key.get(k).is_some_and(|&i| self.is_viewed(i));
         let counts = comment_counts(&self.mirror, self);
         self.tree = TreeState::build(self.diff.files(), &self.repos, &self.tags, viewed, &counts);
         self.install_triage(d.triage);
+        if self.mirror.overview.is_some() && self.overview.as_ref().map(|l| &l.document) != self.mirror.overview.as_ref() {
+            self.reload_overview_from_session();
+        }
         self.phase = Phase::Ready;
         self.enter_chapter(self.chapter);
         self.apply_split();
@@ -480,10 +495,10 @@ impl App {
     }
 
     /// Lets `POST /api/comment-imports` snapshot a thread's code against this diff at post time.
-    fn install_excerpt_source(&self) {
+    fn excerpt_source(&self) -> rain_core::session::ExcerptSource {
         let files = self.diff.files().to_vec();
         let ids: Vec<String> = self.repos.iter().map(|r| r.id.clone()).collect();
-        self.shared.set_excerpt_source(Box::new(move |repo, path, anchor| {
+        Box::new(move |repo, path, anchor| {
             let f = files
                 .iter()
                 .find(|f| f.path == path && (repo.is_empty() || ids.get(f.repo as usize).is_some_and(|id| id == repo)))?;
@@ -491,7 +506,7 @@ impl App {
                 s.language = rain_diffview::language(path).map(str::to_owned);
                 s
             })
-        }));
+        })
     }
 
     /// Rebuilds reading order metadata and resets cached graph layouts after an overview update.
@@ -554,14 +569,17 @@ impl App {
                 match m {
                     Msg::Progress(p) if self.phase != Phase::Ready => self.phase = Phase::Loading(p),
                     Msg::Progress(p) => self.status = p,
-                    Msg::Done(r) => match *r {
-                        Ok(d) => {
-                            self.install(d);
-                            // The diff lands at once: fading its rows in costs 25-50 ms a frame.
-                            tx.instant();
+                    Msg::Done(r) => {
+                        self.reloader.loading = false;
+                        match *r {
+                            Ok(d) => {
+                                self.install(d);
+                                // The diff lands at once: fading its rows in costs 25-50 ms a frame.
+                                tx.instant();
+                            }
+                            Err(e) => self.load_failed(e),
                         }
-                        Err(e) => self.load_failed(e),
-                    },
+                    }
                     Msg::Warm => {
                         self.warm = true;
                         self.hl_palette = None;
@@ -582,6 +600,9 @@ impl App {
                     } => self.lens_answered(round, installs, announce, maps, tx),
                 }
             }
+        }
+        if !self.reloader.loading && std::mem::take(&mut self.reloader.requested) {
+            self.reload();
         }
         if self.phase == Phase::Ready {
             changed |= self.sync_session();
@@ -627,12 +648,25 @@ impl App {
             changed |= self.rounds_poll(tx);
             changed |= self.ask_poll(tx);
             self.brief_nudge_poll(tx);
+        } else {
+            for control in self.shared.take_controls() {
+                match control {
+                    rain_core::UiRequest::Close => tx.close_window(),
+                    rain_core::UiRequest::Reload => self.reload(),
+                    _ => unreachable!(),
+                }
+                changed = true;
+            }
         }
         changed |= self.held_key_poll(tx);
         changed |= self.rest_poll(tx);
         changed |= self.playground_poll(tx);
         changed |= self.map_lab_poll(tx);
         self.save_pane_state();
+        if let Some(notice) = self.autosave.as_ref().and_then(Autosave::take_notice) {
+            self.status = notice;
+            changed = true;
+        }
         changed
     }
 
@@ -740,16 +774,17 @@ impl App {
             return;
         };
         let (dir, key) = (repo.dir.clone(), self.keys[g].clone());
+        let installs = self.reloader.installs();
         self.status = format!("Reading {}", f.path);
         match (self.texts_tx.clone(), self.wake.clone()) {
             (Some(tx), Some(wake)) => {
                 let _ = std::thread::Builder::new().name("rain-texts".into()).spawn(move || {
-                    let _ = tx.send(load::read_texts(&dir, &resolved, &f, key));
+                    let _ = tx.send(load::read_texts(&dir, &resolved, &f, key, installs));
                     wake();
                 });
             }
             _ => {
-                let msg = load::read_texts(&dir, &resolved, &f, key);
+                let msg = load::read_texts(&dir, &resolved, &f, key, installs);
                 self.install_texts(msg);
             }
         }
@@ -763,7 +798,10 @@ impl App {
     pub(crate) fn install_texts_many(&mut self, msgs: Vec<Msg>) {
         let mut texts = Vec::with_capacity(msgs.len());
         for msg in msgs {
-            let Msg::Texts { key, old, new } = msg else { continue };
+            let Msg::Texts { key, old, new, installs } = msg else { continue };
+            if installs != self.reloader.installs() {
+                continue;
+            }
             let Some(g) = self.index_of(&key) else { continue };
             if old.is_none() && new.is_none() {
                 self.status = format!("Could not read {key}");
@@ -1097,10 +1135,12 @@ fn load_session(path: &std::path::Path, recover: bool) -> Result<(Session, Optio
     match rain_comments::SessionFile::set_aside(path) {
         Ok(kept) => {
             eprintln!("Rain: {} is unreadable ({err}); kept as {}", path.display(), kept.display());
-            Ok(match rain_comments::SessionFile::load_backup(path) {
-                Some(s) => (s, Some(rain_comments::SessionFile::backup_notice(path, Some(&kept)))),
-                None => (Session::default(), None),
-            })
+            let restored = path.exists();
+            let session = rain_comments::SessionFile::load(path).map_err(|e| format!("Could not read restored session: {e}"))?;
+            Ok((
+                session,
+                restored.then(|| rain_comments::SessionFile::backup_notice(path, Some(&kept))),
+            ))
         }
         Err(e) => Err(format!(
             "{} is unreadable ({err}) and could not be moved aside ({e}); changes are not saved",

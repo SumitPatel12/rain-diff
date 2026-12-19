@@ -478,15 +478,19 @@ pub fn anchor_text(file: &FileDiff, anchor: &Anchor) -> Option<String> {
 /// Records the loaded commit a just-posted line thread's snapshot was taken against, so a later
 /// load can map its lines through git and name the sha it was last seen at.
 pub fn stamp_commit(s: &mut Session, id: &str) {
-    let Some(t) = s.threads.iter().find(|t| t.id == id) else { return };
+    if let Some(t) = s.threads.iter_mut().find(|t| t.id == id) {
+        stamp_thread(&s.repos, t);
+    }
+}
+
+pub fn stamp_thread(repos: &[rain_core::SessionRepo], t: &mut Thread) {
     if t.commit.is_some() || t.code_snapshot.is_none() || t.file_path.starts_with('@') {
         return;
     }
-    let repo = s
-        .repos
+    let repo = repos
         .iter()
         .find(|r| r.id == t.repo)
-        .or_else(|| (s.repos.len() == 1 && t.repo.is_empty()).then(|| &s.repos[0]));
+        .or_else(|| (repos.len() == 1 && t.repo.is_empty()).then(|| &repos[0]));
     let sha = repo.map(|r| match t.anchor.side() {
         Side::New => r.target.clone(),
         Side::Old => r.base.clone(),
@@ -494,9 +498,7 @@ pub fn stamp_commit(s: &mut Session, id: &str) {
     let Some(sha) = sha.filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())) else {
         return;
     };
-    if let Some(t) = s.threads.iter_mut().find(|t| t.id == id) {
-        t.commit = Some(sha);
-    }
+    t.commit = Some(sha);
 }
 
 const CONTEXT: u32 = 2;

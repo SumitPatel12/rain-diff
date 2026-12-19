@@ -2,7 +2,9 @@
 
 A review window can idle for hours, wake for a burst of agent requests and then sit idle again.
 The two questions worth asking at each boundary are how much work survives a stall and how a
-reader knows it missed something. This branch applies those questions to event delivery and autosave.
+reader knows it missed something. The first pass applied those questions to event delivery and autosave.
+The [follow-up and adversarial checks](adversarial-pass.md) cover all four experiments below,
+including the reload, agent, persistence and HTTP contracts.
 
 ## What changed
 
@@ -47,7 +49,7 @@ worker clears the claimed schedule before acquiring the session lock. No schedul
 serialization, disk work or a blocking send. Changes during a write belong to the next batch.
 Flush waits for acknowledgement. Disconnect drains pending work before the worker exits.
 The deadline bounds scheduling delay while the worker is available. It cannot bound filesystem
-latency. Existing write errors are logged and flush still has no success result.
+latency. The follow-up adds bounded retry, a status notice and `try_flush()` for callers that need a result.
 
 ### Measurements
 
@@ -159,7 +161,7 @@ or simulate disk loss. To reproduce a failure, rerun the corresponding test at t
 restrict the seed loop to the failing seed and stop after the reported step. Reduce that sequence
 to a regression before changing the implementation.
 
-## Where Rain already fits and what to investigate next
+## Where Rain already fits and the four follow-up experiments
 
 Rain's [decision record](../decisions.md) keeps the window as the owner of view state.
 The CLI and loopback server operate on a shared session. Git supplies the diff, triage and tree
@@ -169,14 +171,14 @@ limits requests in flight to 32. The edit watcher accepts explicit time, and the
 has a fake launcher. [Performance budgets](../perf.md) separate deterministic work counts from
 release timings and manual frame measurements. These are good places to extend the existing design.
 
-| Priority | Remaining exposure | Experiment and acceptance condition |
+| Priority | Exposure at f80f2a7 | Experiment and acceptance condition |
 | --- | --- | --- |
 | 1 | A question event can expire before the UI consumes it. Blindly re-asking can launch a duplicate or violate read-only ownership. | Pause the consumer, overflow the ring, then reconcile pending questions against session state. Require exactly one launch per owned question and no launch for another window's work. Give follow-ups stable identities first. |
 | 2 | Autosave failures only reach stderr. A flush acknowledgement says the attempt ended. | Inject write, sync and rename failures separately. Test that a prior valid file remains readable and that retrying a stale snapshot cannot replace a newer one. Surface failure to the caller before adding bounded retry. |
 | 3 | Avatar misses start one thread per login and retain slots. The loader drains all available messages at frame start. | Measure peak live fetches, decoded image bytes and frame cost during a large import. Try a bounded pool with visible-author priority. Prove that a full queue leaves work retryable and completion still wakes the window. |
 | 4 | Retried agent mutations can repeat effects. | Persist a caller-supplied operation ID and result together with the mutation. Simulate a lost reply and process restart. Reject reuse with a different body. Define retention and compatibility before changing the wire format. |
 
-The most valuable next harness would drive the existing question spawner, reload epoch and event
-cursor together, then replay the same history over real HTTP. Distributed consensus, direct disk
+The follow-up drives the question spawner, reload and event cursor together and replays the
+same schedules with loopback HTTP imports, claims and replies. Distributed consensus, direct disk
 I/O, a database migration and a custom async runtime would add failure modes to this single-window
 workload without addressing these measured costs.

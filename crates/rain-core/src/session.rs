@@ -171,9 +171,20 @@ pub struct SessionRepo {
     pub target: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MutationReceipt {
+    pub key: String,
+    pub fingerprint: String,
+    pub response: String,
+    #[serde(skip)]
+    pub pending: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Session {
+    #[serde(skip_serializing_if = "VecDeque::is_empty")]
+    pub receipts: VecDeque<MutationReceipt>,
     pub id: String,
     pub repos: Vec<SessionRepo>,
     pub threads: Vec<Thread>,
@@ -248,6 +259,7 @@ impl Session {
     /// `overview_version`.
     pub fn copy_from(&mut self, from: &Session) -> Copied {
         let Session {
+            receipts,
             id,
             repos,
             threads,
@@ -274,6 +286,7 @@ impl Session {
         if self.overview_version != *overview_version || self.overview.is_some() != overview.is_some() {
             self.overview.clone_from(overview);
         }
+        copy(&mut self.receipts, receipts);
         copy(&mut self.id, id);
         copy_each(&mut self.repos, repos);
         copy_each(&mut self.viewed, viewed);
@@ -487,9 +500,25 @@ impl Shared {
     }
 
     /// Queues a request for the UI thread and wakes it.
-    pub fn push_request(&self, r: UiRequest) {
-        self.requests.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+    pub fn push_request(&self, r: UiRequest) -> bool {
+        let mut queue = lock(&self.requests);
+        if matches!(r, UiRequest::Reload | UiRequest::Close) {
+            if queue.contains(&r) {
+                return true;
+            }
+        } else if queue.len() >= 64 {
+            return false;
+        }
+        queue.push(r);
+        drop(queue);
         self.notify();
+        true
+    }
+
+    pub fn take_controls(&self) -> Vec<UiRequest> {
+        lock(&self.requests)
+            .extract_if(.., |r| matches!(r, UiRequest::Reload | UiRequest::Close))
+            .collect()
     }
 
     /// The queued requests, oldest first, leaving the queue empty.
@@ -869,6 +898,23 @@ mod tests {
         });
         shared.push_request(UiRequest::Reload);
         assert_eq!(shared.take_requests()[1], UiRequest::Reload);
+    }
+
+    #[test]
+    fn controls_survive_a_full_queue_and_coalesce_while_loading() {
+        let shared = Shared::default();
+        for i in 0..64 {
+            assert!(shared.push_request(UiRequest::GotoThread(i.to_string())));
+        }
+        for _ in 0..1000 {
+            assert!(!shared.push_request(UiRequest::GotoThread("overflow".into())));
+            assert!(shared.push_request(UiRequest::Reload));
+            assert!(shared.push_request(UiRequest::Close));
+        }
+        assert_eq!(shared.take_controls(), [UiRequest::Reload, UiRequest::Close]);
+        let pending = shared.take_requests();
+        assert_eq!(pending.len(), 64);
+        assert_eq!(pending[63], UiRequest::GotoThread("63".into()));
     }
 
     const ROUND2: &str = include_str!("../../../fixtures/sessions/round2.json");

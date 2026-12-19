@@ -88,6 +88,16 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn tour_sidecar(path: &Path, bytes: &[u8]) -> bool {
+    if !path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".tour.json")) {
+        return false;
+    }
+    let Ok(serde_json::Value::Object(v)) = serde_json::from_slice(bytes) else {
+        return false;
+    };
+    !v.contains_key("id") && !v.contains_key("threads") && v.contains_key("stage") && v.contains_key("step") && v.contains_key("anchors")
+}
+
 pub struct SessionFile;
 
 impl SessionFile {
@@ -104,9 +114,18 @@ impl SessionFile {
         dir.join(format!("{}.json", sanitize(session_id)))
     }
 
+    pub fn legacy_tour(path: &Path) -> Option<Vec<u8>> {
+        let bytes = std::fs::read(path).ok()?;
+        tour_sidecar(path, &bytes).then_some(bytes)
+    }
+
     /// The session at `path`; a missing file is an empty session.
     pub fn load(path: &Path) -> io::Result<Session> {
         match std::fs::read(path) {
+            Ok(bytes) if tour_sidecar(path, &bytes) => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "legacy tour progress occupies this session name",
+            )),
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Session::default()),
             Err(e) => Err(e),
@@ -145,7 +164,19 @@ impl SessionFile {
                 .map_or(0, |d| d.as_millis());
             kept = path.with_extension(format!("json.{ms}.corrupt"));
         }
-        std::fs::rename(path, &kept)?;
+        let backup = match std::fs::read(Self::backup_path(path)) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(bytes) = backup.filter(|bytes| serde_json::from_slice::<Session>(bytes).is_ok()) {
+            let mut copy = std::fs::File::create_new(&kept)?;
+            std::io::copy(&mut std::fs::File::open(path)?, &mut copy)?;
+            copy.sync_all()?;
+            write_atomic(path, &bytes)?;
+        } else {
+            std::fs::rename(path, &kept)?;
+        }
         Ok(kept)
     }
 
@@ -227,16 +258,31 @@ fn keep_backup(path: &Path) {
 
 /// Writes `bytes` to a flushed temp file beside `path` and renames it over `path`.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace_file(path, bytes, |_| Ok(()))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WriteStep {
+    Write,
+    Sync,
+    Rename,
+}
+
+fn replace_file(path: &Path, bytes: &[u8], before: impl Fn(WriteStep) -> io::Result<()>) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = temp_beside(path);
     // Flushed before the rename: NTFS journals the rename, not the data, so a power cut could
     // otherwise leave the session file empty.
-    let written = std::fs::File::create(&tmp).and_then(|mut f| {
+    let mut f = std::fs::File::create_new(&tmp)?;
+    let written = (|| {
+        before(WriteStep::Write)?;
         std::io::Write::write_all(&mut f, bytes)?;
+        before(WriteStep::Sync)?;
         f.sync_all()
-    });
+    })();
+    drop(f);
     if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -244,7 +290,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Windows briefly locks a just-written file (antivirus, indexer) or a target another saver is replacing.
     let mut tries = 0;
     loop {
-        match std::fs::rename(&tmp, path) {
+        match before(WriteStep::Rename).and_then(|()| std::fs::rename(&tmp, path)) {
             Ok(()) => return Ok(()),
             Err(e) if tries < 20 && matches!(e.raw_os_error(), Some(5 | 32)) => {
                 tries += 1;
@@ -276,7 +322,7 @@ pub fn sanitize(id: &str) -> String {
 
 enum Msg {
     Wake,
-    Flush(Sender<()>),
+    Flush(Sender<io::Result<()>>),
 }
 
 /// Background session saver. Dropping it flushes pending changes.
@@ -284,6 +330,7 @@ pub struct Autosave {
     tx: Option<SyncSender<Msg>>,
     due: Arc<Mutex<Due>>,
     worker: Option<JoinHandle<()>>,
+    notice: Arc<Mutex<Option<String>>>,
 }
 
 /// When the next save is due, from what is pending: `debounce` after the last touch, at most
@@ -333,20 +380,22 @@ pub fn autosave(shared: Arc<Shared>, path: PathBuf, debounce: Duration) -> Autos
     let (tx, rx) = mpsc::sync_channel::<Msg>(1);
     let due = Arc::new(Mutex::new(Due::default()));
     let pending = due.clone();
+    let notice = Arc::new(Mutex::new(None));
+    let report = notice.clone();
     let worker = std::thread::Builder::new()
         .name("rain-autosave".into())
         .spawn(move || {
             // Serialised under the lock and written after it, so the window never waits on the
             // disk; snapshot order keeps an older one from landing after a newer one.
             let save = || {
-                let snap = SessionFile::snapshot(&path, &shared.lock());
-                if let Err(e) = snap.and_then(Snapshot::write) {
-                    eprintln!("Rain: saving {} failed: {e}", path.display());
-                }
+                let snap = SessionFile::snapshot(&path, &shared.lock())?;
+                snap.write()
             };
             let schedule = || pending.lock().unwrap_or_else(|e| e.into_inner());
+            let mut failures = 0usize;
+            let mut retry = None;
             loop {
-                let deadline = schedule().at(debounce);
+                let deadline = schedule().at(debounce).into_iter().chain(retry).min();
                 let msg = match deadline {
                     Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
                     None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -356,13 +405,40 @@ pub fn autosave(shared: Arc<Shared>, path: PathBuf, debounce: Duration) -> Autos
                 }
                 // Claim before locking the session so edits during a write start a new batch.
                 let force = !matches!(msg, Err(RecvTimeoutError::Timeout));
-                let dirty = schedule().take(Instant::now(), debounce, force);
-                if dirty {
-                    save();
-                }
+                let now = Instant::now();
+                let retrying = (force && failures > 0) || retry.is_some_and(|at| now >= at);
+                let dirty = schedule().take(now, debounce, force || retrying);
+                let result = if dirty || retrying {
+                    let result = save();
+                    let was_failed = failures != 0;
+                    retry = None;
+                    if let Err(e) = &result {
+                        eprintln!("Rain: saving {} failed: {e}", path.display());
+                        if dirty {
+                            failures = 0;
+                        }
+                        if let Some(ms) = [250, 1000, 4000].get(failures) {
+                            retry = Some(Instant::now() + Duration::from_millis(*ms));
+                        }
+                        failures += 1;
+                    } else {
+                        failures = 0;
+                    }
+                    if was_failed != result.is_err() {
+                        let message = match &result {
+                            Err(e) => format!("Session not saved ({e}). Keep this window open while you fix storage."),
+                            Ok(()) => "Session saved again".to_owned(),
+                        };
+                        *report.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
+                        shared.notify();
+                    }
+                    result
+                } else {
+                    Ok(())
+                };
                 match msg {
                     Ok(Msg::Flush(done)) => {
-                        let _ = done.send(());
+                        let _ = done.send(result);
                     }
                     Err(RecvTimeoutError::Disconnected) => return,
                     _ => {}
@@ -370,7 +446,12 @@ pub fn autosave(shared: Arc<Shared>, path: PathBuf, debounce: Duration) -> Autos
             }
         })
         .ok();
-    Autosave { tx: Some(tx), due, worker }
+    Autosave {
+        tx: Some(tx),
+        due,
+        worker,
+        notice,
+    }
 }
 
 impl Autosave {
@@ -399,12 +480,24 @@ impl Autosave {
 
     /// Saves now if anything is pending, and waits for the write.
     pub fn flush(&self) {
-        let (done, wait) = mpsc::channel();
-        if let Some(tx) = &self.tx
-            && tx.send(Msg::Flush(done)).is_ok()
-        {
-            let _ = wait.recv();
+        if let Err(e) = self.try_flush() {
+            eprintln!("Rain: could not flush session: {e}");
         }
+    }
+
+    pub fn take_notice(&self) -> Option<String> {
+        self.notice.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    pub fn try_flush(&self) -> io::Result<()> {
+        let unavailable = || io::Error::new(io::ErrorKind::BrokenPipe, "autosave worker stopped");
+        let (done, wait) = mpsc::channel();
+        self.tx
+            .as_ref()
+            .ok_or_else(unavailable)?
+            .send(Msg::Flush(done))
+            .map_err(|_| unavailable())?;
+        wait.recv().map_err(|_| unavailable())?
     }
 }
 
@@ -422,12 +515,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn failed_replacement_preserves_the_previous_session_and_removes_temp_files() {
+        let dir = scratch("faults");
+        let path = dir.join("s.json");
+        SessionFile::save(&path, &version(1)).unwrap();
+        for fail in [WriteStep::Write, WriteStep::Sync, WriteStep::Rename] {
+            let result = replace_file(&path, b"new", |step| {
+                if step == fail {
+                    Err(io::Error::other("disk unavailable"))
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(result.is_err());
+            assert_eq!(SessionFile::load(&path).unwrap(), version(1));
+            assert_eq!(names(&dir), ["s.json"]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_flush_is_observable_and_retries_the_latest_state() {
+        let dir = scratch("retry");
+        let blocked = dir.join("blocked");
+        std::fs::write(&blocked, b"file").unwrap();
+        let path = blocked.join("s.json");
+        let shared = Arc::new(Shared::new(version(1)));
+        let (wake, rx) = mpsc::channel();
+        shared.set_wake(move || {
+            let _ = wake.send(());
+        });
+        let saver = autosave(shared.clone(), path.clone(), Duration::from_secs(60));
+        saver.touch();
+        assert!(saver.try_flush().is_err());
+        rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(saver.take_notice().unwrap().contains("not saved"));
+        *shared.lock() = version(2);
+        std::fs::remove_file(&blocked).unwrap();
+        rx.recv_timeout(Duration::from_secs(7)).unwrap();
+        assert_eq!(SessionFile::load(&path).unwrap(), version(2));
+        assert!(saver.take_notice().unwrap().contains("saved again"));
+        saver.try_flush().unwrap();
+        drop(saver);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn stalled_saver_keeps_one_wake_for_a_burst() {
         let (tx, rx) = mpsc::sync_channel(1);
         let saver = Autosave {
             tx: Some(tx),
             due: Arc::default(),
             worker: None,
+            notice: Arc::default(),
         };
         for _ in 0..50_000 {
             saver.touch_later();
@@ -617,6 +757,11 @@ mod tests {
 
         let kept = SessionFile::set_aside(&path).unwrap();
         assert_eq!(kept, dir.join("s.json.corrupt"));
+        assert_eq!(
+            SessionFile::load(&path).unwrap(),
+            version(1),
+            "safe even if interrupted before the next save"
+        );
         assert_eq!(
             SessionFile::backup_notice(&path, Some(&kept)),
             "s.json was unreadable: opened the save before it; the unreadable file is kept as s.json.corrupt"

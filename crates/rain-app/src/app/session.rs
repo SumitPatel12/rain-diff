@@ -38,7 +38,7 @@ impl App {
         true
     }
 
-    fn reload_overview_from_session(&mut self) {
+    pub(super) fn reload_overview_from_session(&mut self) {
         let Some(doc) = &self.mirror.overview else { return };
         let Ok(v) = serde_json::to_value(doc) else { return };
         match rain_overview::load_value(v) {

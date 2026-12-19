@@ -791,6 +791,7 @@ dependencies = [
  "rain-git",
  "rain-lab",
  "rain-overview",
+ "rain-server",
  "rain-syntax",
  "rain-tree",
  "rain-triage",
@@ -914,6 +915,7 @@ dependencies = [
 name = "rain-server"
 version = "0.1.3"
 dependencies = [
+ "blake3",
  "rain-comments",
  "rain-core",
  "rain-overview",
