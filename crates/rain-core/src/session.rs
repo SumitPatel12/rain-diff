@@ -1,9 +1,8 @@
-//! A review session: threads, viewed files, drafts and the overview, shared between the UI
-//! thread and the HTTP routes.
+//! Review state shared by the window and HTTP routes.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -422,6 +421,25 @@ struct EventRing {
     buf: VecDeque<Event>,
 }
 
+/// One read of the ring. The head includes events excluded by the filter.
+pub struct EventBatch {
+    pub head: u64,
+    pub gap: bool,
+    pub events: Vec<Event>,
+}
+
+impl EventRing {
+    fn floor(&self) -> u64 {
+        self.seq - self.buf.len() as u64
+    }
+
+    fn after(&self, since: u64) -> impl Iterator<Item = &Event> {
+        let floor = self.floor();
+        let offset = since.clamp(floor, self.seq) - floor;
+        self.buf.range(offset as usize..)
+    }
+}
+
 /// `(repo, path, anchor)` → the anchored text of the loaded diff.
 pub type ExcerptSource = Box<dyn Fn(&str, &str, &Anchor) -> Option<CodeSnapshot> + Send + Sync>;
 /// A brief → the `check` object of `GET /api/brief`.
@@ -522,8 +540,7 @@ impl Shared {
         self.changed.notify_all();
     }
 
-    /// Blocks until the session `version` is above `since` or `timeout` passes; the session as
-    /// it is then (locked), and whether the version moved past `since`.
+    /// Waits up to `timeout`, returning the locked session and whether its version passed `since`.
     pub fn wait_change(&self, since: u64, timeout: Duration) -> (MutexGuard<'_, Session>, bool) {
         let (s, _) = self
             .changed
@@ -533,16 +550,16 @@ impl Shared {
         (s, moved)
     }
 
-    /// Appends `e` with the next `seq` (overwriting the one given), drops the oldest past
-    /// [`EVENT_RING_CAP`], wakes [`Shared::wait_events`] callers and returns the seq.
+    /// Assigns and returns the next sequence, evicts at [`EVENT_RING_CAP`] and wakes waiting readers.
     pub fn push_event(&self, mut e: Event) -> u64 {
         let mut ring = lock(&self.events);
-        ring.seq += 1;
+        ring.seq = ring.seq.checked_add(1).expect("event sequence exhausted");
         e.seq = ring.seq;
-        ring.buf.push_back(e);
-        while ring.buf.len() > EVENT_RING_CAP {
+        if ring.buf.len() == EVENT_RING_CAP {
             ring.buf.pop_front();
         }
+        ring.buf.push_back(e);
+        debug_assert_eq!(ring.buf.front().unwrap().seq, ring.floor() + 1);
         let seq = ring.seq;
         drop(ring);
         self.event_added.notify_all();
@@ -556,27 +573,42 @@ impl Shared {
 
     /// Some event after `since` has dropped off the ring, so a reader resuming there missed it.
     pub fn events_lost_since(&self, since: u64) -> bool {
-        lock(&self.events).buf.front().is_some_and(|e| e.seq > since + 1)
+        since < lock(&self.events).floor()
     }
 
     /// Events after `since` whose kind is in `kinds` (every kind when empty), oldest first.
     pub fn events_since(&self, since: u64, kinds: &[EventKind]) -> Vec<Event> {
         lock(&self.events)
-            .buf
-            .iter()
-            .filter(|e| e.seq > since && (kinds.is_empty() || kinds.contains(&e.kind)))
+            .after(since)
+            .filter(|e| kinds.is_empty() || kinds.contains(&e.kind))
             .cloned()
             .collect()
     }
 
     /// Blocks until an event after `since` matches `keep` or `timeout` passes; the matches.
     pub fn wait_events(&self, since: u64, timeout: Duration, keep: impl Fn(&Event) -> bool) -> Vec<Event> {
-        let pick = |r: &EventRing| -> Vec<Event> { r.buf.iter().filter(|e| e.seq > since && keep(e)).cloned().collect() };
-        let (ring, _) = self
-            .event_added
-            .wait_timeout_while(lock(&self.events), timeout, |r| pick(r).is_empty())
-            .unwrap_or_else(|e| e.into_inner());
-        pick(&ring)
+        self.poll_events(since, timeout, keep).events
+    }
+
+    /// Reads matches, head and gap together. Use a zero timeout for a snapshot.
+    /// The filter runs under the ring lock and must stay stable for the duration of the poll.
+    pub fn poll_events(&self, since: u64, timeout: Duration, keep: impl Fn(&Event) -> bool) -> EventBatch {
+        let start = Instant::now();
+        let mut cursor = since;
+        let mut ring = lock(&self.events);
+        loop {
+            let events: Vec<_> = ring.after(cursor).filter(|e| keep(e)).cloned().collect();
+            let remaining = timeout.saturating_sub(start.elapsed());
+            if !events.is_empty() || remaining.is_zero() {
+                return EventBatch {
+                    head: ring.seq,
+                    gap: since < ring.floor(),
+                    events,
+                };
+            }
+            cursor = cursor.max(ring.seq);
+            (ring, _) = self.event_added.wait_timeout(ring, remaining).unwrap_or_else(|e| e.into_inner());
+        }
     }
 
     /// The window installs a reader of its loaded diff, so imports can snapshot at post time.
@@ -934,6 +966,42 @@ mod tests {
         assert!(!shared.events_lost_since(3) && !shared.events_lost_since(600));
         let v = serde_json::to_value(&all[0]).unwrap();
         assert_eq!(v, serde_json::json!({"seq":4,"at":"","kind":"viewed"}));
+    }
+
+    #[test]
+    fn event_batches_match_a_linear_log_across_wraps() {
+        let shared = Shared::default();
+        let cap = EVENT_RING_CAP as u64;
+        for head in 0..=4 * cap {
+            if head > 0 {
+                let kind = if head % 7 == 0 { EventKind::Ask } else { EventKind::Viewed };
+                assert_eq!(shared.push_event(ev(kind, None)), head);
+            }
+            let floor = head.saturating_sub(cap);
+            for since in [floor.saturating_sub(1), floor, head.saturating_sub(3), head, u64::MAX] {
+                let batch = shared.poll_events(since, Duration::ZERO, |e| e.kind == EventKind::Ask);
+                assert_eq!(batch.head, head);
+                assert_eq!(batch.gap, since < floor);
+                assert_eq!(shared.events_lost_since(since), batch.gap);
+                let expected = (floor + 1..=head).filter(|&seq| seq > since && seq % 7 == 0);
+                assert!(batch.events.iter().map(|e| e.seq).eq(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn a_poll_checks_each_new_event_once() {
+        let shared = Shared::default();
+        for _ in 0..EVENT_RING_CAP {
+            shared.push_event(Event::default());
+        }
+        let checks = std::cell::Cell::new(0);
+        let events = shared.wait_events(shared.event_seq() - 3, Duration::from_secs(1), |_| {
+            checks.set(checks.get() + 1);
+            true
+        });
+        assert_eq!(events.len(), 3);
+        assert_eq!(checks.get(), 3);
     }
 
     #[test]

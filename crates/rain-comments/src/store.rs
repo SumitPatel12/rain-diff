@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -275,17 +275,14 @@ pub fn sanitize(id: &str) -> String {
 }
 
 enum Msg {
-    Touch,
-    /// A change that can wait [`Autosave::LATER`] (the reading place).
-    TouchLater,
+    Wake,
     Flush(Sender<()>),
 }
 
-/// Saves the shared session to its file `debounce` after the last [`Autosave::touch`] (at most
-/// five debounces after the first unsaved one), on its own thread. Dropping it saves any pending
-/// change.
+/// Background session saver. Dropping it flushes pending changes.
 pub struct Autosave {
-    tx: Option<Sender<Msg>>,
+    tx: Option<SyncSender<Msg>>,
+    due: Arc<Mutex<Due>>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -299,6 +296,26 @@ struct Due {
 }
 
 impl Due {
+    // Only the first change of each kind can move the deadline earlier.
+    fn touch(&mut self, now: Instant) -> bool {
+        self.dirty_since.get_or_insert(now);
+        self.touched.replace(now).is_none()
+    }
+
+    fn touch_later(&mut self, now: Instant) -> bool {
+        let first = self.later.is_none();
+        self.later.get_or_insert(now);
+        first
+    }
+
+    fn take(&mut self, now: Instant, debounce: Duration, force: bool) -> bool {
+        if self.at(debounce).is_some_and(|at| force || now >= at) {
+            *self = Self::default();
+            return true;
+        }
+        false
+    }
+
     fn at(&self, debounce: Duration) -> Option<Instant> {
         let soon = self
             .touched
@@ -313,7 +330,9 @@ impl Due {
 
 /// Starts a debounced saver of `shared` to `path`. Call [`Autosave::touch`] after each change.
 pub fn autosave(shared: Arc<Shared>, path: PathBuf, debounce: Duration) -> Autosave {
-    let (tx, rx) = mpsc::channel::<Msg>();
+    let (tx, rx) = mpsc::sync_channel::<Msg>(1);
+    let due = Arc::new(Mutex::new(Due::default()));
+    let pending = due.clone();
     let worker = std::thread::Builder::new()
         .name("rain-autosave".into())
         .spawn(move || {
@@ -325,44 +344,33 @@ pub fn autosave(shared: Arc<Shared>, path: PathBuf, debounce: Duration) -> Autos
                     eprintln!("Rain: saving {} failed: {e}", path.display());
                 }
             };
-            let mut due = Due::default();
+            let schedule = || pending.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                let msg = match due.at(debounce) {
+                let deadline = schedule().at(debounce);
+                let msg = match deadline {
                     Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
                     None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 };
-                let pending = due.at(debounce).is_some();
+                if matches!(msg, Ok(Msg::Wake)) {
+                    continue;
+                }
+                // Claim before locking the session so edits during a write start a new batch.
+                let force = !matches!(msg, Err(RecvTimeoutError::Timeout));
+                let dirty = schedule().take(Instant::now(), debounce, force);
+                if dirty {
+                    save();
+                }
                 match msg {
-                    Ok(Msg::Touch) => {
-                        let now = Instant::now();
-                        due.dirty_since.get_or_insert(now);
-                        due.touched = Some(now);
-                    }
-                    Ok(Msg::TouchLater) => {
-                        due.later.get_or_insert_with(Instant::now);
-                    }
                     Ok(Msg::Flush(done)) => {
-                        if pending {
-                            save();
-                        }
-                        due = Due::default();
                         let _ = done.send(());
                     }
-                    Err(RecvTimeoutError::Timeout) => {
-                        save();
-                        due = Due::default();
-                    }
-                    Err(RecvTimeoutError::Disconnected) => {
-                        if pending {
-                            save();
-                        }
-                        return;
-                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
+                    _ => {}
                 }
             }
         })
         .ok();
-    Autosave { tx: Some(tx), worker }
+    Autosave { tx: Some(tx), due, worker }
 }
 
 impl Autosave {
@@ -370,16 +378,22 @@ impl Autosave {
     pub const LATER: Duration = Duration::from_secs(2);
 
     pub fn touch(&self) {
-        if let Some(tx) = &self.tx {
-            let _ = tx.send(Msg::Touch);
-        }
+        self.schedule(Due::touch);
     }
 
     /// A change that can ride along with the next save, or wait [`Autosave::LATER`] for its own:
     /// moving through the code saves the place once every couple of seconds at most.
     pub fn touch_later(&self) {
-        if let Some(tx) = &self.tx {
-            let _ = tx.send(Msg::TouchLater);
+        self.schedule(Due::touch_later);
+    }
+
+    fn schedule(&self, update: fn(&mut Due, Instant) -> bool) {
+        let mut due = self.due.lock().unwrap_or_else(|e| e.into_inner());
+        if update(&mut due, Instant::now())
+            && let Some(tx) = &self.tx
+        {
+            // A full slot already guarantees a wake. Flush uses a blocking send instead.
+            let _ = tx.try_send(Msg::Wake);
         }
     }
 
@@ -406,6 +420,81 @@ impl Drop for Autosave {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stalled_saver_keeps_one_wake_for_a_burst() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let saver = Autosave {
+            tx: Some(tx),
+            due: Arc::default(),
+            worker: None,
+        };
+        for _ in 0..50_000 {
+            saver.touch_later();
+            saver.touch();
+        }
+        assert!(matches!(rx.try_recv(), Ok(Msg::Wake)));
+        assert!(rx.try_recv().is_err());
+        let mut due = saver.due.lock().unwrap();
+        assert!(due.later.is_some() && due.touched.is_some());
+        assert!(due.take(Instant::now(), Duration::from_secs(60), true));
+        assert!(due.at(Duration::ZERO).is_none());
+    }
+
+    #[test]
+    fn simulated_autosave_matches_a_log_of_unsaved_edits() {
+        for seed in 1..=32u64 {
+            let mut rng = seed;
+            let mut now = Instant::now();
+            let debounce = Duration::from_millis(25 * seed);
+            let mut due = Due::default();
+            let mut edits = Vec::new();
+            let mut places = Vec::new();
+            let mut wake = false;
+            let mut sleeping_until = None;
+            let mut expected: Option<Instant> = None;
+            for step in 0..4096 {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                now += Duration::from_millis((rng >> 8) % 100);
+                let action = rng % 10;
+                match action {
+                    0..=3 => {
+                        edits.push(now);
+                        wake |= due.touch(now);
+                    }
+                    4..=6 => {
+                        places.push(now);
+                        wake |= due.touch_later(now);
+                    }
+                    _ => {
+                        let force = action == 9 && rng & 0x80 != 0;
+                        if force || wake || sleeping_until.is_some_and(|at| now >= at) {
+                            let save = expected.is_some_and(|at| force || now >= at);
+                            assert_eq!(due.take(now, debounce, force), save, "seed {seed}, step {step}");
+                            if save {
+                                edits.clear();
+                                places.clear();
+                            }
+                            sleeping_until = due.at(debounce);
+                            wake = false;
+                        }
+                    }
+                }
+                expected = edits
+                    .first()
+                    .map(|first| (*first + 5 * debounce).min(*edits.last().unwrap() + debounce))
+                    .into_iter()
+                    .chain(places.first().map(|first| *first + Autosave::LATER))
+                    .min();
+                assert_eq!(due.at(debounce), expected, "seed {seed}, step {step}");
+                if !wake && let Some(at) = expected {
+                    assert!(sleeping_until.is_some_and(|t| t <= at), "lost wake at seed {seed}, step {step}");
+                }
+            }
+        }
+    }
 
     fn env<'a>(vars: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
         move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| OsString::from(v))

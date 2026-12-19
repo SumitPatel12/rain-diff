@@ -117,30 +117,36 @@ fn typed(ctx: &Ctx, r: &Req, kinds: &str) -> Reply {
                 .is_none_or(|a| !e.author.as_deref().is_some_and(|by| by.trim().eq_ignore_ascii_case(a)))
     };
     let deadline = Instant::now() + Duration::from_secs(timeout);
-    let (seq, events) = loop {
+    let batch = loop {
         if agent {
             presence::heartbeat(ctx);
         }
-        let mark = ctx.shared.event_seq();
         let slice = SLICE.min(deadline.saturating_duration_since(Instant::now()));
-        let events = ctx.shared.wait_events(since, slice, keep);
-        if let Some(last) = events.last() {
-            break (last.seq, events);
-        }
-        if Instant::now() >= deadline {
-            break (mark.max(since), events);
+        let batch = ctx.shared.poll_events(since, slice, keep);
+        if !batch.events.is_empty() || Instant::now() >= deadline {
+            break batch;
         }
     };
+    let seq = batch.events.last().map_or(batch.head.max(since), |e| e.seq);
     let version = ctx.shared.lock().version;
+    #[derive(serde::Serialize)]
+    struct TypedReply {
+        version: u64,
+        seq: u64,
+        changed: bool,
+        gap: bool,
+        events: Vec<Event>,
+        presence: Value,
+    }
     value(
         200,
-        &json!({
-            "version": version,
-            "seq": seq,
-            "changed": !events.is_empty(),
-            "gap": ctx.shared.events_lost_since(since),
-            "events": events,
-            "presence": presence::view(ctx),
-        }),
+        &TypedReply {
+            version,
+            seq,
+            changed: !batch.events.is_empty(),
+            gap: batch.gap,
+            events: batch.events,
+            presence: presence::view(ctx),
+        },
     )
 }

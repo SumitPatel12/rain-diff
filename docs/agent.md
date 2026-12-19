@@ -408,7 +408,9 @@ Map threads follow the node id, then its label (`moved(label)`); note threads fo
   `"changed":false`; keep its `seq`); exit 1 on errors.
 - HTTP: `GET /api/events?kinds=reply,ask[&since=<seq>][&for=agent][&author=claude][&timeout=]` →
   `{"version","seq","changed","gap","events":[{"seq","at","kind","author"?,"thread"?,"data"?}],"presence"}`.
-  `"gap":true` means events after `since` fell off the ring: run `rain next` (§6.4) before going on.
+  A reply with matches returns the last matching `seq`. On timeout the cursor advances through
+  the events checked by that filter and never moves backwards. Keep a separate cursor per filter.
+  `"gap":true` means events after `since` fell off the ring. Run `rain next` (§6.4) before going on.
   `--format text`: `seq N: K event(s)`, then `#<seq> <kind> <thread> by <author> <data>` per line.
 
 Loop:

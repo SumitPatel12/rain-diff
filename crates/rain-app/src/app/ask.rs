@@ -204,19 +204,13 @@ impl App {
                 changed |= self.resume_waiting(now);
             }
         }
-        // Head first, then the events up to it, then the session: imports change the session
-        // before they push their events, so every thread an event names is in the mirror.
-        let head = self.shared.event_seq();
-        let asks: Vec<_> = self
-            .shared
-            .events_since(self.ask.seq, &[EventKind::Ask])
-            .into_iter()
-            .filter(|e| e.seq <= head)
-            .collect();
-        self.ask.seq = self.ask.seq.max(head);
+        // Imports update the session before publishing events. Read the batch before
+        // syncing so every thread it names is in the mirror.
+        let asks = self.shared.poll_events(self.ask.seq, Duration::ZERO, |e| e.kind == EventKind::Ask);
+        self.ask.seq = self.ask.seq.max(asks.head);
         changed |= self.sync_session();
-        for e in asks {
-            let Some(id) = e.thread.clone() else { continue };
+        for e in asks.events {
+            let Some(id) = e.thread else { continue };
             let question = e.data.get("question").and_then(|q| q.as_str()).unwrap_or_default().to_owned();
             changed |= self.take_ask(&id, question, now);
         }

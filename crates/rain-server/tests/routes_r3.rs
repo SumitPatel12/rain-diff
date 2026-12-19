@@ -214,6 +214,29 @@ fn typed_events_wake_on_a_user_reply_but_not_on_claudes_own() {
 }
 
 #[test]
+fn typed_poll_resumes_at_the_last_match_or_the_scanned_head() {
+    let t = serve(ServerOptions::default());
+    let matched = t.shared.push_event(rain_core::Event {
+        kind: rain_core::EventKind::Ask,
+        ..Default::default()
+    });
+    let head = t.shared.push_event(rain_core::Event {
+        kind: rain_core::EventKind::Viewed,
+        ..Default::default()
+    });
+    let (_, first) = t.get("/api/events?kinds=ask&since=0&timeout=0");
+    assert_eq!(first["seq"], matched);
+    let (_, empty) = t.get(&format!("/api/events?kinds=ask&since={matched}&timeout=0"));
+    assert_eq!(empty["seq"], head);
+    assert_eq!(empty["changed"], false);
+    let (status, future) = t.get(&format!("/api/events?kinds=&since={}&timeout=0", u64::MAX));
+    assert_eq!(status, 200);
+    assert_eq!(future["seq"], u64::MAX);
+    assert_eq!(future["gap"], false);
+    assert_eq!(future["events"], json!([]));
+}
+
+#[test]
 fn typed_events_report_a_gap_once_the_ring_dropped_some() {
     let t = serve(ServerOptions::default());
     t.import();
