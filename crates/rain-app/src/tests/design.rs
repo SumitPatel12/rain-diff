@@ -311,3 +311,45 @@ fn manual_guides_preview_place_and_scroll_in_window_points() {
     );
     assert!(!has_label(&rt, "Y 130 pt") && !has_label(&rt, "Y 181 pt"));
 }
+
+#[test]
+fn manual_rectangles_show_live_size_and_support_edit_cancel_and_reset() {
+    let mut rt = runtime(app(story(), true));
+    inspect(&mut rt, 300., 220.);
+    typed(&mut rt, "rsb");
+    rt.pointer_down(211., 163.);
+    rt.frame(0.);
+    rt.pointer_move(101., 109.);
+    presented(&mut rt);
+    assert!(has_label(&rt, "(100, 108) · 112 × 56 pt"));
+    rt.pointer_up(101., 109.);
+    presented(&mut rt);
+    draw_mark(&mut rt, [150., 130.], [170., 150.]);
+    let moved = "(120, 128) · 112 × 56 pt";
+    assert!(has_label(&rt, moved));
+
+    rt.pointer_down(232., 184.);
+    rt.frame(0.);
+    rt.pointer_move(257., 208.);
+    presented(&mut rt);
+    assert!(has_label(&rt, "(120, 128) · 136 × 80 pt"));
+    press(&mut rt, Key::Escape, Mods::default());
+    rt.pointer_up(257., 208.);
+    presented(&mut rt);
+    assert!(has_label(&rt, moved) && has_label(&rt, "Measure"));
+    draw_mark(&mut rt, [232., 184.], [257., 208.]);
+    assert!(has_label(&rt, "(120, 128) · 136 × 80 pt"));
+    draw_mark(&mut rt, [370., 306.], [440., 393.]);
+    assert!(has_label(&rt, "(372, 308) · 68 × 84 pt"));
+    typed(&mut rt, "h");
+    draw_mark(&mut rt, [400., 350.], [400., 350.]);
+    assert!(has_label(&rt, "Y 352 pt") && has_label(&rt, "(372, 308) · 68 × 84 pt"));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(has_label(&rt, "Design") && has_label(&rt, "(372, 308) · 68 × 84 pt"));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!rt.state.design.enabled);
+
+    inspect(&mut rt, 300., 220.);
+    typed(&mut rt, "r");
+    assert!(!has_label(&rt, "(372, 308) · 68 × 84 pt"));
+}

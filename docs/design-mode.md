@@ -5,7 +5,7 @@ Design Mode is a development tool and is left out of ordinary builds. Build Rain
 
 Press **Cmd+Option+I** on macOS or **Ctrl+Alt+I** elsewhere in the main, Peek or Intent window.
 In the main window you can also choose **Toggle Design Mode** in the command palette.
-Each window starts with Design Mode off and keeps its own selection and guides.
+Each window starts with Design Mode off and keeps its own selection and marks.
 
 Try hovering over a filename in Changes. Follow the blue lines to see what else shares its edges.
 Click to pin it, then hold Option or Alt and point at the next filename. Look for a zero left
@@ -14,7 +14,7 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | Control | Action |
 |---|---|
 | Cmd+Option+I / Ctrl+Alt+I | Enter or leave immediately |
-| I / H / V | Choose Inspect, Horizontal Guide or Vertical Guide |
+| I / H / V / R | Choose Inspect, Horizontal Guide, Vertical Guide or Rectangle |
 | Hover | Inspect the element under the pointer |
 | Click | Pin or replace the selection |
 | Option / Alt + hover | Compare with the pin |
@@ -31,7 +31,7 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | Esc | Cancel a drag, return to Inspect, clear the pin or leave Design Mode |
 
 While paused, clicks **perform their usual actions**. If an editor takes Space, use the
-activation shortcut to leave. Closing Design Mode clears its guides and resets its display options.
+activation shortcut to leave. Closing Design Mode clears its marks and resets its display options.
 
 ## Measuring positions in the window
 
@@ -39,13 +39,16 @@ Press **H** or **V**, then point at the desired coordinate. Click to place a gui
 to adjust its position before release. The labels show X or Y coordinates and the distances
 between adjacent parallel guides. Drag a placed guide to move it.
 
-Hold Shift while starting a guide to place it over an existing one.
-Click a guide with its tool to select it. Arrow keys nudge it by one point,
+Press **R** and drag diagonally to draw a rectangle. The label gives its top-left origin and
+live width and height. Drag inside to move it, or drag an edge or corner to resize it.
+Hold Shift while starting a mark to draw on top of an existing one.
+
+Click a guide or rectangle with its tool to select it. Arrow keys nudge it by one point,
 or ten points with Shift.
-Press **Delete** or **Backspace** to remove the selection. Add **Shift** to remove all guides.
-Press **B** to show the grid and **S** to snap new guides and pointer edits to it.
-The guides stay at the same window coordinates while the content scrolls. Press **I** to
-inspect elements again with the guides still visible.
+Press **Delete** or **Backspace** to remove the selection. Add **Shift** to remove all marks.
+Press **B** to show the grid and **S** to snap new marks and pointer edits to it.
+The marks stay at the same window coordinates while the content scrolls. Press **I** to
+inspect elements again with the marks still visible.
 
 ## Reading the measurements
 

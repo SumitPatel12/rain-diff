@@ -85,6 +85,7 @@ impl Design {
                     b'i' => self.marks.set_tool(Tool::Inspect),
                     b'h' => self.marks.set_tool(Tool::Horizontal),
                     b'v' => self.marks.set_tool(Tool::Vertical),
+                    b'r' => self.marks.set_tool(Tool::Rectangle),
                     b's' => toggle(&mut self.marks.snap),
                     b'g' => toggle(&mut self.guides),
                     b'c' => toggle(&mut self.centers),

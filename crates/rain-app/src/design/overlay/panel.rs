@@ -78,6 +78,7 @@ pub(super) fn toolbar(d: &Design, [w, h]: [f32; 2]) -> (El, Rect) {
             ("I inspect", Tool::Inspect),
             ("H horizontal", Tool::Horizontal),
             ("V vertical", Tool::Vertical),
+            ("R rectangle", Tool::Rectangle),
         ] {
             tools = tools.child(hint(key, d.marks.tool == tool));
         }
