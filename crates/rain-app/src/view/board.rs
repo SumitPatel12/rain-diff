@@ -210,14 +210,16 @@ fn build_row(s: &App, i: usize, look: &RowLook) -> El {
 fn sub_header(s: &App, g: Group, l: &Listing, key: String, k: &Kit) -> El {
     let folded = s.sub_folded(g);
     let n = CHANGE_GROUPS.iter().position(|&x| x == g).map_or(0, |i| l.changes[i]);
-    let files: Vec<usize> = (0..s.keys.len()).filter(|&f| s.group_of(f) == g).collect();
-    let viewed = files.iter().filter(|&&f| s.is_viewed(f)).count();
     let name = change_title(g);
     let color = if g == Group::Must { k.c.danger.fg } else { k.c.text_muted };
     let count = if g == Group::Skim {
         n.to_string()
     } else {
-        format!("{viewed} of {} viewed", files.len())
+        // The filter narrows the listing count, but progress covers the whole group.
+        let (viewed, total) = (0..s.keys.len())
+            .filter(|&f| s.group_of(f) == g)
+            .fold((0, 0usize), |(viewed, total), f| (viewed + usize::from(s.is_viewed(f)), total + 1));
+        format!("{viewed} of {total} viewed")
     };
     let r = row()
         .key("sub")
@@ -587,16 +589,21 @@ fn filter_shows(s: &App, t: &Thread) -> bool {
     }
 }
 
-/// A row in the tray: `▸ Tests 2  [Accept 2]`.
-fn tray_group(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
+/// A folded file group or the Waiting on you heading in the tray.
+fn tray_header(s: &App, sec: u8, count: usize, acceptable: usize, k: &Kit) -> El {
     let folded = s.section_folded(sec);
     let title = sentence(section_title(sec));
+    let (unit, ink) = if sec == WAITING {
+        ("threads", k.c.warning.fg)
+    } else {
+        ("files", k.c.text_base)
+    };
     let mut h = k
         .interactive(
             row()
                 .key(format!("list-section-{sec}"))
                 .role("button")
-                .label(format!("{title}, {} files", l.shown[sec as usize]))
+                .label(format!("{title}, {count} {unit}"))
                 .expanded(!folded)
                 .w_full()
                 .h(group_height(s))
@@ -613,18 +620,13 @@ fn tray_group(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
             16.0,
             k.c.text_muted,
         ))
-        .child(text(title).font(TYPE.small).color(k.c.text_base).a11y_hidden())
-        .child(
-            text(l.shown[sec as usize].to_string())
-                .font(TYPE.small)
-                .color(k.c.text_faint)
-                .a11y_hidden(),
-        )
-        .child(el().grow(1.0).a11y_hidden());
-    if let Some(g) = section_group(sec)
-        && l.acceptable[sec as usize] > 0
-    {
-        h = h.child(accept_button(g, l.acceptable[sec as usize], k));
+        .child(text(title).font(TYPE.small).color(ink).a11y_hidden())
+        .child(text(count.to_string()).font(TYPE.small).color(k.c.text_faint).a11y_hidden());
+    if let Some(g) = section_group(sec) {
+        h = h.child(el().grow(1.0).a11y_hidden());
+        if acceptable > 0 {
+            h = h.child(accept_button(g, acceptable, k));
+        }
     }
     h
 }
@@ -668,14 +670,17 @@ fn tray(s: &App, look: &Look) -> Option<El> {
                 .role("group")
                 .label("Folded groups")
                 .w_full()
-                .children(listing.footer.iter().map(|&sec| tray_group(s, sec, &listing, k))),
+                .children(listing.footer.iter().map(|&sec| {
+                    let i = sec as usize;
+                    tray_header(s, sec, listing.shown[i], listing.acceptable[i], k)
+                })),
         );
     }
     if let Some(msg) = snack {
         c = c.child(row().w_full().px(6.0).py(4.0).child(messages::snackbar(
             "accept-snack",
             msg.to_owned(),
-            Some(("Undo", |s: &mut App, tx: &mut Tx| s.undo_accept(tx))),
+            ("Undo", App::undo_accept),
             crate::keys::tip("Undo the accept", Command::UndoAccept),
             k,
         )));
@@ -684,39 +689,9 @@ fn tray(s: &App, look: &Look) -> Option<El> {
         if !listing.footer.is_empty() || snack.is_some() {
             c = c.child(divider(&look.s));
         }
-        let folded = s.section_folded(WAITING);
-        c = c.child(
-            k.interactive(
-                row()
-                    .key(format!("list-section-{WAITING}"))
-                    .role("button")
-                    .label(format!("Waiting on you, {} threads", waiting.len()))
-                    .expanded(!folded)
-                    .w_full()
-                    .h(group_height(s))
-                    .pl(8.0)
-                    .pr(6.0)
-                    .gap(6.0)
-                    .items_center()
-                    .radius(radius::BUTTON)
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut App, _: &mut Tx| s.toggle_list_section(WAITING)),
-            )
-            .child(icons::draw(
-                if folded { &icons::CHEV_R } else { &icons::CHEV_D },
-                16.0,
-                k.c.text_muted,
-            ))
-            .child(
-                text(sentence(section_title(WAITING)))
-                    .font(TYPE.small)
-                    .color(k.c.warning.fg)
-                    .a11y_hidden(),
-            )
-            .child(text(waiting.len().to_string()).font(TYPE.small).color(k.c.text_faint).a11y_hidden()),
-        );
-        if !folded {
-            let rows: Vec<El> = waiting.into_iter().map(|t| waiting_row(s, t, k)).collect();
+        c = c.child(tray_header(s, WAITING, waiting.len(), 0, k));
+        if !s.section_folded(WAITING) {
+            let rows = waiting.into_iter().map(|t| waiting_row(s, t, k));
             c = c.child(
                 col()
                     .key("list-waiting")

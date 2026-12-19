@@ -439,7 +439,7 @@ fn board_timings() {
         a.toggle_changes_mode();
         let t = Instant::now();
         let l = a.listing();
-        build = build.max(t.elapsed().as_secs_f64() * 1e3);
+        build = build.max(ms(t));
         assert!(!l.rows.is_empty(), "{i}");
     }
     if a.board.folders {
@@ -453,7 +453,7 @@ fn board_timings() {
         let t = Instant::now();
         rt.wheel(x, y, 120.0);
         rt.frame(1.0 / 60.0);
-        worst = worst.max(t.elapsed().as_secs_f64() * 1e3);
+        worst = worst.max(ms(t));
     }
     println!(
         "l: {} files, {rows} rows, list build worst {build:.2} ms, scroll frame worst {worst:.2} ms",
@@ -551,6 +551,47 @@ fn folded_groups_and_their_accept_stay_in_view_and_the_changes_read_under_must_r
         text_of(&rt, "list-sub-must").contains("Must review") || rt.find("list-sub-review").is_some(),
         "the chips' words"
     );
+}
+
+#[test]
+fn filtering_changes_the_shown_count_but_keeps_group_progress() {
+    let mut a = groups_app();
+    for (i, item) in a.board.items.iter_mut().enumerate() {
+        item.group = match i {
+            0 | 1 => Group::Review,
+            2 | 3 => Group::Skim,
+            _ => Group::Tests,
+        };
+    }
+    for i in [0, 2] {
+        a.set_viewed(a.index_of(&a.board.items[i].key).unwrap(), true);
+    }
+    let mut rt = runtime(a);
+    let check = |rt: &Runtime<App>, n: usize| {
+        let elements = rt.elements();
+        for (name, count) in [("Review", "1 of 2 viewed".to_owned()), ("Skim", n.to_string())] {
+            let label = format!("{name}, {n} files, {count}");
+            let header = elements
+                .iter()
+                .position(|e| !e.exiting && e.key.as_deref() == Some("sub") && e.label.as_deref() == Some(label.as_str()))
+                .unwrap_or_else(|| panic!("missing header {label}"));
+            assert!(
+                elements
+                    .iter()
+                    .any(|e| e.parent == Some(header) && e.text.as_deref() == Some(count.as_str()))
+            );
+        }
+        assert!(rt.find("progress").is_none());
+    };
+    check(&rt, 2);
+    rt.update(|s, _| {
+        s.apply_filter(&TreeFilter {
+            unviewed_only: true,
+            ..Default::default()
+        })
+    });
+    settle(&mut rt);
+    check(&rt, 1);
 }
 
 #[test]
