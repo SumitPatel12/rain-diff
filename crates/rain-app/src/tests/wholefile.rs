@@ -561,3 +561,22 @@ fn split_shows_the_whole_file_too() {
     assert!(rt.state.diff.whole(a));
     assert_eq!(rows_of(&rt, a), 1 + 80, "the changed line pairs into one row");
 }
+
+#[test]
+fn row_estimates_and_the_scroll_offset_agree_after_jumping_over_unseen_files() {
+    let dir = many_repo(MANY);
+    let mut rt = unified(&dir);
+    for f in [36, 3, 21] {
+        on_file(&mut rt, f, 30);
+        let a = rt.state.active();
+        let (top, _) = rt.presented("diff/scroll").unwrap();
+        let drawn = cursor_on_screen(&rt) - top[1];
+        let (g, l) = a.cursor().unwrap();
+        let row = a.row_of_line(g, l).unwrap() as usize;
+        let estimated = a.row_y(row) - a.scroll_offset();
+        assert!(
+            (estimated - drawn).abs() <= 2.0,
+            "file {f}: the estimate puts the cursor {estimated} pt down, it is drawn {drawn} pt down"
+        );
+    }
+}

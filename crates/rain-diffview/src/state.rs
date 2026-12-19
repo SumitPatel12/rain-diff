@@ -2034,12 +2034,21 @@ impl DiffState {
     }
 
     fn estimate(&self, r: usize) -> f32 {
+        self.tall_estimate(r).unwrap_or(self.m.line)
+    }
+
+    pub(crate) fn tall_estimate(&self, r: usize) -> Option<f32> {
         match self.rows[r] {
-            Row::File(f) => header_h(&self.m, f as usize),
-            Row::Note(_) => self.m.note,
-            Row::Gap { .. } => self.m.gap,
-            _ => self.m.line,
+            Row::File(f) => Some(header_h(&self.m, f as usize)),
+            Row::Note(_) => Some(self.m.note),
+            Row::Gap { .. } => Some(self.m.gap),
+            _ => None,
         }
+    }
+
+    pub(crate) fn estimates_rev(&self) -> (u64, [u32; 4]) {
+        let m = &self.m;
+        (self.keys_rev, [m.line, m.header, m.note, m.gap].map(f32::to_bits))
     }
 
     /// The index in [`FileDiff::lines`] of line `n` of `side` of file `f`, when a hunk holds it.

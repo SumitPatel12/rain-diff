@@ -424,6 +424,11 @@ impl<S: 'static> DiffView<S> {
             .virtual_rows(count, v.look.m.line, keys(v.d.get.clone()), move |s: &S, i| build.row(s, i))
             .virtual_rows_version(st.keys_rev)
             .virtual_row_index(row_index(v.d.get.clone()))
+            .virtual_row_estimates({
+                let get = v.d.get.clone();
+                move |s: &S, i| get(s).tall_estimate(i)
+            })
+            .virtual_row_estimates_version(st.estimates_rev())
             // Deferred overscan adds a second commit per wheel step.
             .virtual_fill(rune::VirtualFill::Eager)
             // A quarter viewport between remounts: the scroll pass carries fewer offscreen rows.
