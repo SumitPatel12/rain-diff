@@ -136,11 +136,6 @@ stroked!(
     r#"<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8 2.5 14 13H2z"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8 6.5v3M8 11.3v.2"/>"#
 );
 stroked!(
-    INFO,
-    "info",
-    r#"<circle fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="8" cy="8" r="6"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8 7v4M8 5v.2"/>"#
-);
-stroked!(
     KBD,
     "kbd",
     r#"<rect fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" x="1.5" y="4" width="13" height="8" rx="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"/>"#

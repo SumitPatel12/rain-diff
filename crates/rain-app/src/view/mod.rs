@@ -356,10 +356,10 @@ fn ready(s: &App, k: &Kit, mut pane: El, cx: &mut Cx<App>) -> El {
             1 => String::new(),
             n => format!(" (+{} more)", n - 1),
         };
-        pane = pane.child(messages::inset_banner(
+        pane = pane.child(messages::banner(
             "overview-issues",
             format!("Overview not loaded: {}{more}", s.overview_issues[0]),
-            messages::Tone::Warning,
+            messages::Banner::InsetWarning,
             &[],
             k,
         ));

@@ -74,10 +74,10 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
     if let Some(d) = doc
         && let Some(stale) = stale_line(s, d)
     {
-        reading = reading.child(messages::inset_banner(
+        reading = reading.child(messages::banner(
             "brief-stale",
             stale,
-            messages::Tone::Warning,
+            messages::Banner::InsetWarning,
             &[("Refresh brief", |s: &mut App, tx: &mut Tx| s.refresh_brief(tx))],
             k,
         ));

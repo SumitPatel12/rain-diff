@@ -6,7 +6,7 @@ use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, SegmentedControl, TextArea};
 
 use super::icons;
-use super::messages::{self, Tone};
+use super::messages::{self, Banner};
 use super::ui::{Activate, outline, sr};
 use crate::app::{App, VERDICTS, verdict_label};
 use crate::theme::{TYPE, radius};
@@ -184,20 +184,19 @@ pub(super) fn reader_strips(s: &App, k: &Kit) -> Vec<El> {
         out.push(messages::banner(
             "reload-banner",
             st.message(),
-            Tone::Warning,
-            &[("Reload", |s: &mut App, tx: &mut Tx| s.reload_now(tx))],
+            Banner::Warning,
+            &[("Reload", App::reload_now)],
             k,
         ));
     }
     if let Some((msg, _)) = &s.reloader.toast {
         let show = s.reloader.counts.is_some_and(|c| c.moved + c.addressed + c.orphaned > 0);
-        let dismiss: messages::Action = ("Dismiss", |s: &mut App, tx: &mut Tx| s.dismiss_reload_toast(tx));
-        let actions: Vec<messages::Action> = if show {
-            vec![("Show", |s: &mut App, tx: &mut Tx| s.show_reload_changes(tx)), dismiss]
+        let actions: &[messages::Action] = if show {
+            &[("Show", App::show_reload_changes), ("Dismiss", App::dismiss_reload_toast)]
         } else {
-            vec![dismiss]
+            &[("Dismiss", App::dismiss_reload_toast)]
         };
-        out.push(messages::banner("reload-toast", msg.clone(), Tone::Success, &actions, k));
+        out.push(messages::banner("reload-toast", msg.clone(), Banner::Success, actions, k));
     }
     if let Some(r) = round_picker(s, k) {
         out.push(r);
