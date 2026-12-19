@@ -38,6 +38,9 @@ fn ids(v: &Value) -> Vec<String> {
 fn delete_resolves_keeps_history_and_hides_unless_all() {
     let t = serve(ServerOptions::default());
     t.import();
+    let (status, r) = t.send("DELETE", "/api/comments/missing", "");
+    assert_eq!(status, 404);
+    assert_eq!(r["error"], "Thread not found: missing");
     let (status, r) = t.send("DELETE", "/api/comments/t-old", "");
     assert_eq!(status, 200);
     assert_eq!(r, json!({ "success": true, "threadId": "t-old", "version": 2 }));
@@ -45,6 +48,7 @@ fn delete_resolves_keeps_history_and_hides_unless_all() {
     let old = s.threads.iter().find(|t| t.id == "t-old").unwrap();
     assert_eq!(old.state, ThreadState::Resolved);
     assert!(old.state_at.is_some());
+    assert_eq!(s.threads.iter().filter(|t| t.is_open()).count(), 2);
     drop(s);
 
     let (_, open) = t.get("/api/comments-json");
@@ -677,6 +681,11 @@ fn triage_reads_what_the_window_published() {
 fn review_rounds_post_list_and_get() {
     let t = serve(ServerOptions::default());
     t.import();
+    t.shared.lock().repos.push(SessionRepo {
+        id: "server".into(),
+        target: "abc1234def".into(),
+        ..SessionRepo::default()
+    });
     t.send(
         "POST",
         "/api/comments/t-line/state",
@@ -684,10 +693,22 @@ fn review_rounds_post_list_and_get() {
     );
     let (status, _) = t.send("POST", "/api/review", r#"{"summary":"x"}"#);
     assert_eq!(status, 400);
-    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"request-changes","summary":"Two blockers."}"#);
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"approve","target":7}"#);
+    assert_eq!(status, 400);
+    assert_eq!(r["error"], "Invalid review field: target");
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"approve","target":"0ld5ha"}"#);
+    assert_eq!(status, 409, "{r}");
+    assert!(t.shared.lock().rounds.is_empty());
+
+    let (status, r) = t.send(
+        "POST",
+        "/api/review",
+        r#"{"verdict":"request-changes","summary":"Two blockers.","target":"abc1234"}"#,
+    );
     assert_eq!((status, r["round"].clone()), (200, json!(1)));
     let (_, all) = t.get("/api/review");
     assert_eq!(all["round"], 2);
+    assert_eq!(all["rounds"].as_array().unwrap().len(), 1);
     assert_eq!(all["rounds"][0]["verdict"], "request-changes");
     let (status, one) = t.get("/api/review/1");
     assert_eq!(status, 200);
@@ -701,8 +722,14 @@ fn review_rounds_post_list_and_get() {
     assert_eq!(outcome["dismissReason"], "duplicate");
     let (status, _) = t.get("/api/review/7");
     assert_eq!(status, 404);
+
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"comment"}"#);
+    assert_eq!(status, 200, "target is optional");
+    assert_eq!(r["round"], 2);
     let (_, ev) = t.get("/api/events?kinds=submitted&since=0&timeout=0");
+    assert_eq!(ev["events"].as_array().unwrap().len(), 2);
     assert_eq!(ev["events"][0]["data"]["round"], 1);
+    assert_eq!(ev["events"][1]["data"]["round"], 2);
 }
 
 #[test]

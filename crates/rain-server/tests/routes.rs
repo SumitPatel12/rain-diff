@@ -201,20 +201,6 @@ fn repo_query_scopes_imports_and_reads() {
 }
 
 #[test]
-fn delete_resolves_or_404s() {
-    let t = serve(ServerOptions::default());
-    t.send("POST", "/api/comment-imports", &read("difit/import.json"));
-    let (status, r) = t.send("DELETE", "/api/comments/missing", "");
-    assert_eq!(status, 404);
-    assert_eq!(r["error"], "Thread not found: missing");
-    let (status, r) = t.send("DELETE", "/api/comments/t-old", "");
-    assert_eq!(status, 200);
-    assert_eq!(r["threadId"], "t-old");
-    assert_eq!(r["version"], 2);
-    assert_eq!(t.shared.lock().threads.iter().filter(|t| t.is_open()).count(), 2);
-}
-
-#[test]
 fn post_comments_merges_on_a_stale_base_version() {
     let t = serve(ServerOptions::default());
     t.send("POST", "/api/comment-imports", &read("difit/import.json"));
