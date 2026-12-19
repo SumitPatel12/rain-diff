@@ -125,6 +125,24 @@ fn the_state_filter_is_a_menu_that_picks_one_state() {
 }
 
 #[test]
+fn all_resets_both_the_chips_and_the_thread_state() {
+    let (mut rt, _, short) = two_comments();
+    let all = "conv-filter-all";
+    assert_eq!(info(&rt, all).label.as_deref(), Some("All"));
+    tap(&mut rt, "conv-filter-agent");
+    tap(&mut rt, "conv-filter-waiting");
+    rt.update(|s, _| s.conversation.filter.state = Some(rain_core::ThreadState::Resolved));
+    settle(&mut rt);
+    let card = format!("conv-{short}");
+    assert!(rt.find(&card).is_none());
+    tap(&mut rt, all);
+    assert!(rt.state.conversation.filter.is_empty());
+    assert!(rt.find(&card).is_some());
+    tap(&mut rt, all);
+    assert!(rt.state.conversation.filter.is_empty());
+}
+
+#[test]
 fn a_reply_chain_shows_whole_under_each_author_and_the_card_lines_up() {
     let (mut rt, _, short) = two_comments();
     let id = short.clone();
@@ -156,15 +174,37 @@ fn a_reply_chain_shows_whole_under_each_author_and_the_card_lines_up() {
 }
 
 #[test]
+fn folding_rounds_keeps_the_header_and_reopens_newest_first() {
+    let (mut rt, _, _) = two_comments();
+    rt.update(|s, _| {
+        s.mutate(|session| {
+            session
+                .rounds
+                .extend([1, 2].map(|n| rain_core::ReviewRound { n, ..Default::default() }));
+            session.bump_comments();
+        });
+    });
+    settle(&mut rt);
+    let header = "conv-section-rounds";
+    tap(&mut rt, header);
+    assert_eq!(info(&rt, header).label.as_deref(), Some("Show rounds"));
+    assert!(rt.find("conv-round-2").is_none());
+    tap(&mut rt, header);
+    assert!(rt.find("conv-round-2").unwrap().1 < rt.find("conv-round-1").unwrap().1);
+}
+
+#[test]
 fn every_section_header_folds_its_threads() {
     let (mut rt, long, _) = two_comments();
     let section = rt.state.conversation_section(crate::app::conversation::Section::Yours);
     assert!(section.iter().any(|t| t.id == long), "the comment is the user's");
-    let header = "conv-section-yours".to_owned();
-    assert_eq!(info(&rt, &header).role, "button");
+    let header = "conv-section-yours";
+    assert_eq!(info(&rt, header).role, "button");
+    assert_eq!(info(&rt, header).label.as_deref(), Some("Fold Yours"));
     assert!(rt.find(&format!("conv-{long}")).is_some());
-    tap(&mut rt, &header);
+    tap(&mut rt, header);
     assert!(rt.find(&format!("conv-{long}")).is_none(), "{header} folds");
-    tap(&mut rt, &header);
+    assert_eq!(info(&rt, header).label.as_deref(), Some("Show Yours"));
+    tap(&mut rt, header);
     assert!(rt.find(&format!("conv-{long}")).is_some(), "and opens again");
 }

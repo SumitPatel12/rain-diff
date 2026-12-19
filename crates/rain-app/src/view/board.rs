@@ -15,7 +15,7 @@ use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::icons;
-use super::ui::{Activate, Ghost, outline, sr};
+use super::ui::{Activate, Ghost, outline, sentence, sr};
 use super::{messages, muted};
 use crate::app::board::{CHANGE_GROUPS, CHANGES, Listing, Pick, Row, WAITING, change_title, section_group, section_of, section_title};
 use crate::app::{App, ME};
@@ -28,13 +28,6 @@ pub(crate) fn row_height(s: &App) -> f32 {
 
 fn group_height(s: &App) -> f32 {
     if s.settings.density == Density::Compact { 30.0 } else { 36.0 }
-}
-
-/// `CHANGES` as `Changes`, `WAITING ON YOU` as `Waiting on you`.
-fn sentence(title: &str) -> String {
-    let lower = title.to_lowercase();
-    let mut c = lower.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
 /// What a list row needs of the look, shared by the virtual rows.

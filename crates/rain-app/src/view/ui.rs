@@ -43,6 +43,13 @@ pub(crate) fn sr(k: &Kit) -> (Surfaces, Roles) {
     (surfaces_of(k), roles_of(k))
 }
 
+/// `CHANGES` as `Changes`, `WAITING ON YOU` as `Waiting on you`.
+pub(super) fn sentence(title: &str) -> String {
+    let lower = title.to_lowercase();
+    let mut c = lower.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
 /// A key cap: `Space`, `]`, `i` (11/16 faint on the well, hairline ring).
 pub(crate) fn kbd(t: impl Into<String>, k: &Kit) -> El {
     let s = surfaces_of(k);
