@@ -57,7 +57,7 @@ use crate::theme::Scheme;
 
 pub use ask::AskState;
 pub use board::BoardState;
-pub use brief::{ArtifactDraft, BriefState, ComposeMode};
+pub use brief::{ArtifactDraft, BriefState, ComposeMode, OverviewDepth};
 #[cfg(test)]
 pub use brief::{BRIEF_NUDGE_AFTER, NO_AGENT_FOR_BRIEF};
 pub use chapters::Subset;

@@ -44,6 +44,40 @@ pub struct ArtifactDraft {
     pub mode: ComposeMode,
 }
 
+/// How much of the review narrative is shown in the Overview.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverviewDepth {
+    #[default]
+    Brief,
+    Detailed,
+}
+
+impl OverviewDepth {
+    /// The two opening sections, with useful existing text for older briefs.
+    pub fn opening_sections(doc: &BriefDoc) -> [Option<&str>; 2] {
+        let outcome = doc
+            .plain_language
+            .as_ref()
+            .filter(|s| !s.text.trim().is_empty())
+            .or(doc.intent.as_ref());
+        let logic = doc
+            .core_logic
+            .as_ref()
+            .filter(|s| !s.text.trim().is_empty())
+            .map(|s| s.id.as_str())
+            .or_else(|| doc.how.first().map(|h| h.id.as_str()));
+        let outcome = outcome.map(|s| s.id.as_str());
+        if outcome.is_none() && logic.is_none() {
+            return [doc.sections().into_iter().next().map(|s| s.id), None];
+        }
+        [outcome, logic]
+    }
+
+    pub fn shows(self, doc: &BriefDoc, id: &str) -> bool {
+        self == Self::Detailed || Self::opening_sections(doc).contains(&Some(id))
+    }
+}
+
 #[derive(Default)]
 pub struct BriefState {
     /// The section `c` and `?` act on, while the reader's cursor and selection stay where they
@@ -51,6 +85,7 @@ pub struct BriefState {
     pub focus: Option<String>,
     focus_at: Option<ReaderSpot>,
     pub show_not_covered: bool,
+    pub depth: OverviewDepth,
     pub composer: Option<ArtifactDraft>,
     pub edit: TextEdit,
     pub facts: Facts,
@@ -100,6 +135,16 @@ fn shows(shown: &Shown, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
 }
 
 impl App {
+    pub fn set_overview_depth(&mut self, depth: OverviewDepth) {
+        if self.brief.depth != depth {
+            self.brief.depth = depth;
+            self.close_peek();
+            self.brief.hover_section = None;
+            self.brief.selection = None;
+            self.brief.menu = None;
+        }
+    }
+
     pub fn brief_doc(&self) -> Option<&BriefDoc> {
         self.mirror.brief.as_ref()
     }
@@ -298,7 +343,13 @@ impl App {
         let brief_visible = self.reader_tab() == ReaderTab::Overview;
         let still = self.brief.focus_at.as_ref() == Some(&self.reader_spot());
         match self.brief.focus.clone() {
-            Some(id) if still && brief_visible && self.brief_doc().is_some_and(|d| d.section(&id).is_some()) => {
+            Some(id)
+                if still
+                    && brief_visible
+                    && self
+                        .brief_doc()
+                        .is_some_and(|d| d.section(&id).is_some() && self.brief.depth.shows(d, &id)) =>
+            {
                 self.compose_on_section_selection(&id, mode);
                 true
             }
@@ -577,6 +628,7 @@ impl App {
             self.cancel_artifact();
         }
         self.set_reader_tab(ReaderTab::Overview);
+        self.set_overview_depth(OverviewDepth::Detailed);
         self.status.clear();
     }
 

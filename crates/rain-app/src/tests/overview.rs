@@ -7,7 +7,7 @@ use rain_core::command::Command;
 use rune::{Mods, Runtime};
 
 use super::*;
-use crate::app::{ComposeMode, ReaderTab};
+use crate::app::{ComposeMode, OverviewDepth, ReaderTab};
 use crate::view::{demote_headings, inline_cites, link_cites, parse_cite};
 
 const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
@@ -52,6 +52,53 @@ fn a_session_with_a_brief_opens_on_the_overview_and_one_without_on_the_changes()
     assert!(plain.find("diff-col").is_some());
     assert!(plain.find("brief-facts").is_none(), "no Brief above the diff");
     assert!(plain.find("tab-strip").is_some());
+}
+
+#[test]
+fn new_overview_opens_in_brief_and_keeps_its_depth_across_tabs() {
+    let mut a = brief_app();
+    let md = include_str!("../../../../fixtures/brief/checkout.md");
+    let doc = BriefDoc::from_markdown(md, &[]).unwrap();
+    a.mutate(|s| {
+        s.brief = Some(doc);
+        s.bump_brief();
+    });
+    let mut rt = runtime(a);
+    assert_eq!(rt.state.brief.depth, OverviewDepth::Brief);
+    assert!(live(&rt, "brief-sec-checkout-outcome"));
+    assert!(live(&rt, "brief-sec-core-logic"));
+    assert!(!live(&rt, "brief-sec-save-payment"));
+    tap(&mut rt, "overview-depth-detailed");
+    assert!(live(&rt, "brief-sec-checkout-outcome"));
+    assert!(live(&rt, "brief-sec-save-payment"));
+    typed(&mut rt, "o");
+    typed(&mut rt, "o");
+    assert_eq!(rt.state.brief.depth, OverviewDepth::Detailed);
+    assert!(live(&rt, "brief-sec-verify"));
+    tap(&mut rt, "overview-depth-brief");
+    assert!(!live(&rt, "brief-sec-verify"));
+}
+
+#[test]
+fn legacy_brief_shows_existing_prose_and_reveals_a_hidden_discussion() {
+    let mut rt = opened_with_brief();
+    assert!(live(&rt, "brief-sec-intent"));
+    assert!(live(&rt, "brief-sec-how.1"));
+    assert!(!live(&rt, "brief-sec-how.2"));
+    rt.update(|s, _| {
+        s.comment_on_section("how.2", None, ComposeMode::Comment);
+        s.submit_artifact("Is the save atomic?".into());
+        s.set_reader_tab(ReaderTab::Changes);
+        s.open_overlay(crate::app::Overlay::Conversation);
+    });
+    let id = rt.state.mirror.threads.last().unwrap().id.clone();
+    rt.update(|s, tx| s.show_thread(&id, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.reader_tab(), ReaderTab::Overview);
+    assert_eq!(rt.state.brief.depth, OverviewDepth::Detailed);
+    assert!(!rt.state.layout.is_open(crate::app::Overlay::Conversation));
+    assert_eq!(rt.state.focused_thread.as_deref(), Some(id.as_str()));
+    assert!(live(&rt, &format!("thread-{id}")));
 }
 
 #[test]
@@ -155,6 +202,7 @@ fn jumps_into_the_diff_switch_to_the_changes() {
 #[test]
 fn every_section_keeps_its_id_for_comments_on_the_overview() {
     let mut rt = opened_with_brief();
+    tap(&mut rt, "overview-depth-detailed");
     let doc = story_brief();
     for sec in doc.sections() {
         assert!(rt.find(&format!("brief-sec-{}", sec.id)).is_some(), "{}", sec.id);
@@ -234,6 +282,7 @@ fn bodies_render_as_markdown_without_raw_markers() {
         None,
     );
     a.load_now();
+    a.set_overview_depth(OverviewDepth::Detailed);
     let rt = runtime(a);
     let texts: Vec<String> = rt
         .elements()
@@ -273,6 +322,7 @@ fn a_cite_the_text_already_links_gets_no_second_chip_and_the_tour_is_the_primary
         None,
     );
     a.load_now();
+    a.set_overview_depth(OverviewDepth::Detailed);
     let rt = sized_runtime(a, (1920.0, 1080.0));
     assert!(rt.find("cite-how.2-0").is_none(), "VoucherService.cs:27-31 is a link in the text");
     assert!(rt.find("cite-how.2-1").is_some(), "Voucher.cs is not, so its chip stays");
@@ -323,11 +373,14 @@ fn the_no_brief_card_promises_only_what_the_page_shows() {
 }
 
 #[test]
-fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_above_it_on_a_narrow_one() {
+fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_below_it_on_a_narrow_one() {
     let wide = sized_runtime(
         {
             let mut a = app(story(), true);
-            a.mutate(|s| s.brief = Some(story_brief()));
+            a.mutate(|s| {
+                s.brief = Some(story_brief());
+                s.bump_brief();
+            });
             a.set_reader_tab(ReaderTab::Overview);
             a
         },
@@ -338,13 +391,17 @@ fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_above_it_on_a_narrow_o
     let narrow = sized_runtime(
         {
             let mut a = app(story(), true);
+            a.mutate(|s| {
+                s.brief = Some(story_brief());
+                s.bump_brief();
+            });
             a.set_reader_tab(ReaderTab::Overview);
             a
         },
         (1366.0, 768.0),
     );
     assert!(narrow.find("overview-side").is_none());
-    assert!(narrow.find("overview-cards").is_some());
+    assert!(rect(&narrow, "overview-cards")[1] >= rect(&narrow, "brief-sections")[1] + rect(&narrow, "brief-sections")[3]);
 }
 
 fn live(rt: &Runtime<App>, key: &str) -> bool {

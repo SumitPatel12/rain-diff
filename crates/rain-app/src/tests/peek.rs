@@ -7,7 +7,7 @@ use rain_core::brief::BriefDoc;
 use rune::{Key, Mods, Runtime};
 
 use super::*;
-use crate::app::{PeekTarget, ReaderTab};
+use crate::app::{OverviewDepth, PeekTarget, ReaderTab};
 use crate::theme::Scheme;
 
 const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
@@ -21,6 +21,7 @@ fn overview() -> Runtime<App> {
         s.bump_brief();
     });
     a.set_reader_tab(ReaderTab::Overview);
+    a.set_overview_depth(OverviewDepth::Detailed);
     sized_runtime(a, (1920.0, 1080.0))
 }
 

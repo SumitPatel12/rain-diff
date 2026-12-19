@@ -1,7 +1,6 @@
-//! The Overview tab: the Brief as a page of Markdown under real headings (Intent, How it works,
-//! Invariants, Not changed, Not covered, Verify by hand), the facts triage proves and the Map
-//! beside it, cite chips that peek and jump, and comments or questions on every section. Without
-//! a brief the story notes and the facts stand in.
+//! The Overview reader shows an opening Brief and a Detailed narrative from the same document.
+//! Sections keep their discussion anchors, cites open Peek or the diff.
+//! Story notes stand in when there is no Brief.
 
 use rain_comments::{Composer, ThreadCard};
 use rain_core::brief::{BriefDoc, Cite};
@@ -12,7 +11,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, SegmentedContr
 
 use super::ui::{Activate, outline, sr};
 use super::{icons, messages, muted, notes};
-use crate::app::{App, ArtifactDraft, ComposeMode, PeekTarget};
+use crate::app::{App, ArtifactDraft, ComposeMode, OverviewDepth, PeekTarget};
 use crate::theme::{TYPE, radius};
 
 /// The scheme of a cite link the page rewrites a code span into.
@@ -51,6 +50,21 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .child(title_row(s, doc, k));
+    if doc.is_some() {
+        reading = reading.child(
+            row().child(
+                SegmentedControl::new(&["Brief", "Detailed"], Some(usize::from(s.brief.depth == OverviewDepth::Detailed)))
+                    .key("overview-depth")
+                    .segment_key(0, "overview-depth-brief")
+                    .segment_key(1, "overview-depth-detailed")
+                    .label("Overview depth")
+                    .on_pick(|s: &mut App, i, _: &mut Tx| {
+                        s.set_overview_depth(if i == 0 { OverviewDepth::Brief } else { OverviewDepth::Detailed });
+                    })
+                    .build(k),
+            ),
+        );
+    }
     if let Some(d) = doc
         && let Some(stale) = stale_line(s, d)
     {
@@ -62,6 +76,10 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
             k,
         ));
     }
+    reading = reading.child(match doc {
+        Some(d) => sections(s, d, k),
+        None => fallback(s, k),
+    });
     if !wide {
         let mut cards = row()
             .key("overview-cards")
@@ -75,10 +93,6 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
         }
         reading = reading.child(cards);
     }
-    reading = reading.child(match doc {
-        Some(d) => sections(s, d, k),
-        None => fallback(s, k),
-    });
     if let Some(o) = orphans(s, k) {
         reading = reading.child(o);
     }
@@ -311,29 +325,30 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
         first = false;
         e
     };
-    if let Some(sec) = &d.intent {
-        c = c.child(h("h2-intent", None));
-        c = c.child(section(
-            s,
-            k,
-            &sec.id,
-            Some(("Intent", true)),
-            "Intent",
-            &sec.text,
-            &sec.cites,
-            None,
-        ));
+    let detailed = s.brief.depth == OverviewDepth::Detailed;
+    let opening = OverviewDepth::opening_sections(d);
+    let shown = |id: &str| detailed || opening.contains(&Some(id));
+    for (key, title, sec) in [
+        ("h2-plain-language", "Plain language", &d.plain_language),
+        ("h2-core-logic", "Core logic", &d.core_logic),
+        ("h2-intent", "Intent", &d.intent),
+    ] {
+        if let Some(sec) = sec.as_ref().filter(|sec| shown(&sec.id)) {
+            c = c
+                .child(h(key, None))
+                .child(section(s, k, &sec.id, Some((title, true)), title, &sec.text, &sec.cites, None));
+        }
     }
-    if !d.how.is_empty() {
+    if d.how.iter().any(|how| shown(&how.id)) {
         c = c.child(h("h2-how", Some("How it works")));
-        for (i, how) in d.how.iter().enumerate() {
+        for (i, how) in d.how.iter().enumerate().filter(|(_, how)| shown(&how.id)) {
             let title = format!("{}. {}", i + 1, how.title);
             c = c.child(section(s, k, &how.id, Some((&title, false)), &title, &how.text, &how.cites, None));
         }
     }
-    if !d.invariants.is_empty() {
+    if d.invariants.iter().any(|inv| shown(&inv.id)) {
         c = c.child(h("h2-invariants", Some("Invariants")));
-        for (i, v) in d.invariants.iter().enumerate() {
+        for (i, v) in d.invariants.iter().enumerate().filter(|(_, v)| shown(&v.id)) {
             let mut extra = col().gap(2.0);
             if !v.enforced.is_empty() {
                 extra = extra.child(labelled_chips(s, k, &format!("{}-enforced", v.id), "Enforced", &v.enforced));
@@ -344,9 +359,8 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
             c = c.child(invariant(s, k, i + 1, &v.id, &v.text, extra));
         }
     }
-    if let Some(sec) = &d.not_changed {
-        c = c.child(h("h2-not-changed", None));
-        c = c.child(section(
+    if let Some(sec) = d.not_changed.as_ref().filter(|sec| shown(&sec.id)) {
+        c = c.child(h("h2-not-changed", None)).child(section(
             s,
             k,
             &sec.id,
@@ -357,9 +371,8 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
             None,
         ));
     }
-    if let Some(n) = &d.not_covered {
-        c = c.child(h("h2-not-covered", None));
-        c = c.child(section(
+    if let Some(n) = d.not_covered.as_ref().filter(|n| shown(&n.id)) {
+        c = c.child(h("h2-not-covered", None)).child(section(
             s,
             k,
             &n.id,
@@ -370,9 +383,8 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
             Some(not_covered_files(s, k)),
         ));
     }
-    if let Some(sec) = &d.verify {
-        c = c.child(h("h2-verify", None));
-        c = c.child(section(
+    if let Some(sec) = d.verify.as_ref().filter(|sec| shown(&sec.id)) {
+        c = c.child(h("h2-verify", None)).child(section(
             s,
             k,
             &sec.id,

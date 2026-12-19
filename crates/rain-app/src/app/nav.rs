@@ -5,9 +5,9 @@ use rain_core::diff::Side;
 use rain_diffview::LineRef;
 use rune::Tx;
 
-use super::App;
 use super::board::Pick;
 use super::overview::ReaderTab;
+use super::{App, Overlay, OverviewDepth};
 use crate::load::LARGE_FILE_LINES;
 
 impl App {
@@ -113,6 +113,9 @@ impl App {
 
     pub fn goto_thread(&mut self, id: &str, tx: &mut Tx) {
         let Some(t) = ops::thread(&self.mirror, id).cloned() else { return };
+        if self.goto_brief_discussion(&t, tx) {
+            return;
+        }
         let Some(g) = self.file_of_thread(&t) else {
             self.status = format!("{} is not in this diff", t.file_path);
             return;
@@ -120,6 +123,34 @@ impl App {
         self.focused_thread = Some(t.id.clone());
         self.expanded.insert(t.id.clone());
         self.goto_line(g, LineRef::new(t.anchor.side(), t.anchor.lines().0), tx);
+    }
+
+    /// Reveals a live Brief discussion, switching to Detailed when its section is hidden.
+    pub(crate) fn goto_brief_discussion(&mut self, t: &rain_core::Thread, tx: &mut Tx) -> bool {
+        let Some(section) = t
+            .target
+            .as_ref()
+            .filter(|target| target.kind == rain_core::TargetKind::Brief)
+            .and_then(|target| target.section.as_deref())
+        else {
+            return false;
+        };
+        let Some(doc) = self.brief_doc().filter(|d| d.section(section).is_some()) else {
+            return false;
+        };
+        if t.orphan.is_some() || !matches!(t.state, rain_core::ThreadState::Open | rain_core::ThreadState::Addressed) {
+            return false;
+        }
+        if !self.brief.depth.shows(doc, section) {
+            self.set_overview_depth(OverviewDepth::Detailed);
+        }
+        self.close_overlay(Overlay::Conversation);
+        self.set_reader_tab(ReaderTab::Overview);
+        self.focus_section(section);
+        self.focused_thread = Some(t.id.clone());
+        self.expanded.insert(t.id.clone());
+        tx.scroll_into_view_in("overview", format!("thread-{}", t.id));
+        true
     }
 
     /// File-at-a-time follows a jump to `g`.

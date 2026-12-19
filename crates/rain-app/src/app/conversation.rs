@@ -310,10 +310,13 @@ impl App {
         }
     }
 
-    /// Jumps to a thread in the reader; one that sits on no line of the diff (an artifact or an
-    /// orphan) is shown in the Conversation instead.
+    /// Jumps to a thread's source in the diff or Brief. Other artifacts and orphans open in
+    /// the Conversation.
     pub fn show_thread(&mut self, id: &str, tx: &mut Tx) {
         let Some(t) = ops::thread(&self.mirror, id).cloned() else { return };
+        if self.goto_brief_discussion(&t, tx) {
+            return;
+        }
         let placed = t.placement() != AnchorState::Orphaned && !t.is_artifact() && self.file_of_thread(&t).is_some();
         if placed {
             self.close_overlay(Overlay::Conversation);

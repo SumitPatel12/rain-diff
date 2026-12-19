@@ -6,7 +6,7 @@ use rain_core::{AnchorState, AnswerStatus, EventKind, OrphanReason, Side, Target
 use rune::{Key, Mods, Runtime};
 
 use super::*;
-use crate::app::{ComposeMode, PeekTarget, ReaderTab};
+use crate::app::{ComposeMode, OverviewDepth, PeekTarget, ReaderTab};
 
 const STORY_BRIEF: &str = include_str!("../../../../fixtures/brief/story.json");
 /// A window narrow enough that the no-brief card can't fit its title and ask on one line.
@@ -26,6 +26,7 @@ fn with_brief(overview: bool) -> Runtime<App> {
             ss.bump_brief();
         });
         s.set_reader_tab(ReaderTab::Overview);
+        s.set_overview_depth(OverviewDepth::Detailed);
     });
     settle(&mut rt);
     rt
@@ -49,7 +50,6 @@ fn the_overview_shows_every_section_under_headings_and_b_switches_to_the_changes
         "h2-not-changed",
         "h2-not-covered",
         "h2-verify",
-        "brief-facts",
         "brief-sec-intent",
         "brief-sec-how.1",
         "brief-sec-how.2",
