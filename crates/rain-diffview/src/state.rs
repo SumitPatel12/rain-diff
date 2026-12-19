@@ -878,13 +878,6 @@ impl DiffState {
         }
     }
 
-    pub fn set_highlighter(&mut self, h: Highlighter) {
-        self.highlighter = h;
-        self.lexer = None;
-        self.drop_colours();
-        self.rev += 1;
-    }
-
     /// Highlight code with `lexer`, which carries a comment, string or template left open at
     /// one chunk's end into the next. With `wake`, a language the lexer calls slow is lexed on
     /// a worker thread: its lines draw plain at once, the worker calls `wake` when their colours
@@ -1006,13 +999,8 @@ impl DiffState {
         self.texts_landed(landed);
     }
 
-    /// [`DiffState::set_texts`] by handing over another diff's copy of the same file that already
-    /// has them, so diffs over the same files share one copy instead of each cloning it.
-    pub fn share_file(&mut self, file: usize, f: Arc<FileDiff>) {
-        self.share_files([(file, f)]);
-    }
-
-    /// [`DiffState::share_file`] for several files, with one layout.
+    /// [`DiffState::set_texts`] by handing over another diff's copies of the same files that already
+    /// have them, so diffs over the same files share one copy instead of each cloning it.
     pub fn share_files(&mut self, files: impl IntoIterator<Item = (usize, Arc<FileDiff>)>) {
         let mut landed = Landed::default();
         for (file, f) in files {
@@ -2278,7 +2266,7 @@ impl DiffState {
     /// Colour-only highlights of line `n` of `side` of file `f`, relative to the line.
     pub(crate) fn highlights(&self, f: usize, side: Side, n: u32) -> Vec<(Range<usize>, Paint)> {
         let lang = model::language(&self.files[f].path);
-        if self.lexer.is_none() && self.highlighter.is_builtin() && !lang.is_some_and(rune_kit::syntax::known) {
+        if self.lexer.is_none() && !lang.is_some_and(rune_kit::syntax::known) {
             return Vec::new();
         }
         let c = n.saturating_sub(1) / CHUNK;
@@ -3179,27 +3167,6 @@ mod tests {
     }
 
     #[test]
-    fn every_line_row_is_found_again_by_its_line() {
-        for mode in [DiffMode::Split, DiffMode::Unified] {
-            let mut s = two_files();
-            s.set_mode(mode);
-            for folded in [false, true] {
-                s.set_collapsed(0, folded);
-                let mut lines = 0;
-                for (i, &r) in s.rows.iter().enumerate() {
-                    for side in [Side::Old, Side::New] {
-                        if let Some(n) = s.row_line(r, side) {
-                            lines += 1;
-                            assert_eq!(s.row_of(r.file(), side, n), Some(i as u32), "{mode:?} row {i} {side:?} {n}");
-                        }
-                    }
-                }
-                assert!(lines > 60, "{lines}");
-            }
-        }
-    }
-
-    #[test]
     fn collapsed_ranges_expand_by_twenty_and_all() {
         let mut s = sample();
         assert_eq!(shown(&s)[..3], ["file", "gap0:46", "47|47"]);
@@ -3594,13 +3561,7 @@ mod tests {
         let removed_keys: Vec<String> = (2..5).map(|r| s.row_key(r).unwrap()).collect();
         s.set_mode(DiffMode::Split);
         assert_eq!(shown(&s), ["file", "1|1", "2|2", "-|3", "3|4", "4|5", "5|6"]);
-        for (r, &row) in s.rows.iter().enumerate().skip(1) {
-            for side in [Side::Old, Side::New] {
-                if let Some(n) = s.row_line(row, side) {
-                    assert_eq!(s.row_of(0, side, n), Some(r as u32), "{side:?} line {n}");
-                }
-            }
-        }
+        assert_row_of_matches(&s, "split");
         let keys: Vec<String> = (0..s.row_count()).map(|r| s.row_key(r).unwrap()).collect();
         let unique: std::collections::HashSet<&String> = keys.iter().collect();
         assert_eq!(unique.len(), keys.len());

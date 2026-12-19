@@ -188,7 +188,6 @@ pub struct DiffView<S> {
     key: String,
     calm: bool,
     fills: Option<ChangeFills>,
-    selection: Option<Color>,
     colors: Option<DiffColors>,
     annotation: Option<Rc<dyn Fn(&S, &Annotation) -> El>>,
     gutter_mark: Option<Rc<dyn Fn(&S, &[&Annotation]) -> Option<El>>>,
@@ -218,7 +217,6 @@ impl<S: 'static> DiffView<S> {
             key: "diff".into(),
             calm: false,
             fills: None,
-            selection: None,
             colors: None,
             annotation: None,
             gutter_mark: None,
@@ -309,11 +307,6 @@ impl<S: 'static> DiffView<S> {
         self
     }
 
-    pub fn selection_color(mut self, c: Color) -> Self {
-        self.selection = Some(c);
-        self
-    }
-
     pub fn colors(mut self, c: DiffColors) -> Self {
         self.colors = Some(c);
         self
@@ -395,7 +388,7 @@ impl<S: 'static> DiffView<S> {
 
     pub fn build(self, s: &S, k: &Kit) -> El {
         let st = (self.get)(s);
-        let look = Look::new(k, self.fills, self.selection, self.colors, st.metrics());
+        let look = Look::new(k, self.fills, self.colors, st.metrics());
         let wrap = st.wraps();
         let key = self.key.clone();
         if let Some(r) = rune::memo::layout(&format!("{key}/scroll")) {
@@ -599,7 +592,7 @@ struct Tints {
 }
 
 impl Look {
-    fn new(k: &Kit, fills: Option<ChangeFills>, selection: Option<Color>, colors: Option<DiffColors>, m: Metrics) -> Look {
+    fn new(k: &Kit, fills: Option<ChangeFills>, colors: Option<DiffColors>, m: Metrics) -> Look {
         let c = &k.c;
         let bg = c.bg_base;
         let dark = k.dark;
@@ -685,7 +678,7 @@ impl Look {
             empty_bg: colors.map_or_else(|| tint(bg, c.text_base, if dark { 0.03 } else { 0.025 }), |d| d.filler),
             cursor_line: colors.map_or_else(|| tint(bg, c.text_base, if dark { 0.05 } else { 0.04 }), |d| d.cursor_line),
             selected: tint(bg, info, if dark { 0.2 } else { 0.14 }),
-            selection: colors.map(|d| d.selection).or(selection).unwrap_or_else(|| k.selection()),
+            selection: colors.map_or_else(|| k.selection(), |d| d.selection),
             accent: colors.map_or(info, |d| d.cursor),
             on_accent: colors.map_or(c.white, |d| d.on_button),
             comment: colors.map_or(info, |d| d.comment),
@@ -964,7 +957,7 @@ impl<S: 'static> View<S> {
                 let version = self.line_version(st, i, r, &key, dim);
                 let row = memo(&key, version, || {
                     let line = self.line(s, st, i, &key, false);
-                    lit(line.children(self.marks(st, i, r).cursor.then(|| self.reveal_box(st))))
+                    lit(line.children((self.cursor_row == Some(i as u32)).then(|| self.reveal_box(st))))
                 });
                 self.row_key.set(key);
                 row
@@ -1075,7 +1068,7 @@ impl<S: 'static> View<S> {
             .w_full()
             .child(line)
             .child(notes)
-            .children(self.marks(st, i, r).cursor.then(|| self.reveal_box(st)))
+            .children((self.cursor_row == Some(i as u32)).then(|| self.reveal_box(st)))
     }
 
     /// A row outside the spotlight under the reader's ground at `1 - DIM`: the look of the row at
