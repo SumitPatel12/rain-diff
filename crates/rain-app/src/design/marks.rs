@@ -13,7 +13,7 @@ pub(super) enum Tool {
 }
 
 impl Tool {
-    pub(super) fn axis(self) -> Option<usize> {
+    fn axis(self) -> Option<usize> {
         match self {
             Self::Horizontal => Some(1),
             Self::Vertical => Some(0),
@@ -178,6 +178,7 @@ impl Marks {
         })
     }
 
+    /// Yield each mark and its selection state. A drag temporarily replaces the original.
     pub(super) fn visible(&self) -> impl Iterator<Item = (Mark, bool)> + '_ {
         self.placed
             .iter()
@@ -190,6 +191,7 @@ impl Marks {
             .chain(self.drag.iter().map(|drag| (drag.draft, true)))
     }
 
+    /// Apply a pointer event in window points. Return whether the overlay needs repainting.
     pub(super) fn drag(&mut self, event: &Drag, size: Point, grid: u8) -> bool {
         if event.cancelled() {
             return self.cancel_drag();
@@ -262,6 +264,7 @@ impl Marks {
         }
     }
 
+    /// Move the selection by an exact number of points, independent of grid snapping.
     pub(super) fn nudge(&mut self, axis: usize, delta: f32, size: Point) -> bool {
         let Some(i) = self.selected.filter(|_| self.drag.is_none()) else {
             return false;

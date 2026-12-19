@@ -187,7 +187,9 @@ A `PUT` re-anchors the threads on Brief sections (§5.6).
 Every `text` field is **CommonMark** and is rendered: bold, italics, code, lists, links and fenced
 code show as such. Headings inside a body are demoted below the section's own title, so write
 `###` freely without breaking the page. Code spans that read as a path (`File.cs`, `a/b.ts:27-31`)
-become clickable cites: they open a peek of the cited code and jump to it in the diff.
+become clickable citations. Rain shows the filename and any line range. It adds the distinguishing
+folder when names collide, for example `api · lib.rs:12`. Keep the full source key in the document
+so readers can preview the code or jump to the correct file.
 
 ### 4.1 Writing the Brief as Markdown
 
@@ -198,11 +200,11 @@ to the same `rain-brief/v1` document and runs the same check, so `brief get` sho
 ````markdown
 # Vouchers at checkout
 ## Plain language
-Customers can include an optional voucher when they pay an account. An accepted voucher appears in the displayed account total once the payment succeeds.
+Customers can add a voucher at checkout. The account total includes the voucher as soon as it is saved. An invalid amount leaves the balance unchanged.
 ## Core logic
-The payment service saves the voucher and payment together. If the payment fails, neither record is committed. The account query includes only saved vouchers in the total.
+The checkout API checks that the amount is positive before asking the service to save the voucher. The account query then includes the new voucher when it recalculates the total.
 ## Intent
-Adds an optional voucher to account payments. `server/src/Api/Voucher2Controller.cs:20-27` takes it.
+Customers who pay without a voucher can keep using the existing checkout flow.
 ## How it works
 ### The API records a voucher {#how.api}
 `POST /voucher` validates the amount. Cites: `server/src/Api/Voucher2Controller.cs:20-27`

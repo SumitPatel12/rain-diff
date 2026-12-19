@@ -9,7 +9,7 @@ use crate::app::App;
 
 const PANEL_W: f32 = 640.0;
 
-/// The composer's title: the anchor (`server/src/X.cs:L27-L31`) or the artifact.
+/// Show the selected line range or the name of the discussion target.
 fn title(s: &App) -> String {
     if let Some(a) = &s.composer_ui.artifact {
         return a.title.clone();

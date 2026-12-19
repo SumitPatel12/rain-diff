@@ -94,11 +94,11 @@ pub struct BriefDoc {
     pub title: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub written_against: Vec<RepoSha>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     /// The observable outcome and any caveat a reader needs before diving into the code.
-    pub plain_language: Option<Section>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_language: Option<Section>,
     /// A short explanation of the mechanism, shared by both Overview views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core_logic: Option<Section>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<Section>,
@@ -127,8 +127,8 @@ pub struct SectionRef<'a> {
 }
 
 impl BriefDoc {
-    /// Fills missing ids: `plain-language`, `core-logic`, `intent`, `how.N`, `inv.N`, `not-changed`, `not-covered`, `verify`,
-    /// `tour.N` (1-based), leaving ids the agent gave alone.
+    /// Assign stable section IDs without changing an author's explicit anchors.
+    /// Opening sections use `plain-language` and `core-logic`. Numbered sections start at one.
     pub fn assign_ids(&mut self) {
         fn fill(id: &mut String, v: String) {
             if id.is_empty() {

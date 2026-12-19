@@ -46,20 +46,21 @@ Tell the user the window is open once; there is no URL to hand over.
 - Optional: `"kind"` (`issue|suggestion|nit|question|praise|comment`), `"blocking"`; file-level or whole-change findings via `target` (docs §5.1).
 - Never put secrets or credentials in a body.
 
-**Verify checklist** (optional, recommended when the flow has manual test steps): push a Brief with only a Verify section; Rain shows it as a checklist floating over the diff, and the user ticks items off (ticks saved in the session). One list item per check, each a single action and its expected result:
+**Overview prose.** Write each opening paragraph so it stands on its own. Use `## Plain language` to describe what changes for the reader or system in about 25–50 words. Use `## Core logic` to explain the mechanism in about 30–60 words. Include one essential caveat where it matters. Read the warnings even on success. Spell out the behavior behind labels like `AC1` and `F01`. Use code spans for real identifiers and file references such as `VoucherService.cs:27-31`. Keep the evidence, implementation steps and verification in the detailed sections.
+
+**Verify checklist.** When there are manual checks, add a Verify section to the same Brief. Sending a separate checklist with `brief set` replaces the rest of the document. Use one action and its expected result per item.
+
 ```markdown
-# <story title>
 ## Verify by hand
-- Open the account page and add a voucher of 0: it is refused with "Amount must be positive".
-- Add a voucher of 10: the account total rises by 10 after a reload.
+- Try to add a voucher of 0. A message says "Amount must be positive".
+- Add a voucher of 10. The account total rises by 10 after a reload.
 ```
-Write it to a file and run `& $r brief set '<abs path>.md' --session <s>` after `open`. Ticks are not part of comment readback. The user may reword, remove or add checks; a later `brief set` keeps their edits, and `& $r brief get --session <s>` → `verify.items[]` (`text`, `done`, `source`) is the list as they have it (docs §4.2).
+
+Send the full Brief with `& $r brief set '<abs path>.md' --session <s>` after `open`. Rain saves the reviewer’s ticks and edits in the session. Later updates keep those edits. Read the current checklist in `verify.items[]` with `& $r brief get --session <s>` (docs §4.2). Ticks stay out of comment readback.
 
 **Intent notes** are optional. Before adding a line note or an Overview note, check the code, source comments, review threads and existing notes. Only add a supported explanation the reader would otherwise miss, such as a hidden compatibility constraint or a failure prevented by the order of operations. Skip repetition and guesses. See [the examples](references/overview-guide.md#5b-intent-notes).
 
-**Overview prose.** Write each opening paragraph so it stands on its own. Use `## Plain language` to describe what changes for the reader or system in about 25–50 words. Use `## Core logic` to explain the mechanism in about 30–60 words. Include one essential caveat where it matters. Read the warnings even on success. Spell out the behavior behind labels like `AC1` and `F01`. Use code spans for real identifiers and file references such as `VoucherService.cs:27-31`. Keep the evidence, implementation steps and verification in the detailed sections.
-
-**Overview graph** (optional): write it per [`references/overview-guide.md`](references/overview-guide.md), validate with `& $r overview validate <abs path>` (exit 1 prints the issues), pass `-Overview`. It drives the Map, per-file risk and intent notes. Include a compact graph view that explains one part of the change for the inline preview. Include its `diagrams` block (guide §7a: tour almost always; flowchart, lineage, icicle when the change calls for them) — that is what puts the animated diagrams on the Map; without it the Map shows only the graph views. Repo ids come from the overview's `repos[].dir` matching the folder name. Never read back.
+**Overview graph.** Follow the [Overview guide](references/overview-guide.md). Validate with `& $r overview validate <abs path>` and fix any issues reported on exit 1. Pass the file with `-Overview` or `overview set`. The graph powers the Map, per-file risk and intent notes. Match each repo ID to its folder using `repos[].dir`. Include a compact graph view that explains one part of the change for the inline preview. Add a `diagrams` block for animated Map views (guide §7a). Usually include a tour and choose other diagrams when they add useful context. Keep graph data out of comment readback.
 
 ## Stay attached while the user reviews (live loop)
 

@@ -109,6 +109,7 @@ pub struct BriefCheck {
     /// Real changes no cite names and `notCovered` does not exclude.
     pub files_not_cited: Vec<String>,
     pub stale: Vec<StaleSha>,
+    /// Advisory writing feedback. These entries do not affect [`Self::is_clean`].
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub opaque_labels: Vec<OpaqueLabel>,
 }

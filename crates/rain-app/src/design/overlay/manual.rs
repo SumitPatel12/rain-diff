@@ -6,8 +6,8 @@ impl Drawing {
         let mut positions = [Vec::new(), Vec::new()];
         let preview = d.marks.guide_preview(d.point, self.size, d.grid);
         let placed = d.marks.visible().map(|(m, selected)| (m, selected, false));
+        let color = ink(GREEN);
         for (mark, selected, is_preview) in placed.chain(preview.map(|m| (m, true, true))) {
-            let color = ink(GREEN);
             let stroke = if is_preview {
                 color.alpha(0.45)
             } else if selected {
