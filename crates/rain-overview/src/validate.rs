@@ -63,8 +63,8 @@ const DOMAIN_CRITICAL: &[&str] = &[
     "schedul",
 ];
 
-/// A path segment (folder or file name) whose first word starts with a [`DOMAIN_CRITICAL`] stem:
-/// `Payments/`, `AccountService.cs`, `delete-user.ts`; not `shelf-account/` or `useAsync.ts`.
+/// Check whether a file or folder starts with a domain-sensitive word.
+/// For example, `AccountService.cs` matches and `shelf-account/` does not.
 pub fn looks_domain_critical(path: &str) -> bool {
     path.split('/').any(|segment| {
         let mut first = String::new();

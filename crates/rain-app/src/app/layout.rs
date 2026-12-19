@@ -213,8 +213,7 @@ impl App {
         self.layout.close(o)
     }
 
-    /// Conversation and Map float over the reader below [`WIDE`] or while zoomed; above it
-    /// they may dock.
+    /// Conversation and Map float while zoomed or when the window is too narrow to dock them.
     pub fn overlays_float(&self) -> bool {
         self.layout.is_zoomed() || self.window_width < WIDE
     }

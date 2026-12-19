@@ -290,7 +290,7 @@ fn lowercase(key: &str) -> Cow<'_, str> {
     }
 }
 
-/// The syntect syntax for a rune-kit language string (see [`language_key`]).
+/// Look up a rune-kit language name in the bundled syntect syntax set.
 pub fn find_syntax(lang: &str) -> Option<&'static SyntaxReference> {
     let key = language_key(lang)?;
     let set = syntaxes();

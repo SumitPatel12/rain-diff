@@ -2680,8 +2680,7 @@ impl DiffState {
         }
     }
 
-    /// The row whose key is `key`: [`DiffState::key_of`] backwards, so the list asks for the
-    /// rows it needs instead of keeping a key for every row.
+    /// Resolve a virtual list key to its current row without storing a key for every row.
     pub fn row_of_key(&self, key: &str) -> Option<usize> {
         let rest = key.strip_prefix("df")?;
         let (file, tail) = rest.split_at(rest.find('.').unwrap_or(rest.len()));

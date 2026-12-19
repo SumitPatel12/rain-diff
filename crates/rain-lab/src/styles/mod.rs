@@ -1,5 +1,4 @@
-//! The styles, in the order the playground lists them. A style is one file here and one line
-//! in [`ALL`].
+//! Diagram styles in playground order. Each style has its own module.
 
 mod beats;
 mod bend;

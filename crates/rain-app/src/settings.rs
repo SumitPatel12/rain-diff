@@ -121,7 +121,7 @@ pub struct Settings {
     /// Find in the diff matches fuzzily, not the text as typed.
     #[serde(deserialize_with = "or_default")]
     pub find_fuzzy: bool,
-    /// Open-in-editor command with `{path}` and `{line}`; `None` runs [`DEFAULT_EDITOR`].
+    /// Editor command with `{path}` and `{line}` placeholders. Defaults to `code --goto`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
     /// Who answers Question-mode threads, and how.

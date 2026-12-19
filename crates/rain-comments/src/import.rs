@@ -200,12 +200,11 @@ fn places(s: &Session, named: Option<&str>, path: &str) -> (Vec<(String, String)
 /// `(repo, path, anchor)` → the anchored text of the loaded diff ([`rain_core::Shared::excerpt`]).
 pub type Excerpt<'a> = &'a dyn Fn(&str, &str, &Anchor) -> Option<CodeSnapshot>;
 
-/// Applies imports in order: a thread is skipped when one with its id, or with its file,
-/// position and first-message body, exists; a reply joins the newest thread at its file and
-/// position unless a matching message is already there, and warns when there is none. Threads
-/// land in `repo` unless the import names one; a `<repo>/` prefix on the path is read as
-/// [`places`] says. Bumps `version` once when anything changed.
-/// Nothing is snapshotted: see [`apply_with_excerpts`] for imports against a loaded diff.
+/// Import comments in order. Skip existing thread IDs and duplicate messages at the same position.
+/// A reply names a thread or joins the newest one at its position. A missing thread produces a warning.
+/// The import's repository overrides `repo`. If neither is set, a session repository prefix in
+/// the path identifies the repository. The session version advances once if anything changed.
+/// Use [`apply_with_excerpts`] to capture code snapshots from a loaded diff.
 pub fn apply(s: &mut Session, imports: Vec<CommentImport>, repo: &str) -> ImportResult {
     apply_inner(s, imports, repo, None)
 }

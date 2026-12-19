@@ -466,7 +466,7 @@ impl App {
         }
     }
 
-    /// The pointer entered or left a toast: it stays while hovered and for [`TOAST_FOR`] after.
+    /// Keep a toast visible while hovered and restart its timeout when the pointer leaves.
     pub fn hover_toast(&mut self, key: &str, inside: bool) {
         if let Some(t) = self.conversation.toasts.iter_mut().find(|t| t.key == key) {
             t.hovered = inside;
@@ -474,8 +474,7 @@ impl App {
         }
     }
 
-    /// Drops toasts shown for [`TOAST_FOR`] at `now`; returns whether any went and when the next
-    /// one is due.
+    /// Remove expired toasts. Return whether any disappeared and the delay until the next expiry.
     pub fn expire_toasts(&mut self, now: Instant) -> (bool, Option<Duration>) {
         let before = self.conversation.toasts.len();
         let live = |t: &AgentToast| t.sticky() || t.hovered || now.saturating_duration_since(t.since) < t.lasts();

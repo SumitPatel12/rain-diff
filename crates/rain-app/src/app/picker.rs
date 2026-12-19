@@ -354,7 +354,7 @@ impl App {
             .collect()
     }
 
-    /// The entries matching the picker's text, best first ([`Tie`], then list order, on ties).
+    /// Rank matches by fit, then prefer unviewed files, open threads, larger changes and finally list order.
     pub fn picker_rows(&self) -> Vec<Entry> {
         let cache = self.picker_cache();
         cache.rows.iter().map(|&i| cache.entries[i as usize].clone()).collect()
