@@ -11,9 +11,7 @@ use std::fmt::Write;
 use common::patch::{from_texts, parse};
 use rain_core::comments::Anchor;
 use rain_core::diff::{FileDiff, LineKind, Side};
-use rain_diffview::{
-    Align, Annotation, DiffMode, DiffState, DiffView, Expand, Layout, LineRange, LineRef, SpanSelection, Spot, hunk_header,
-};
+use rain_diffview::{Align, Annotation, DiffMode, DiffState, DiffView, Layout, LineRange, LineRef, SpanSelection, Spot, hunk_header};
 use rune::runtime::ElementInfo;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, TextEdit, TextStyle, Tx, col, el, text_input};
 use rune_kit::Kit;
@@ -142,27 +140,6 @@ fn two_texts_diff_into_hunks_with_word_changes() {
   +  . 21 line 21
 "#;
     assert_eq!(dump(&DiffState::new(vec![f])), golden);
-}
-
-#[test]
-fn folded_ranges_open_twenty_lines_at_a_time() {
-    let old: String = (1..=100).map(|i| format!("{i}\n")).collect();
-    let new = old.replace("\n50\n", "\nfifty\n");
-    let mut s = DiffState::new(vec![from_texts("n.txt", &old, &new)]);
-    assert_eq!((s.hidden(0, 0), s.hidden(0, 1)), (Some(46), Some(47)));
-    s.expand(0, 0, Expand::Up);
-    assert_eq!(s.hidden(0, 0), Some(26));
-    s.expand(0, 1, Expand::Down);
-    s.expand(0, 1, Expand::Down);
-    assert_eq!(s.hidden(0, 1), Some(7));
-    s.expand(0, 1, Expand::Down);
-    assert_eq!(s.hidden(0, 1), Some(0));
-    s.expand(0, 0, Expand::All);
-    assert_eq!(s.hidden(0, 0), Some(0));
-    // A parsed patch has no whole texts: its ranges stay folded.
-    let mut p = DiffState::new(parse(PATCH));
-    p.expand(0, 1, Expand::All);
-    assert_eq!(p.hidden(0, 1), None);
 }
 
 // ---- the view ----

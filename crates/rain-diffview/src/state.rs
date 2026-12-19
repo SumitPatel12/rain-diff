@@ -1668,14 +1668,10 @@ impl DiffState {
         if self.collapsed(file) {
             self.set_collapsed(file, false);
         }
-        if self.row_of(file, at.side, at.line).is_none() {
-            let gap = self.idx[file].gaps.iter().position(|g| {
-                let first = if at.side == Side::Old { g.old } else { g.new };
-                at.line >= first && g.len.is_none_or(|n| at.line < first + n)
-            });
-            if let Some(gap) = gap {
-                self.expand(file, gap, Expand::All);
-            }
+        if self.row_of(file, at.side, at.line).is_none()
+            && let Some((gap, _)) = self.gap_of(file, at)
+        {
+            self.expand(file, gap, Expand::All);
         }
     }
 
@@ -1733,7 +1729,6 @@ impl DiffState {
         match &self.find_terms {
             Some(terms) => {
                 let mut marks = self.find_scratch.borrow_mut();
-                marks.clear();
                 self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
                 any = !marks.is_empty();
                 marks.hash(&mut h);
@@ -1755,21 +1750,15 @@ impl DiffState {
 
     /// Byte ranges of find's matches in `text`, and whether line `at` holds the current hit.
     pub(crate) fn find_marks(&self, text: &str, at: Option<(usize, u32)>) -> (Vec<Range<usize>>, bool) {
+        let mut marks = Vec::new();
         let Some((q, current)) = &self.find else {
-            return (Vec::new(), false);
+            return (marks, false);
         };
-        let marks = match &self.find_terms {
-            Some(terms) => {
-                let mut marks = Vec::new();
-                self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
-                marks
-            }
-            None => {
-                let mut marks = Vec::new();
-                each_exact(text, q, |at| marks.push(at..at + q.len()));
-                marks
-            }
-        };
+        if let Some(terms) = &self.find_terms {
+            self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
+        } else {
+            each_exact(text, q, |at| marks.push(at..at + q.len()));
+        }
         (marks, at.is_some() && *current == at)
     }
 
@@ -3173,6 +3162,8 @@ mod tests {
         assert_eq!(s.hidden(0, 1), Some(47));
         s.expand(0, 0, Expand::Up);
         assert_eq!(s.hidden(0, 0), Some(26));
+        s.open_line(0, LineRef::new(Side::Old, 27));
+        assert_eq!(s.hidden(0, 0), Some(26), "jumping to a visible line leaves the rest folded");
         let rows = shown(&s);
         assert_eq!(rows[1..4], ["gap0:26", "27=27", "28=28"]);
         s.expand(0, 1, Expand::Down);
@@ -3180,13 +3171,44 @@ mod tests {
         let after = rows.iter().position(|r| r == "53|53").unwrap();
         assert_eq!(rows[after + 1..after + 3], ["54=54", "55=55"]);
         assert_eq!(rows.last().unwrap(), "gap1:27");
-        s.expand(0, 1, Expand::All);
+        s.expand(0, 1, Expand::Down);
+        assert_eq!(s.hidden(0, 1), Some(7));
+        s.expand(0, 1, Expand::Down);
         assert_eq!(s.hidden(0, 1), Some(0));
         assert_eq!(shown(&s).last().unwrap(), "100=100");
         s.expand(0, 0, Expand::All);
+        assert_eq!(s.hidden(0, 0), Some(0));
         assert_eq!(shown(&s).len(), 1 + 101);
         assert_eq!(s.side_line(0, Side::Old, 10), Some("line 10"));
         assert_eq!(s.side_line(0, Side::New, 50), Some("line fifty"));
+    }
+
+    #[test]
+    fn opening_a_line_finds_the_right_gap_around_insertions_and_deletions() {
+        let patch = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,0 +3 @@\n+insert\n@@ -6 +6,0 @@\n-line 6\n";
+        let mut s = DiffState::new(parse(patch));
+        let old = numbered(8);
+        let new = old.replace("line 3", "insert\nline 3").replace("line 6\n", "");
+        s.set_texts(0, Some(old.into()), Some(new.into()));
+
+        for (side, line, gap) in [
+            (Side::Old, 2, Some(0)),
+            (Side::Old, 3, Some(1)),
+            (Side::New, 3, None),
+            (Side::New, 4, Some(1)),
+            (Side::Old, 5, Some(1)),
+            (Side::Old, 6, None),
+            (Side::New, 6, Some(1)),
+            (Side::Old, 7, Some(2)),
+            (Side::New, 7, Some(2)),
+        ] {
+            s.collapse_expanded(0);
+            s.open_line(0, LineRef::new(side, line));
+            assert!(s.row_of(0, side, line).is_some(), "{side:?} {line}");
+            for i in 0..3 {
+                assert_eq!(s.hidden(0, i) == Some(0), gap == Some(i), "{side:?} {line}, gap {i}");
+            }
+        }
     }
 
     #[test]
@@ -3334,7 +3356,12 @@ mod tests {
     #[test]
     fn a_tail_of_unknown_length_still_has_a_row_to_load_it() {
         let top = "diff --git a/m b/m\n--- a/m\n+++ b/m\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n";
-        let s = DiffState::new(parse(top));
+        let mut s = DiffState::new(parse(top));
+        let rev = s.rev;
+        s.expand(0, 1, Expand::All);
+        s.open_line(0, LineRef::new(Side::New, 3));
+        assert_eq!(s.rev, rev, "a parsed patch has no full text to expand");
+        assert!(s.pending_expand.is_none());
         assert_eq!(s.hidden(0, 1), None);
         assert!(matches!(s.rows.last(), Some(Row::Gap { gap: 1, .. })), "{:?}", s.rows);
 
