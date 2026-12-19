@@ -9,7 +9,7 @@ use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Kit, Placement, popover};
 
 use super::icons;
-use super::ui::{Activate, Ghost, group_tag, sr};
+use super::ui::{Activate, Ghost, group_tag, hairline_bottom, sr};
 use super::{composer, notes, ruler, wholefile};
 use crate::app::{App, ME};
 use crate::theme::{TYPE, radius};
@@ -283,10 +283,6 @@ fn why_line(s: &App, local: usize, k: &Kit) -> Option<El> {
         c = c.child(n.max_w(annotation_width(k) + 24.0));
     }
     Some(c)
-}
-
-fn hairline_bottom(c: rune::Color) -> El {
-    el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(c).a11y_hidden()
 }
 
 /// What the last load did to file `g`'s threads: `2 threads moved · 1 addressed? · 1 orphaned`,

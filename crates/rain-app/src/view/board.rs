@@ -15,7 +15,7 @@ use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::icons;
-use super::ui::{Activate, Ghost, outline, sentence, sr};
+use super::ui::{Activate, Ghost, hairline_bottom, outline, sentence, sr};
 use super::{messages, muted};
 use crate::app::board::{CHANGE_GROUPS, CHANGES, Listing, Pick, Row, WAITING, change_title, section_group, section_of, section_title};
 use crate::app::{App, ME};
@@ -878,14 +878,7 @@ fn landing(s: &App, k: &Kit) -> El {
                     .on_activate_tx(move |s: &mut App, tx: &mut Tx| s.accept(g, tx)),
             );
         }
-        list = list.child(
-            line.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(1.0)
-                    .fill(surf.hairline)
-                    .a11y_hidden(),
-            ),
-        );
+        list = list.child(line.child(hairline_bottom(surf.hairline)));
     }
     c = c.child(list);
     c = c.child(

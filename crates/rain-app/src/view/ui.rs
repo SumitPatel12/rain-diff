@@ -105,6 +105,14 @@ pub(crate) fn matched(label: impl rune::IntoTextStr, marks: &[Range<usize>], k: 
     )
 }
 
+pub(super) fn hairline_bottom(color: Color) -> El {
+    el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(color).a11y_hidden()
+}
+
+pub(super) fn hairline_top(color: Color) -> El {
+    el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(1.0).fill(color).a11y_hidden()
+}
+
 /// A 1 × 16 point divider between toolbar groups.
 pub(crate) fn vsep(k: &Kit) -> El {
     el().w(1.0).h(16.0).mx(4.0).fill(surfaces_of(k).hairline).a11y_hidden()

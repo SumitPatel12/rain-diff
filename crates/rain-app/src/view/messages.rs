@@ -1,10 +1,10 @@
 //! Reader banners and single-action snackbars.
 
-use rune::{Cursor, El, Tx, el, row, text};
+use rune::{Cursor, El, Tx, row, text};
 use rune_kit::Kit;
 
 use super::icons;
-use super::ui::{Activate, outline, sr};
+use super::ui::{Activate, hairline_bottom, outline, sr};
 use crate::app::App;
 use crate::theme::{TYPE, radius};
 
@@ -71,12 +71,7 @@ pub(super) fn banner(key: &str, msg: String, style: Banner, actions: &[Action], 
     if inset {
         row().w_full().px(10.0).pt(8.0).child(r)
     } else {
-        r.child(
-            el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(1.0)
-                .fill(sr(k).0.hairline)
-                .a11y_hidden(),
-        )
+        r.child(hairline_bottom(sr(k).0.hairline))
     }
 }
 

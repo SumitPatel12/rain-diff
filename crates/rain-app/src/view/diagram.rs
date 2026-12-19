@@ -13,7 +13,7 @@ use super::icons;
 use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
-use super::ui::{Activate, Ghost, outline, sr};
+use super::ui::{Activate, Ghost, hairline_bottom, hairline_top, outline, sr};
 use crate::app::{App, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
@@ -213,11 +213,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
         header = header.child(back);
     }
     let map = col().key("overlay-map").role("region").label("Map").w_full().grow(1.0).min_h(0.0);
-    let divider = el()
-        .pin(Some(0.0), None, Some(0.0), Some(0.0))
-        .h(1.0)
-        .fill(surf.hairline)
-        .a11y_hidden();
+    let divider = hairline_bottom(surf.hairline);
     if s.diagram.lab_on
         && let Some(stage) = lab::stage(s, Slot::Map, cx.is_reduced_motion(), &style, k, &surf, &roles)
     {
@@ -318,12 +314,7 @@ fn legend(st: &DiagramStyle, k: &Kit) -> El {
             .font(TYPE.small)
             .color(k.c.text_faint),
         )
-        .child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(1.0)
-                .fill(surf.hairline)
-                .a11y_hidden(),
-        )
+        .child(hairline_top(surf.hairline))
 }
 
 /// The selected node: its kind and name, its status and files with their viewed state, its
@@ -490,11 +481,6 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
             )
             .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposerMode::Question)),
         )
-        .child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(1.0)
-                .fill(surf.hairline)
-                .a11y_hidden(),
-        );
+        .child(hairline_top(surf.hairline));
     pane.child(top).child(foot)
 }
