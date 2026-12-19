@@ -348,7 +348,7 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
         if let Some(sec) = sec.as_ref().filter(|sec| shown(&sec.id)) {
             c = c
                 .child(h(key, None))
-                .child(section(s, k, &sec.id, Some((title, true)), title, &sec.text, &sec.cites, None));
+                .child(section(s, k, &sec.id, (title, true), &sec.text, &sec.cites, None));
         }
     }
     if detailed && let Some(previews) = super::diagram::previews(s, k) {
@@ -358,7 +358,7 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
         c = c.child(h("h2-how", Some("How it works")));
         for (i, how) in d.how.iter().enumerate().filter(|(_, how)| shown(&how.id)) {
             let title = format!("{}. {}", i + 1, how.title);
-            c = c.child(section(s, k, &how.id, Some((&title, false)), &title, &how.text, &how.cites, None));
+            c = c.child(section(s, k, &how.id, (&title, false), &how.text, &how.cites, None));
         }
     }
     if d.invariants.iter().any(|inv| shown(&inv.id)) {
@@ -375,40 +375,25 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
         }
     }
     if let Some(sec) = d.not_changed.as_ref().filter(|sec| shown(&sec.id)) {
-        c = c.child(h("h2-not-changed", None)).child(section(
-            s,
-            k,
-            &sec.id,
-            Some(("Not changed", true)),
-            "Not changed",
-            &sec.text,
-            &sec.cites,
-            None,
-        ));
+        c = c
+            .child(h("h2-not-changed", None))
+            .child(section(s, k, &sec.id, ("Not changed", true), &sec.text, &sec.cites, None));
     }
     if let Some(n) = d.not_covered.as_ref().filter(|n| shown(&n.id)) {
         c = c.child(h("h2-not-covered", None)).child(section(
             s,
             k,
             &n.id,
-            Some(("Not covered", true)),
-            "Not covered",
+            ("Not covered", true),
             &n.text,
             &[],
             Some(not_covered_files(s, k)),
         ));
     }
     if let Some(sec) = d.verify.as_ref().filter(|sec| shown(&sec.id)) {
-        c = c.child(h("h2-verify", None)).child(section(
-            s,
-            k,
-            &sec.id,
-            Some(("Verify by hand", true)),
-            "Verify by hand",
-            &sec.text,
-            &sec.cites,
-            None,
-        ));
+        c = c
+            .child(h("h2-verify", None))
+            .child(section(s, k, &sec.id, ("Verify by hand", true), &sec.text, &sec.cites, None));
     }
     if !detailed && let Some(previews) = super::diagram::previews(s, k) {
         c = c.child(previews);
@@ -518,13 +503,12 @@ fn hoverable(c: El, id: &str) -> El {
     .on_secondary_press(move |s: &mut App, p: rune::PointerPress, _: &mut Tx| s.open_section_menu(&menu, (p.x, p.y)))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn section(s: &App, k: &Kit, id: &str, title: Option<(&str, bool)>, label: &str, body: &str, cites: &[Cite], extra: Option<El>) -> El {
+fn section(s: &App, k: &Kit, id: &str, title: (&str, bool), body: &str, cites: &[Cite], extra: Option<El>) -> El {
     let threads = s.section_threads(id);
     let mut c = col()
         .key(format!("brief-sec-{id}"))
         .role("article")
-        .label(label.to_owned())
+        .label(title.0.to_owned())
         .w_full()
         .gap(6.0)
         .pl(12.0)
@@ -533,7 +517,7 @@ fn section(s: &App, k: &Kit, id: &str, title: Option<(&str, bool)>, label: &str,
         .pb(4.0)
         .mx(-12.0)
         .radius(radius::CARD)
-        .child(section_head(s, k, id, title, threads.len()));
+        .child(section_head(s, k, id, Some(title), threads.len()));
     if s.brief.hover_section.as_deref() == Some(id) || s.brief.focus.as_deref() == Some(id) {
         c = c.fill(k.c.hover);
     }
@@ -542,34 +526,25 @@ fn section(s: &App, k: &Kit, id: &str, title: Option<(&str, bool)>, label: &str,
     if !body.trim().is_empty() {
         c = c.child(linked_body(s, id, rendered, k));
     }
-    if !cites.is_empty()
-        && let Some(links) = chips(s, k, id, cites, &inline)
-    {
-        c = c.child(links);
-    }
-    if let Some(e) = extra {
-        c = c.child(e);
-    }
-    for e in tail(s, id, &threads, k) {
-        c = c.child(e);
-    }
+    c = c
+        .children(chips(s, k, id, cites, &inline))
+        .children(extra)
+        .children(tail(s, id, &threads, k));
     hoverable(c, id)
 }
 
 /// One invariant as an ordered list item: its number, its text and its cites.
 fn invariant(s: &App, k: &Kit, n: usize, id: &str, body: &str, extra: El) -> El {
     let threads = s.section_threads(id);
-    let mut item = col()
+    let item = col()
         .w(0.0)
         .grow(1.0)
         .min_w(0.0)
         .gap(4.0)
         .child(section_head(s, k, id, None, threads.len()))
         .child(md_body(s, id, body, k))
-        .child(extra);
-    for e in tail(s, id, &threads, k) {
-        item = item.child(e);
-    }
+        .child(extra)
+        .children(tail(s, id, &threads, k));
     let mut c = row()
         .key(format!("brief-sec-{id}"))
         .role("listitem")
@@ -1012,31 +987,30 @@ fn orphan_card(s: &App, t: &Thread, k: &Kit) -> El {
 }
 
 /// The artifact composer: Comment or Question, then the text area.
-pub(super) fn artifact_composer(_s: &App, d: &ArtifactDraft, k: &Kit) -> El {
-    let i = match d.mode {
-        ComposerMode::Comment => 0,
-        ComposerMode::Question => 1,
+pub(super) fn artifact_composer(s: &App, d: &ArtifactDraft, k: &Kit) -> El {
+    let (i, hint, placeholder) = match d.mode {
+        ComposerMode::Comment => (
+            0,
+            "A review comment on this part of the brief",
+            "Comment… (Ctrl+Enter to send, Esc to cancel)",
+        ),
+        ComposerMode::Question => (
+            1,
+            "Claude answers here, as a reply",
+            "Ask Claude… (Ctrl+Enter to send, Esc to cancel)",
+        ),
     };
     let modes = SegmentedControl::new(&["Comment", "Question"], Some(i))
         .label("Mode")
         .on_pick(|s: &mut App, i, _: &mut Tx| s.set_artifact_mode(if i == 0 { ComposerMode::Comment } else { ComposerMode::Question }))
         .build(k);
-    let hint = match d.mode {
-        ComposerMode::Comment => "A review comment on this part of the brief",
-        ComposerMode::Question => "Claude answers here, as a reply",
-    };
-    let placeholder = match d.mode {
-        ComposerMode::Comment => "Comment… (Ctrl+Enter to send, Esc to cancel)",
-        ComposerMode::Question => "Ask Claude… (Ctrl+Enter to send, Esc to cancel)",
-    };
-    let edit = &_s.brief.edit;
     col()
         .key("artifact-composer")
         .w_full()
         .gap(4.0)
         .child(row().gap(8.0).items_center().child(modes).child(muted(hint, k)))
         .child(
-            Composer::new(edit, |s: &mut App| &mut s.brief.edit)
+            Composer::new(&s.brief.edit, |s: &mut App| &mut s.brief.edit)
                 .key("artifact-field")
                 .anchor_label(d.title.clone())
                 .placeholder(placeholder)

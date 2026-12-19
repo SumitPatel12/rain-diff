@@ -65,6 +65,15 @@ fn the_overview_shows_every_section_under_headings_and_b_switches_to_the_changes
     ] {
         assert!(headings.iter().any(|x| x == h), "{h} in {headings:?}");
     }
+    for (id, label) in [
+        ("intent", "Intent"),
+        ("how.1", "1. The API records a voucher"),
+        ("inv.1", "Invariant 1"),
+        ("not-covered", "Not covered"),
+    ] {
+        assert_eq!(live_el(&rt, &format!("brief-sec-{id}")).unwrap().label.as_deref(), Some(label));
+    }
+    assert!(live_el(&rt, "cites-not-covered").is_none());
     typed(&mut rt, "o");
     assert_eq!(rt.state.reader_tab(), ReaderTab::Changes);
     assert!(rt.find("brief-sec-how.2").is_none());
