@@ -137,11 +137,12 @@ fn clearing_the_selection_or_esc_hides_the_toolbar() {
 }
 
 #[test]
-fn the_inline_composer_keeps_the_selection_anchor_through_submission() {
+fn a_selection_that_fits_keeps_its_viewport_and_anchor_through_submission() {
     let (mut rt, a, b) = selected();
     let quoted = rt.state.active().span_selection().unwrap().text.clone();
-    click(&mut rt, "sel-comment");
     let last = code(&rt, b).rect;
+    let offset = rt.state.active().scroll_offset();
+    click(&mut rt, "sel-comment");
     let c = rt.state.composer.clone().expect("a composer");
     assert!(matches!(c.anchor, Anchor::Span { start_line, end_line, .. } if start_line == a && end_line == b));
     assert_eq!(c.preview, quoted, "the selected text is quoted");
@@ -149,6 +150,7 @@ fn the_inline_composer_keeps_the_selection_anchor_through_submission() {
     assert!(!live(&rt, "sel-toolbar"));
     let editor = el(&rt, "composer").rect;
     assert!(editor[1] >= last[1] + last[3], "the editor sits under the selection");
+    assert_eq!(rt.state.active().scroll_offset(), offset);
     assert_eq!(rt.state.active().span_selection().unwrap().text, quoted);
     typed(&mut rt, "Unchecked amount");
     press(&mut rt, Key::Enter, ctrl());
@@ -156,6 +158,7 @@ fn the_inline_composer_keeps_the_selection_anchor_through_submission() {
     assert_eq!(t.kind, Some(ThreadKind::Comment));
     assert!(matches!(t.anchor, Anchor::Span { .. }));
     assert!(!live(&rt, "composer"));
+    assert_eq!(rt.state.active().scroll_offset(), offset);
     assert_eq!(rt.state.active().span_selection().unwrap().text, quoted);
 }
 
@@ -163,12 +166,14 @@ fn the_inline_composer_keeps_the_selection_anchor_through_submission() {
 fn ask_opens_question_mode_and_esc_keeps_a_draft() {
     let (mut rt, _, _) = selected();
     let span = rt.state.active().span_selection().cloned();
+    let offset = rt.state.active().scroll_offset();
     click(&mut rt, "sel-ask");
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
     assert!(live(&rt, "question-hint"));
     typed(&mut rt, "why here");
     press(&mut rt, Key::Escape, Mods::default());
     assert!(rt.state.composer.is_none() && !live(&rt, "composer"));
+    assert_eq!(rt.state.active().scroll_offset(), offset);
     assert_eq!(rt.state.active().span_selection(), span.as_ref());
     typed(&mut rt, "?");
     assert_eq!(rt.state.composer_edit.text, "why here");
@@ -184,6 +189,159 @@ fn ask_opens_question_mode_and_esc_keeps_a_draft() {
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
     assert_eq!(t.kind, Some(ThreadKind::Question));
     assert_eq!(rt.state.shared.events_since(0, &[EventKind::Ask]).len(), 1);
+}
+
+#[test]
+fn a_tall_selection_reveals_only_the_space_the_editor_needs() {
+    use rain_diffview::{LineRange, SCROLL_KEY};
+
+    let mut rt = super::vim::vim_rt(300);
+    rt.set_viewport((900.0, 560.0), 1.0);
+    settle(&mut rt);
+    let range = LineRange {
+        file: 0,
+        start: LineRef::new(Side::New, 3),
+        end: LineRef::new(Side::New, 100),
+    };
+    rt.update(move |s, tx| {
+        let diff = s.active_mut();
+        let end = diff.row_of_line(0, range.end).unwrap();
+        let y = diff.row_y(end as usize);
+        tx.scroll_to_y(SCROLL_KEY, y - diff.viewport_height() + 60.0);
+        diff.set_selection(Some(range));
+    });
+    settle(&mut rt);
+    let viewport = el_at(&rt, "/diff/scroll").rect;
+    let bottom = viewport[1] + viewport[3];
+    let initial_offset = rt.state.active().scroll_offset();
+    assert!(initial_offset > 1000.0, "offset {initial_offset}, viewport {viewport:?}");
+    assert!(code(&rt, 100).rect[1] > bottom - 70.0);
+
+    typed(&mut rt, "c");
+    let offset = rt.state.active().scroll_offset();
+    let editor = el(&rt, "composer").rect;
+    assert!(offset > initial_offset);
+    assert!((editor[1] + editor[3] - bottom).abs() <= 1.0, "{editor:?} in {viewport:?}");
+    let end = code(&rt, 100).rect;
+    let sticky = el(&rt, "sticky").rect;
+    assert!(end[1] >= sticky[1] + sticky[3]);
+    assert_eq!(rt.state.active().selection(), Some(range));
+
+    click(&mut rt, "expand-btn");
+    let expanded = el(&rt, "composer").rect;
+    let grown_offset = rt.state.active().scroll_offset();
+    assert!((grown_offset - offset - (expanded[3] - editor[3])).abs() <= 1.0);
+    assert!((expanded[1] + expanded[3] - bottom).abs() <= 1.0);
+    for _ in 0..20 {
+        rt.key(rune::KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        });
+    }
+    settle(&mut rt);
+    let sticky = el(&rt, "sticky").rect;
+    let preview = el(&rt, "composer-preview").rect;
+    assert!(code(&rt, 100).rect[1] >= sticky[1] + sticky[3]);
+    assert!(preview[1] + preview[3] < bottom + 1.0);
+    let grown_offset = rt.state.active().scroll_offset();
+    click(&mut rt, "expand-btn");
+    assert_eq!(
+        rt.state.active().scroll_offset(),
+        grown_offset,
+        "collapse keeps the reading position"
+    );
+
+    typed(&mut rt, "A draft");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(rt.state.active().scroll_offset(), grown_offset, "cancel keeps the reading position");
+    assert_eq!(rt.state.active().selection(), Some(range));
+}
+
+#[test]
+fn an_unmounted_anchor_reveals_the_editor_and_file_navigation_still_works() {
+    let mut rt = super::vim::vim_rt(300);
+    rt.update(|s, _| s.active_mut().set_cursor(Some((0, LineRef::new(Side::New, 260)))));
+    settle(&mut rt);
+    assert!(rt.state.active().scroll_offset() < 100.0);
+    typed(&mut rt, "c");
+    assert!(rt.state.composer.is_some(), "{}", rt.state.status);
+    assert!(
+        rt.state.active().scroll_offset() > 1000.0,
+        "offset {}",
+        rt.state.active().scroll_offset()
+    );
+    let editor = el(&rt, "composer").rect;
+    let viewport = el_at(&rt, "/diff/scroll").rect;
+    let sticky = el(&rt, "sticky").rect;
+    assert!(editor[1] >= sticky[1] + sticky[3]);
+    assert!(editor[1] + editor[3] <= viewport[1] + viewport[3] + 1.0);
+    assert!(rt.state.active().scroll_offset() > 1000.0);
+
+    rt.update(|s, tx| s.active_mut().scroll_to_file(0, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.active().scroll_offset(), 0.0);
+}
+
+#[test]
+fn a_wrapped_anchor_is_measured_below_the_sticky_header() {
+    let mut rt = super::vim::vim_rt(300);
+    rt.set_viewport((900.0, 560.0), 1.0);
+    rt.update(|s, tx| {
+        let d = s.active_mut();
+        d.set_wrap(true);
+        d.set_cursor(Some((0, LineRef::new(Side::New, 2))));
+        tx.scroll_to_y(rain_diffview::SCROLL_KEY, 100.0);
+    });
+    settle(&mut rt);
+    let before = rt.state.active().scroll_offset();
+    let code_height = code(&rt, 2).rect[3];
+    assert!(code_height > rt.state.active().metrics().line);
+    typed(&mut rt, "c");
+    let line = code(&rt, 2).rect;
+    let editor = el(&rt, "composer").rect;
+    let viewport = el_at(&rt, "/diff/scroll").rect;
+    assert!(rt.state.active().scroll_offset() < before);
+    assert!(line[1] >= viewport[1] + rt.state.active().sticky_header_height());
+    assert!(editor[1] >= line[1] + code_height);
+}
+
+#[test]
+fn a_remote_reply_keeps_the_editor_still_and_send_uses_its_place() {
+    use rain_comments::ops;
+    use rain_diffview::SCROLL_KEY;
+
+    let mut rt = super::vim::vim_rt(300);
+    let anchor = Anchor::Line {
+        side: Side::New,
+        line: 100,
+    };
+    let old_id = {
+        let mut session = rt.state.shared.lock();
+        ops::add_thread(&mut session, "", "v.rs", anchor, "Earlier comment", None, None)
+    };
+    rt.update(move |s, tx| {
+        let at = LineRef::new(Side::New, 100);
+        let diff = s.active_mut();
+        let row = diff.row_of_line(0, at).unwrap();
+        tx.scroll_to_y(SCROLL_KEY, diff.row_y(row as usize) - diff.viewport_height() + 70.0);
+        diff.set_cursor(Some((0, at)));
+    });
+    settle(&mut rt);
+    typed(&mut rt, "c");
+    let offset = rt.state.active().scroll_offset();
+    let editor = el(&rt, "composer").rect;
+    ops::reply(&mut rt.state.shared.lock(), &old_id, "A remote reply", Some("Reviewer")).unwrap();
+    settle(&mut rt);
+    assert_eq!(rt.state.active().scroll_offset(), offset);
+    assert_eq!(el(&rt, "composer").rect, editor);
+
+    typed(&mut rt, "New comment");
+    press(&mut rt, Key::Enter, ctrl());
+    let sent = rt.state.shared.lock().threads.last().unwrap().id.clone();
+    let card = el(&rt, &format!("a.{sent}")).rect;
+    assert!(live(&rt, &format!("a.{old_id}")));
+    assert!((card[1] - (editor[1] - 6.0)).abs() <= 1.0, "{card:?} replaces {editor:?}");
+    assert_eq!(rt.state.active().scroll_offset(), offset);
 }
 
 #[test]

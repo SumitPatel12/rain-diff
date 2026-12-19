@@ -26,9 +26,23 @@ fn title(s: &App) -> String {
 fn wired(s: &App, k: &Kit) -> El {
     let expanded = s.composer_ui.expanded;
     let (min_rows, max_rows) = if expanded { (9, 18) } else { (3, 12) };
+    let diff = s.active();
+    let field_room = if s.composer.is_some() && diff.viewport_height() > 0.0 {
+        // Reserve room for the sticky header, a code line, controls and the optional code quote.
+        let quote_room = if s.composer.as_ref().is_some_and(|c| !c.preview.is_empty()) {
+            88.0
+        } else {
+            0.0
+        };
+        (diff.viewport_height() - diff.metrics().header - diff.metrics().line - quote_room - 108.0).max(70.0)
+    } else {
+        380.0
+    };
+    let rows_that_fit = (field_room / 18.0) as usize;
+    let max_rows = max_rows.min(rows_that_fit);
     let mut editor = Composer::new(&s.composer_edit, |s: &mut App| &mut s.composer_edit)
         .anchor_label(title(s))
-        .rows(min_rows, max_rows)
+        .rows(min_rows.min(max_rows), max_rows)
         .on_submit(|s: &mut App, body: String, _: &mut Tx| s.submit_composer(body))
         .on_cancel(|s: &mut App, _: &mut Tx| s.cancel_composer())
         .on_empty(|s: &mut App, _: &mut Tx| s.nothing_to_send())
@@ -42,7 +56,7 @@ fn wired(s: &App, k: &Kit) -> El {
                 .label("Markdown preview")
                 .gap(6.0)
                 .padding(8.0)
-                .max_h(220.0)
+                .max_h(field_room.min(220.0))
                 .scroll(ScrollSpec { stick_bottom: false })
                 .radius(k.radius.md)
                 .fill(k.c.layer_02)
@@ -72,7 +86,7 @@ fn wired(s: &App, k: &Kit) -> El {
 }
 
 pub(super) fn inline(s: &App, k: &Kit) -> El {
-    wired(s, k)
+    wired(s, k).on_layout_tx(|s: &mut App, rect, tx| s.composer_laid_out(rect, tx))
 }
 
 /// An unsent draft on its line: a dashed mark with its first line; `c` or `?` reopens it.

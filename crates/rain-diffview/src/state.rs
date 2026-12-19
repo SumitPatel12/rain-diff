@@ -2088,6 +2088,11 @@ impl DiffState {
         Some(r as u32)
     }
 
+    /// Height in points currently covered by the sticky file header.
+    pub fn sticky_header_height(&self) -> f32 {
+        self.sticky().map_or(0.0, |_| self.m.header)
+    }
+
     /// The visible file's header has scrolled above the viewport's top, so a copy of it sticks
     /// there.
     pub(crate) fn sticky(&self) -> Option<usize> {

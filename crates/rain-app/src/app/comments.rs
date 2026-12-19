@@ -5,7 +5,7 @@ use rain_comments::ui::mentions_claude;
 use rain_comments::{CardAction, ComposerMode, ops};
 use rain_core::diff::Side;
 use rain_core::{Anchor, AnchorState, Disposition, EventKind, TargetKind, Thread, ThreadKind};
-use rain_diffview::{Annotation, LineRange, LineRef};
+use rain_diffview::{Annotation, LineRange, LineRef, SCROLL_KEY};
 use rune::{TextEdit, Tx};
 use serde_json::json;
 
@@ -19,6 +19,9 @@ impl App {
     pub fn rebuild_annotations(&mut self) {
         let mut all: Vec<(usize, Anchor, String)> = Vec::new();
         self.unplaced.clear();
+        if let Some(c) = &self.composer {
+            all.push((c.file, c.anchor, "composer".into()));
+        }
         for t in &self.mirror.threads {
             let Some(f) = self.file_of_thread(t) else { continue };
             if self.tour_hides(&t.id) {
@@ -29,7 +32,12 @@ impl App {
                 [first, last].iter().all(|&n| ops::line_index(file, t.anchor.side(), n).is_some())
             });
             if !t.outdated && shown {
-                all.push((f, t.anchor, t.id.clone()));
+                let annotation = (f, t.anchor, t.id.clone());
+                if self.composer_ui.posted.as_ref() == Some(&t.id) {
+                    all.insert(usize::from(self.composer.is_some()), annotation);
+                } else {
+                    all.push(annotation);
+                }
                 continue;
             }
             self.unplaced.entry(f).or_default().push(t.id.clone());
@@ -40,9 +48,6 @@ impl App {
         }
         all.extend(self.note_annotations());
         all.extend(self.draft_annotations());
-        if let Some(c) = &self.composer {
-            all.push((c.file, c.anchor, "composer".into()));
-        }
         let main: Vec<Annotation> = all.iter().map(|(f, a, id)| Annotation::new(*f, *a, id.clone())).collect();
         self.diff.set_annotations(main);
         for v in self.subsets_mut() {
@@ -144,6 +149,7 @@ impl App {
         self.composer_ui.blocking = false;
         self.composer_ui.kind_menu = false;
         self.composer_ui.expanded = false;
+        self.composer_ui.height = None;
     }
 
     /// The gutter's Comment and Ask buttons, retaining a text span when pressed on it.
@@ -219,11 +225,107 @@ impl App {
             let _ = self.composer_edit.paste(&d);
         }
         self.composer_edit.focused = true;
+        self.composer_ui.sel.toolbar = false;
         self.rebuild_annotations();
-        if let Some(l) = self.local(file) {
-            let at = LineRef::new(anchor.side(), anchor.end_line());
-            self.active_mut().scroll_to_line(l, at, tx);
+        self.mount_composer_row(tx);
+    }
+
+    pub(crate) fn mount_waiting_composer(&mut self, tx: &mut Tx) {
+        if self.composer_ui.height.is_none() && self.composer.is_some() {
+            self.mount_composer_row(tx);
         }
+    }
+
+    /// Makes the anchor available to layout. A row that is already mounted needs no scroll
+    /// request here. An unseen virtual row must mount before its editor can measure itself.
+    fn mount_composer_row(&mut self, tx: &mut Tx) {
+        let Some(c) = self.composer.as_ref() else { return };
+        let Some(local) = self.local(c.file) else { return };
+        let end = LineRef::new(c.anchor.side(), c.anchor.end_line());
+        if self.active().collapsed(local) {
+            self.active_mut().set_collapsed(local, false);
+        }
+        if !self.active().shows_line(local, end) && self.active_mut().reveal_line(local, end) && self.active().needs_texts(local) {
+            self.fetch_texts(local);
+        }
+        let state = self.active();
+        if let Some(row) = state.row_of_line(local, end).and_then(|r| state.row_key(r as usize)) {
+            tx.read_layout(row.clone(), move |_: &mut App, rect, tx| {
+                tx.live_only();
+                if rect.is_none() {
+                    tx.scroll_into_view(row);
+                }
+            });
+        }
+    }
+
+    /// Reveals the inline editor once it has a measured height, and again only when it grows
+    /// while focused. A scroll, a reply elsewhere, or a collapsing editor only changes its
+    /// position or reduces its height.
+    pub(crate) fn composer_laid_out(&mut self, rect: [f32; 4], tx: &mut Tx) {
+        tx.live_only();
+        let height = rect[3];
+        if self.composer_ui.height.replace(height).is_some_and(|old| height <= old + 0.5) || !self.composer_edit.focused {
+            return;
+        }
+        let Some(c) = &self.composer else { return };
+        let (file, anchor) = (c.file, c.anchor);
+        let Some(local) = self.local(file) else { return };
+        let state = self.active();
+        let (start, end) = anchor.lines();
+        let row_key = |n| {
+            state
+                .row_of_line(local, LineRef::new(anchor.side(), n))
+                .and_then(|r| state.row_key(r as usize))
+        };
+        let Some(last) = row_key(end) else { return };
+        // Queue the reads together so they describe the same layout. The first selected row
+        // may be virtualized away, in which case only its last line can be kept visible.
+        let bounds = std::rc::Rc::new(std::cell::Cell::new((None, None)));
+        if start != end
+            && let Some(first) = row_key(start)
+        {
+            let bounds = bounds.clone();
+            tx.read_layout(first, move |_: &mut App, r, tx| {
+                tx.live_only();
+                bounds.set((r.map(|r| r[1]), None));
+            });
+        }
+        let code_bounds = bounds.clone();
+        tx.read_layout(format!("{last}/line"), move |_: &mut App, r, tx| {
+            tx.live_only();
+            code_bounds.set((code_bounds.get().0, r));
+        });
+        tx.read_layout(SCROLL_KEY, move |s: &mut App, viewport, tx| {
+            tx.live_only();
+            let (Some([_, top, _, room]), (first, Some(last))) = (viewport, bounds.get()) else {
+                return;
+            };
+            if !s.composer_edit.focused || s.composer.as_ref().map(|c| (c.file, c.anchor)) != Some((file, anchor)) {
+                return;
+            }
+            let at = s.active().scroll_offset();
+            let bottom = rect[1] + height;
+            let start = first.unwrap_or(last[1]);
+            let header = s.active().sticky_header_height();
+            let clear_top = top + header;
+            let last_segment = (last[1] + last[3] - s.active().metrics().line).max(last[1]);
+            let keep_end = last_segment - clear_top;
+            let down = bottom - (top + room);
+            let delta = if bottom - last_segment > room - header {
+                // A very tall editor yields to the last code segment and the start of the field.
+                keep_end
+            } else if down > 0.5 {
+                down
+            } else if bottom - start <= room - header {
+                (start - clear_top).min(0.0)
+            } else {
+                keep_end.min(0.0)
+            };
+            if delta.abs() > 0.5 {
+                tx.scroll_to_y(SCROLL_KEY, (at + delta).max(0.0));
+            }
+        });
     }
 
     pub fn open_edit(&mut self, thread_id: &str, message_id: &str, tx: &mut Tx) {
@@ -266,6 +368,7 @@ impl App {
             self.mark_draft_kind(&repo, &path, c.anchor, kind);
         }
         self.composer_ui.expanded = false;
+        self.composer_ui.height = None;
         self.close_overlay(Overlay::Composer);
         self.composer_edit = TextEdit::default();
         self.rebuild_annotations();
@@ -302,12 +405,14 @@ impl App {
                 self.after_send(t.clone(), "Message saved");
                 return;
             }
-            self.mutate(|s| {
+            let id = self.mutate(|s| {
                 ops::take_draft(s, &repo, &path, c.anchor);
                 let id = ops::add_thread_with(s, &repo, &path, c.anchor, &body, None, snapshot, extra);
                 ops::stamp_commit(s, &id);
                 id
-            })
+            });
+            self.composer_ui.posted = Some(id.clone());
+            id
         };
         if kind == ThreadKind::Question {
             self.ask_agent(&id, &body);
@@ -326,6 +431,7 @@ impl App {
         self.focused_thread = Some(id);
         self.composer_edit = TextEdit::default();
         self.composer_ui.expanded = false;
+        self.composer_ui.height = None;
         self.close_overlay(Overlay::Composer);
         self.composer_ui.sel.toolbar = false;
         self.rebuild_annotations();

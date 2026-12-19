@@ -1441,7 +1441,6 @@ impl<S: 'static> Composer<S> {
             .label("Comment composer")
             .w_full()
             .gap(8.0)
-            .keeps_text_selection()
             .pl(12.0)
             .pr(12.0)
             .pt(10.0)

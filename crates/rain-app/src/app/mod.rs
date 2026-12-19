@@ -563,8 +563,14 @@ impl App {
                         self.warm = true;
                         self.hl_palette = None;
                     }
-                    texts @ Msg::Texts { .. } => self.install_texts(texts),
-                    Msg::Batch(texts) => self.install_texts_many(texts),
+                    texts @ Msg::Texts { .. } => {
+                        self.install_texts(texts);
+                        self.mount_waiting_composer(tx);
+                    }
+                    Msg::Batch(texts) => {
+                        self.install_texts_many(texts);
+                        self.mount_waiting_composer(tx);
+                    }
                     Msg::Lens {
                         round,
                         installs,

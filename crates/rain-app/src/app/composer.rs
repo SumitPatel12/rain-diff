@@ -35,8 +35,12 @@ pub struct ComposerUi {
     pub kind_menu: bool,
     /// The editor and its Markdown preview are expanded.
     pub expanded: bool,
+    /// Last measured inline editor height, in points. An open editor starts unmeasured.
+    pub(crate) height: Option<f32>,
     /// Open on an artifact rather than a line.
     pub artifact: Option<ArtifactComposer>,
+    /// The new inline thread that took the editor's place under a line.
+    pub(crate) posted: Option<String>,
     /// The thread whose dismiss reasons are showing.
     pub dismissing: Option<String>,
     pub hovered: Option<String>,
