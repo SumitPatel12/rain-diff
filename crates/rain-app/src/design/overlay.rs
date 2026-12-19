@@ -1,3 +1,4 @@
+mod manual;
 mod panel;
 
 use rune::{Color, El, ElementInfo, LineCap, Shape, canvas, el, row, text};
@@ -150,7 +151,12 @@ impl Drawing {
     fn line(&mut self, axis: usize, a: f32, b: f32, cross: f32, color: Color) {
         let px = self.px;
         let edge = self.size[1 - axis];
-        if cross < 0.0 || cross > edge {
+        if edge < px || cross < 0.0 || cross > edge {
+            return;
+        }
+        let limit = self.size[axis];
+        let [a, b] = [a.clamp(0., limit), b.clamp(0., limit)];
+        if a == b {
             return;
         }
         let c = ((cross / px).floor() * px + px * 0.5).min(edge - px * 0.5);
@@ -205,7 +211,7 @@ impl Drawing {
             return;
         }
         let label = num(value);
-        let w = label.len() as f32 * 7.0 + 10.0;
+        let w = label_width(&label);
         let m = (a.max(0.0).min(self.size[axis]) + b.max(0.0).min(self.size[axis])) * 0.5;
         let [x, y] = if axis == 0 { [m, c] } else { [c, m] };
         let shifts = if axis == 0 {
@@ -220,9 +226,14 @@ impl Drawing {
                 (-w / 2. - 5., 12.),
             ]
         };
-        for (dx, dy) in shifts {
-            let l = (x + dx - w / 2.).round();
-            let t = (y + dy - 8.).round();
+        let color = if value < 0. { ink("#ff8991") } else { color };
+        self.label(label, color, shifts.map(|(dx, dy)| [x + dx - w / 2., y + dy - 8.]));
+    }
+
+    fn label(&mut self, label: String, color: Color, positions: impl IntoIterator<Item = [f32; 2]>) {
+        let w = label_width(&label);
+        for [l, t] in positions {
+            let [l, t] = [l.round(), t.round()];
             let rect = [l - 1., t - 1., w + 2., 18.];
             if l < 1. || t < 1. || l + w >= self.size[0] || t + 16. >= self.size[1] || self.reserved.iter().any(|r| overlap(*r, rect) > 0.)
             {
@@ -237,11 +248,7 @@ impl Drawing {
                     .fill(ink(DARK))
                     .items_center()
                     .justify_center()
-                    .child(
-                        text(label)
-                            .font(TYPE.micro_mono)
-                            .color(if value < 0. { ink("#ff8991") } else { color }),
-                    ),
+                    .child(text(label).font(TYPE.micro_mono).color(color)),
             );
             break;
         }
@@ -301,6 +308,10 @@ impl Drawing {
     }
 }
 
+fn label_width(label: &str) -> f32 {
+    label.chars().count() as f32 * 7. + 10.
+}
+
 pub(super) fn draw(
     d: &Design,
     nodes: &[ElementInfo],
@@ -356,6 +367,7 @@ pub(super) fn draw(
             drawing.inspect(d, n, n.parent.map(|p| &nodes[p]), other);
             panel::info(&mut drawing, d, nodes, i, other, cx);
         }
+        drawing.manual(d);
     }
     root.child(canvas(drawing.lines).absolute(0., 0.).size(w, h))
         .children(drawing.labels)

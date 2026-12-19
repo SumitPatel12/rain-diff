@@ -1,5 +1,6 @@
 mod geometry;
 mod input;
+mod marks;
 mod overlay;
 
 use std::cell::RefCell;
@@ -8,6 +9,7 @@ use rune::{El, ElementInfo, Key, MotionElement, Runtime};
 use rune_kit::Kit;
 
 use geometry::Identity;
+use marks::{Marks, Tool};
 
 pub(crate) trait Inspectable: 'static {
     fn design(&self) -> &Design;
@@ -35,6 +37,7 @@ pub(crate) struct Design {
     pub(crate) grid: u8,
     pub(crate) alt: bool,
     pub(crate) point: Option<[f32; 2]>,
+    marks: Marks,
     pin: Option<Identity>,
     history: Vec<Identity>,
     frame: RefCell<Snapshot>,
@@ -53,6 +56,7 @@ impl Default for Design {
             grid: 0,
             alt: false,
             point: None,
+            marks: Marks::default(),
             pin: None,
             history: Vec::new(),
             frame: RefCell::default(),
@@ -290,7 +294,7 @@ impl Design {
     }
 
     fn select_from_tree(&mut self, nodes: &[ElementInfo], key: Option<&Key>) {
-        if !self.enabled || self.paused {
+        if !self.enabled || self.paused || self.marks.tool != Tool::Inspect {
             return;
         }
         let f = self.frame.get_mut();
@@ -334,7 +338,11 @@ pub(crate) fn attach<S: Inspectable>(s: &S, root: El, scale: f32, k: &Kit) -> El
         return root;
     }
     let f = d.frame.borrow();
-    let (selected, compare) = d.selection(&f);
+    let (selected, compare) = if d.paused || d.marks.tool != Tool::Inspect {
+        (None, None)
+    } else {
+        d.selection(&f)
+    };
     let cx = overlay::Context {
         backdrop: f.backdrop,
         scale,
@@ -367,6 +375,9 @@ pub(crate) fn reconcile(d: &mut Design) -> bool {
         return false;
     }
     d.point = d.frame.get_mut().point;
+    if d.paused || d.marks.tool != Tool::Inspect {
+        return true;
+    }
     if d.pin.as_ref().is_some_and(|id| id.resolve(&d.frame.get_mut().nodes).is_none()) {
         d.pin = None;
         d.history.clear();
@@ -384,10 +395,10 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
     let resized = size != f.size;
     f.size = size;
     f.scale = rt.env().scale;
-    if d.paused {
+    if d.paused || d.marks.tool != Tool::Inspect {
         f.quiet = None;
         f.point = rt.pointer().map(|(x, y)| [x, y]);
-        return resized;
+        return resized || (!d.paused && d.marks.guide_preview(d.point, size, d.grid) != d.marks.guide_preview(f.point, size, d.grid));
     }
     if resized {
         f.quiet = None;
@@ -444,6 +455,37 @@ pub(crate) fn observe<S: Inspectable>(rt: &Runtime<S>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_observer_only_repaints_for_preview_or_viewport_changes() {
+        let mut design = Design {
+            enabled: true,
+            grid: 8,
+            ..Design::default()
+        };
+        design.marks.set_tool(Tool::Horizontal);
+        design.marks.snap = true;
+        let mut rt = Runtime::new(
+            design,
+            |_, _| rune::el().key("sample").size(200., 160.),
+            (200., 160.),
+            rune::Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        assert!(observe(&rt));
+        reconcile(&mut rt.state);
+        rt.pointer_move(20., 50.);
+        rt.frame(0.);
+        assert!(observe(&rt));
+        reconcile(&mut rt.state);
+        rt.pointer_move(120., 49.);
+        for _ in 0..60 {
+            rt.frame(0.);
+            assert!(!observe(&rt));
+        }
+        let frame = rt.state.frame.borrow();
+        assert!(frame.motion.is_empty() && frame.nodes.is_empty());
+    }
 
     #[test]
     fn expanded_details_follow_changes_at_a_stable_path_and_settle() {

@@ -1,6 +1,6 @@
 use rune::{Cursor, El, Key, KeyEvent, Phase, Tx, el};
 
-use super::{Design, Inspectable};
+use super::{Design, Inspectable, Tool};
 
 impl Design {
     pub(crate) fn toggle(&mut self) {
@@ -11,6 +11,9 @@ impl Design {
     }
 
     fn escape(&mut self) {
+        if self.marks.cancel_drag() || self.marks.set_tool(Tool::Inspect) {
+            return;
+        }
         if self.pin.take().is_some() {
             self.history.clear();
         } else {
@@ -32,12 +35,14 @@ impl Design {
 
         let mut changed = self.alt != ev.mods.alt;
         self.alt = ev.mods.alt;
+        let manual = self.marks.tool != Tool::Inspect;
         let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.logo && !ev.mods.alt;
         if plain && matches!(&ev.key, Key::Text(t) if t == " ") {
             if tx.key_repeat() {
                 tx.live_only();
             } else {
                 self.paused = !self.paused;
+                self.marks.cancel_drag();
             }
             return true;
         }
@@ -45,8 +50,10 @@ impl Design {
             return false;
         }
         if !self.paused && ev.is_command('c') {
-            if let Some(report) = self.report() {
+            if !manual && let Some(report) = self.report() {
                 tx.copy(report);
+            } else {
+                tx.live_only();
             }
             return true;
         }
@@ -55,35 +62,45 @@ impl Design {
                 self.escape();
                 changed = true;
             }
+            Key::Delete | Key::Backspace if plain => changed |= self.marks.delete(ev.mods.shift),
+            Key::Up | Key::Down | Key::Left | Key::Right if manual => {
+                if plain {
+                    let axis = usize::from(matches!(ev.key, Key::Up | Key::Down));
+                    let step = if ev.mods.shift { 10. } else { 1. };
+                    let delta = if matches!(ev.key, Key::Down | Key::Right) { step } else { -step };
+                    changed |= self.marks.nudge(axis, delta, self.frame.get_mut().size);
+                }
+            }
             Key::Up | Key::Down | Key::Left | Key::Right => {
                 let key = ev.key.clone();
                 tx.read_elements(move |s: &mut S, nodes, _| s.design_mut().select_from_tree(nodes, Some(&key)));
                 changed = true;
             }
             Key::Text(t) if plain && !tx.key_repeat() => {
-                let option = match t.as_str() {
-                    "g" | "G" => &mut self.guides,
-                    "c" | "C" => &mut self.centers,
-                    "p" | "P" => &mut self.parents,
-                    "m" | "M" => &mut self.measure,
-                    "d" | "D" => &mut self.details,
-                    "b" | "B" => {
+                let letter = match t.as_bytes() {
+                    [letter] => letter.to_ascii_lowercase(),
+                    _ => 0,
+                };
+                changed |= match letter {
+                    b'i' => self.marks.set_tool(Tool::Inspect),
+                    b'h' => self.marks.set_tool(Tool::Horizontal),
+                    b'v' => self.marks.set_tool(Tool::Vertical),
+                    b's' => toggle(&mut self.marks.snap),
+                    b'g' => toggle(&mut self.guides),
+                    b'c' => toggle(&mut self.centers),
+                    b'p' => toggle(&mut self.parents),
+                    b'm' => toggle(&mut self.measure),
+                    b'd' => toggle(&mut self.details),
+                    b'b' => {
                         self.grid = match self.grid {
                             0 => 4,
                             4 => 8,
                             _ => 0,
                         };
-                        return true;
+                        true
                     }
-                    _ => {
-                        if !changed {
-                            tx.live_only();
-                        }
-                        return true;
-                    }
+                    _ => false,
                 };
-                *option = !*option;
-                changed = true;
             }
             _ => {}
         }
@@ -105,20 +122,44 @@ impl Design {
             .label("Design Mode")
             .cursor(Cursor::Crosshair)
             .on_key(|s: &mut S, ev, tx| s.design_mut().key::<S>(ev, tx))
-            .on_pointer_move(|s: &mut S, p| s.design_mut().point = Some([p.x, p.y]))
+            .on_pointer_move_local(|s: &mut S, p, tx| {
+                let d = s.design_mut();
+                let old = d.point;
+                let p = p.window();
+                d.point = Some([p.x, p.y]);
+                let size = d.frame.get_mut().size;
+                if d.marks.tool != Tool::Inspect && d.marks.guide_preview(old, size, d.grid) == d.marks.guide_preview(d.point, size, d.grid)
+                {
+                    tx.live_only();
+                }
+            })
             .on_drag(|s: &mut S, drag, tx| {
-                if drag.phase == Phase::Down {
-                    let d = s.design_mut();
-                    let point = [drag.x, drag.y];
+                let d = s.design_mut();
+                let point = drag.window;
+                if !d.enabled || d.paused {
+                    tx.live_only();
+                } else if d.marks.tool != Tool::Inspect {
+                    d.point = Some(point);
+                    if !d.marks.drag(drag, d.frame.get_mut().size, d.grid) {
+                        tx.live_only();
+                    }
+                } else if drag.phase == Phase::Down {
                     if d.frame.get_mut().point == Some(point) {
                         d.select(point);
                     } else {
                         d.point = Some(point);
                         tx.read_elements(|s: &mut S, nodes, _| s.design_mut().select_from_tree(nodes, None));
                     }
+                } else {
+                    tx.live_only();
                 }
             })
             .on_secondary_press(|_: &mut S, _, _| {})
             .child(content.inert().a11y_hidden())
     }
+}
+
+fn toggle(option: &mut bool) -> bool {
+    *option = !*option;
+    true
 }

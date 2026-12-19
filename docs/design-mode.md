@@ -5,7 +5,7 @@ Design Mode is a development tool and is left out of ordinary builds. Build Rain
 
 Press **Cmd+Option+I** on macOS or **Ctrl+Alt+I** elsewhere in the main, Peek or Intent window.
 In the main window you can also choose **Toggle Design Mode** in the command palette.
-Each window starts with inspection off and has its own selection.
+Each window starts with Design Mode off and keeps its own selection and guides.
 
 Try hovering over a filename in Changes. Follow the blue lines to see what else shares its edges.
 Click to pin it, then hold Option or Alt and point at the next filename. Look for a zero left
@@ -14,6 +14,7 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | Control | Action |
 |---|---|
 | Cmd+Option+I / Ctrl+Alt+I | Enter or leave immediately |
+| I / H / V | Choose Inspect, Horizontal Guide or Vertical Guide |
 | Hover | Inspect the element under the pointer |
 | Click | Pin or replace the selection |
 | Option / Alt + hover | Compare with the pin |
@@ -23,13 +24,28 @@ offset and compare the vertical gap with the grid. Tap Up to measure the row aro
 | P / M | Toggle the parent outline / distance measurements independently |
 | D | Expand or collapse metadata, and shade padding green and margins orange |
 | B | Cycle through 4 pt, 8 pt and no grid |
+| S | Toggle drawing and drag snapping to the displayed grid |
 | Cmd+C / Ctrl+C | Copy the path, geometry and measurements. Expanded mode includes style fields even when the panel is clipped |
 | Wheel or trackpad | Scroll beneath the inspector without pausing |
 | Space | Pause for ordinary clicks, then resume |
-| Esc | Clear the pin, or leave when there is no pin |
+| Esc | Cancel a drag, return to Inspect, clear the pin or leave Design Mode |
 
 While paused, clicks **perform their usual actions**. If an editor takes Space, use the
-activation shortcut to leave. Closing Design Mode resets its display options.
+activation shortcut to leave. Closing Design Mode clears its guides and resets its display options.
+
+## Measuring positions in the window
+
+Press **H** or **V**, then point at the desired coordinate. Click to place a guide, or drag it
+to adjust its position before release. The labels show X or Y coordinates and the distances
+between adjacent parallel guides. Drag a placed guide to move it.
+
+Hold Shift while starting a guide to place it over an existing one.
+Click a guide with its tool to select it. Arrow keys nudge it by one point,
+or ten points with Shift.
+Press **Delete** or **Backspace** to remove the selection. Add **Shift** to remove all guides.
+Press **B** to show the grid and **S** to snap new guides and pointer edits to it.
+The guides stay at the same window coordinates while the content scrolls. Press **I** to
+inspect elements again with the guides still visible.
 
 ## Reading the measurements
 
@@ -54,7 +70,7 @@ current details for hit candidates, the pin and up to four ancestors with
 the pointer and geometry are steady and animations are inactive. Keyboard navigation
 can request a complete tree to find siblings. Secure elements and their descendants
 are excluded from selection and copy. A post-frame correction can arrive one frame
-after a layout change. Disabled windows skip geometry collection.
+after a layout change. Disabled windows and manual tools skip geometry collection.
 
 Rune's modal input boundary blocks background clicks, custom wheel handlers and new
 background hover effects. Built-in scroll views receive wheel and trackpad movement.
@@ -80,7 +96,7 @@ too short to show every field, use Cmd+C or Ctrl+C to copy the expanded report.
 
 See the [performance follow-up](review/design-mode/after.md) for measurements and limitations.
 
-Run `cargo test -p rain-app --lib` for the automated checks. On a machine with GPU access,
-`cargo test -p rain-app --lib design_gallery -- --ignored` writes the fixture captures to
+Run `cargo test -p rain-app --lib --features design-mode` for the automated checks. On a machine
+with GPU access, `cargo test -p rain-app --lib --features design-mode design_gallery -- --ignored` writes the fixture captures to
 `target/design`. The fixture harness calls the same presentation observer explicitly because
 Rune's desktop frame notifications do not fire in headless runs.

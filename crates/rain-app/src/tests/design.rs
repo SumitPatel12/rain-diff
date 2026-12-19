@@ -250,3 +250,64 @@ fn disabled_observer_stays_idle_across_hover_scroll_and_toggle() {
         }
     }
 }
+
+fn has_label(rt: &Runtime<App>, text: &str) -> bool {
+    rt.elements().iter().any(|n| n.text.as_deref() == Some(text))
+}
+
+fn draw_mark(rt: &mut Runtime<App>, [x, y]: [f32; 2], [end_x, end_y]: [f32; 2]) {
+    rt.pointer_down(x, y);
+    rt.frame(0.);
+    rt.pointer_move(end_x, end_y);
+    rt.frame(0.);
+    rt.pointer_up(end_x, end_y);
+    presented(rt);
+}
+
+#[test]
+fn manual_guides_preview_place_and_scroll_in_window_points() {
+    let mut rt = runtime(app(workspace("fixtures/m.patch"), false));
+    let (x, y) = rt.find("diff-col").unwrap();
+    inspect(&mut rt, x, y);
+    typed(&mut rt, "h");
+    rt.pointer_move(220., 130.);
+    presented(&mut rt);
+    assert!(has_label(&rt, "Y 130 pt"));
+    draw_mark(&mut rt, [220., 130.], [220., 130.]);
+    draw_mark(&mut rt, [220., 181.], [220., 181.]);
+    typed(&mut rt, "v");
+    draw_mark(&mut rt, [280., 130.], [280., 130.]);
+    assert!(has_label(&rt, "Y 130 pt") && has_label(&rt, "Y 181 pt") && has_label(&rt, "51"));
+    assert!(has_label(&rt, "X 280 pt"));
+    press(&mut rt, Key::Right, Mods::default());
+    assert!(has_label(&rt, "X 281 pt"));
+    press(
+        &mut rt,
+        Key::Left,
+        Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    );
+    assert!(has_label(&rt, "X 271 pt"));
+    rt.wheel(x, y, -4500.);
+    presented(&mut rt);
+    assert!(rt.state.ruler.live.get()[0] > 1000.);
+    assert!(has_label(&rt, "X 271 pt") && has_label(&rt, "Y 130 pt"));
+    rt.set_viewport((900., 740.), 2.);
+    presented(&mut rt);
+    assert!(has_label(&rt, "X 271 pt") && has_label(&rt, "Y 130 pt"));
+    press(&mut rt, Key::Delete, Mods::default());
+    rt.pointer_leave();
+    presented(&mut rt);
+    assert!(!has_label(&rt, "X 271 pt") && has_label(&rt, "Y 130 pt"));
+    press(
+        &mut rt,
+        Key::Delete,
+        Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    );
+    assert!(!has_label(&rt, "Y 130 pt") && !has_label(&rt, "Y 181 pt"));
+}
