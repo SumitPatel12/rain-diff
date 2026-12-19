@@ -787,7 +787,10 @@ pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
         if let Some(k) = key {
             let label = rain_overview::brief::cite_label(k, lines, keys);
             out.push_str(&format!("[{ticks}{label}{ticks}](<{}>)", cite_url(k, lines)));
-        } else if !linked && path.contains(['/', '\\']) && rain_core::brief_md::cite_of(path).is_some() {
+        } else if !linked
+            && (path.starts_with('/') || matches!(path.as_bytes(), [d, b':', b'/' | b'\\', ..] if d.is_ascii_alphabetic()))
+            && rain_core::brief_md::cite_of(path).is_some()
+        {
             let label = rain_overview::brief::cite_label(path, lines, keys);
             out.push_str(&format!("{ticks}{label}{ticks}"));
         } else {

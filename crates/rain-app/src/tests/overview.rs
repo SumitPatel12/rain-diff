@@ -317,6 +317,8 @@ fn resolvable_code_spans_become_cite_links_outside_fenced_code() {
         "In [`VoucherService.cs:27`](<rain-cite:server/src/Services/VoucherService.cs#27-27>) and `lost.cs`."
     );
     assert_eq!(inline_cites(&absolute), vec![(keys[0].clone(), Some((27, 27)))]);
+    let relative = r"Match `\d+\.\d+` on `origin/release-1.2`, not `docs/gone.md`.";
+    assert_eq!(link_cites(relative, &keys), relative);
 }
 
 #[test]
