@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use rain_core::brief::BriefDoc;
+use rain_core::brief::{BriefDoc, SectionRef};
 use rain_core::comments::{BRIEF_PATH, MAP_PATH, NOTE_PATH_PREFIX, PR_PATH};
 use rain_core::overview::OverviewGraph;
 use rain_core::session::ThreadOutcome;
@@ -1282,108 +1282,94 @@ fn words(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// At least 80 % of the quote's words appear in `text`.
-fn mostly_in(quote: &str, text: &str) -> bool {
-    let q = words(quote);
-    if q.is_empty() {
-        return false;
-    }
-    let t = words(text);
-    let hits = q.iter().filter(|w| t.contains(w)).count();
-    hits * 5 >= q.len() * 4
-}
-
-fn set_target_state(t: &mut Thread, step: Step) {
-    let reason = match step {
-        Step::Orphaned(r) => r,
+fn set_target_state(t: &mut Thread, step: Step) -> bool {
+    let status = |t: &Thread| (t.anchor_state, t.anchor_how, t.outdated, t.orphan.as_ref().map(|o| o.reason));
+    let before = status(t);
+    match step {
         Step::Placed(_) => {
             if t.anchor_state == AnchorState::Moved {
                 t.outdated = false;
             } else if t.anchor_state != AnchorState::Placed || t.outdated {
                 t.set_anchor_state(AnchorState::Placed, None);
             }
-            return;
         }
         Step::Moved { how, .. } => {
             t.set_anchor_state(AnchorState::Moved, Some(how));
-            return;
+            // The destination changed even if the previous state was also Moved.
+            return true;
         }
-        Step::Outdated => {
-            t.set_anchor_state(AnchorState::Outdated, None);
-            return;
+        Step::Outdated => t.set_anchor_state(AnchorState::Outdated, None),
+        Step::Orphaned(reason) => {
+            if t.anchor_state == AnchorState::Orphaned && t.orphan.as_ref().is_some_and(|o| o.reason == reason) {
+                return false;
+            }
+            let orphan = orphan_of(t.code_snapshot.as_ref(), &t.file_path, &t.anchor, None, reason);
+            t.set_anchor_state(AnchorState::Orphaned, None);
+            t.orphan = Some(orphan);
         }
-        Step::Keep | Step::Snapshot(..) => return,
-    };
-    if t.anchor_state == AnchorState::Orphaned && t.orphan.as_ref().is_some_and(|o| o.reason == reason) {
-        return;
+        Step::Keep | Step::Snapshot(..) => return false,
     }
-    let orphan = orphan_of(t.code_snapshot.as_ref(), &t.file_path, &t.anchor, None, reason);
-    t.set_anchor_state(AnchorState::Orphaned, None);
-    t.orphan = Some(orphan);
+    status(t) != before
 }
 
 /// Brief rule: same section id → placed, or outdated when its quote left the section; else the
 /// section holding the quote (exact, then 80 % of its words) → moved(fuzzy) to that id; else
 /// orphaned(section removed).
-fn brief_step(t: &mut Thread, doc: &BriefDoc) -> Step {
+fn brief_step(t: &mut Thread, sections: &[SectionRef<'_>]) -> Step {
     let Some(target) = t.target.as_mut() else { return Step::Keep };
-    let quote = target.quote.clone().filter(|q| !q.trim().is_empty());
-    let holds = |s: &rain_core::brief::SectionRef<'_>, q: &str| s.text.contains(q) || s.title.contains(q);
-    let sections = doc.sections();
-    if let Some(sec) = target.section.as_deref().and_then(|id| doc.section(id)) {
-        let Some(q) = quote.as_deref().filter(|q| !holds(&sec, q)) else {
+    let quote = target.quote.as_deref().filter(|q| !q.trim().is_empty());
+    let holds = |s: &SectionRef<'_>, q: &str| s.text.contains(q) || s.title.contains(q);
+    let current = target.section.as_deref().and_then(|id| sections.iter().find(|s| s.id == id));
+    let destination = if let Some(sec) = current {
+        let Some(q) = quote.filter(|q| !holds(sec, q)) else {
             return Step::Placed(None);
         };
-        // Positional ids (and `How N ·` titles) shift when a section is inserted: the quote may
-        // sit under another id now.
+        // Inserting a section can change both its positional id and its numbered title.
         let bare = q.split_once(" · ").map_or(q, |(_, rest)| rest);
-        return match sections.iter().find(|s| s.id != sec.id && holds(s, bare)) {
-            Some(s) => {
-                target.section = Some(s.id.to_owned());
-                Step::Moved {
-                    anchor: t.anchor,
-                    how: AnchorHow::Fuzzy,
-                    commit: None,
-                    path: None,
-                }
-            }
-            None => Step::Outdated,
+        let Some(found) = sections.iter().find(|s| s.id != sec.id && holds(s, bare)) else {
+            return Step::Outdated;
         };
-    }
-    let Some(q) = quote else {
-        return Step::Orphaned(OrphanReason::SectionRemoved);
-    };
-    let found = sections
-        .iter()
-        .find(|s| holds(s, &q))
-        .or_else(|| sections.iter().find(|s| mostly_in(&q, &format!("{} {}", s.title, s.text))));
-    match found {
-        Some(s) => {
-            target.section = Some(s.id.to_owned());
-            Step::Moved {
-                anchor: t.anchor,
-                how: AnchorHow::Fuzzy,
-                commit: None,
-                path: None,
+        found
+    } else {
+        let Some(q) = quote else {
+            return Step::Orphaned(OrphanReason::SectionRemoved);
+        };
+        let found = sections.iter().find(|s| holds(s, q)).or_else(|| {
+            let tokens = words(q);
+            if tokens.is_empty() {
+                return None;
             }
-        }
-        None => Step::Orphaned(OrphanReason::SectionRemoved),
+            sections.iter().find(|s| {
+                let text = words(&format!("{} {}", s.title, s.text));
+                tokens.iter().filter(|w| text.contains(w)).count() * 5 >= tokens.len() * 4
+            })
+        });
+        let Some(found) = found else {
+            return Step::Orphaned(OrphanReason::SectionRemoved);
+        };
+        found
+    };
+    target.section = Some(destination.id.to_owned());
+    Step::Moved {
+        anchor: t.anchor,
+        how: AnchorHow::Fuzzy,
+        commit: None,
+        path: None,
     }
 }
 
 /// Map rule: same node id → placed; else a node with the label it had → moved(label) to that id;
 /// else orphaned(node removed).
 fn node_step(t: &mut Thread, graph: &OverviewGraph) -> Step {
-    let label = t
-        .code_snapshot
-        .as_ref()
-        .and_then(|s| s.content.lines().next())
-        .map(str::to_owned)
-        .or_else(|| t.target.as_ref().and_then(|x| x.quote.clone()));
     let Some(target) = t.target.as_mut() else { return Step::Keep };
     if target.node.as_deref().is_some_and(|id| graph.nodes.iter().any(|n| n.id == id)) {
         return Step::Placed(None);
     }
+    let label = t
+        .code_snapshot
+        .as_ref()
+        .and_then(|s| s.content.lines().next())
+        .or(target.quote.as_deref());
     match label.and_then(|l| graph.nodes.iter().find(|n| n.label == l)) {
         Some(n) => {
             target.node = Some(n.id.clone());
@@ -1400,17 +1386,16 @@ fn node_step(t: &mut Thread, graph: &OverviewGraph) -> Step {
 
 /// Note rule: same note id → placed; else a note at the same key and lines (a replaced note) →
 /// moved(fuzzy) to it; else orphaned(note removed).
-fn note_step(t: &mut Thread, notes: &[Note]) -> Step {
-    let snap = t.code_snapshot.clone();
+fn note_step(t: &mut Thread, notes: &[Note], overview_notes: &[Note]) -> Step {
+    let mut notes = notes.iter().chain(overview_notes);
     let Some(target) = t.target.as_mut() else { return Step::Keep };
-    if target.note.as_deref().is_some_and(|id| notes.iter().any(|n| n.id == id)) {
+    if target.note.as_deref().is_some_and(|id| notes.clone().any(|n| n.id == id)) {
         return Step::Placed(None);
     }
-    let same_place = snap.as_ref().and_then(|s| {
-        notes
-            .iter()
-            .find(|n| s.path.as_deref() == Some(n.key().as_str()) && s.lines == n.anchor.map(|a| a.lines()))
-    });
+    let same_place = t
+        .code_snapshot
+        .as_ref()
+        .and_then(|s| notes.find(|n| s.path.as_deref() == Some(n.key().as_str()) && s.lines == n.anchor.map(|a| a.lines())));
     match same_place {
         Some(n) => {
             target.note = Some(n.id.clone());
@@ -1431,29 +1416,26 @@ fn note_step(t: &mut Thread, notes: &[Note]) -> Step {
 /// turn outdated, or are orphaned with the post-time snapshot. Threads on an artifact the session
 /// does not have at all (no brief, no overview) are left alone. Returns how many changed.
 pub fn reanchor_targets(s: &mut Session) -> usize {
-    let brief = s.brief.clone();
-    let graph = s.overview.as_ref().map(|o| o.graph.clone());
-    let mut notes = s.notes.clone();
-    if let Some(o) = &s.overview {
-        notes.extend(crate::notes::from_overview(o));
-    }
+    let mut sections = None;
+    let mut overview_notes = None;
     let mut changed = 0;
     for t in &mut s.threads {
-        let before = (t.target.clone(), fingerprint(t));
         let step = match t.target_kind() {
-            TargetKind::Brief => match &brief {
-                Some(b) => brief_step(t, b),
-                None => continue,
-            },
-            TargetKind::Node => match &graph {
-                Some(g) => node_step(t, g),
-                None => continue,
-            },
-            TargetKind::Note => note_step(t, &notes),
+            TargetKind::Brief => {
+                let Some(doc) = &s.brief else { continue };
+                brief_step(t, sections.get_or_insert_with(|| doc.sections()))
+            }
+            TargetKind::Node => {
+                let Some(doc) = &s.overview else { continue };
+                node_step(t, &doc.graph)
+            }
+            TargetKind::Note => {
+                let extra = overview_notes.get_or_insert_with(|| s.overview.as_ref().map(crate::notes::from_overview).unwrap_or_default());
+                note_step(t, &s.notes, extra)
+            }
             _ => continue,
         };
-        set_target_state(t, step);
-        if (t.target.clone(), fingerprint(t)) != before {
+        if set_target_state(t, step) {
             changed += 1;
         }
     }

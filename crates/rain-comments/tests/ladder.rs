@@ -348,8 +348,12 @@ fn brief_threads_survive_rewrites_by_id_then_quote_else_orphan() {
     assert_eq!((t.anchor_state, t.anchor_how), (AnchorState::Moved, Some(AnchorHow::Fuzzy)));
     assert_eq!(t.target.as_ref().unwrap().section.as_deref(), Some("how.persist"));
 
+    s.brief.as_mut().unwrap().how[1].id = "how.save".into();
+    assert_eq!(ops::reanchor_targets(&mut s), 1, "moving a second time still changes the target");
+    assert_eq!(ops::reanchor_targets(&mut s), 0, "the same destination is stable");
+
     let mut b = brief();
-    b.how[1].id = "how.persist".into();
+    b.how[1].id = "how.save".into();
     b.how[1].title = "Persisting vouchers".into();
     b.how[1].text = "Saved together with the payment.".into();
     s.brief = Some(b);
