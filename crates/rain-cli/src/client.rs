@@ -1261,6 +1261,9 @@ pub fn check_text(check: &Value, stale: bool) -> (String, usize) {
             str_of(&c["label"])
         ));
     }
+    for warning in list("proseWarnings") {
+        lines.push(format!("warning: {}", str_of(&warning)));
+    }
     if lines.is_empty() {
         return ("brief check: nothing to fix".into(), 0);
     }
@@ -1687,9 +1690,16 @@ mod tests {
     fn brief_check_lines() {
         let (text, n) = check_text(&json!({}), false);
         assert_eq!((text.as_str(), n), ("brief check: nothing to fix", 0));
-        let (text, n) = check_text(&json!({"opaqueLabels": [{"section": "intent", "label": "AC1"}]}), false);
+        let (text, n) = check_text(
+            &json!({
+                "opaqueLabels": [{"section": "intent", "label": "AC1"}],
+                "proseWarnings": ["Add a short Plain language section to the Brief."]
+            }),
+            false,
+        );
         assert_eq!(n, 0);
         assert!(text.contains("warning: opaque label in intent: AC1"));
+        assert!(text.contains("warning: Add a short Plain language section"));
         let check = json!({
             "phantomPaths": ["server/Nope.cs"],
             "citesOutsideDiff": [{ "section": "how.2", "path": "server/A.cs", "lines": [40, 44] }],

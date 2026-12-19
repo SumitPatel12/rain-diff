@@ -55,7 +55,7 @@ pub struct OutsideCite {
     pub lines: (u32, u32),
 }
 
-/// A repo whose loaded target is not the sha the brief was written against.
+/// The Brief refers to a different revision of this repository.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StaleSha {
@@ -71,16 +71,43 @@ pub struct OpaqueLabel {
     pub label: String,
 }
 
-/// Labels whose meaning needs to be spelled out for the reader.
-pub fn prose_issues(doc: &BriefDoc) -> Vec<OpaqueLabel> {
-    let mut issues = Vec::new();
+/// Advisory feedback available even before the diff is loaded. Empty lists are omitted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProseCheck {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opaque_labels: Vec<OpaqueLabel>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub prose_warnings: Vec<String>,
+}
+
+/// Check the opening against the writing guide and flag unclear references throughout the Brief.
+pub fn prose_issues(doc: &BriefDoc) -> ProseCheck {
+    let mut issues = ProseCheck::default();
+    for (name, section, limit) in [("Plain language", &doc.plain_language, 50), ("Core logic", &doc.core_logic, 60)] {
+        let text = section.as_ref().map_or("", |s| s.text.trim());
+        if text.is_empty() {
+            issues.prose_warnings.push(format!("Add a short {name} section to the Brief."));
+        } else if text.split_whitespace().nth(limit).is_some() {
+            issues
+                .prose_warnings
+                .push(format!("Keep {name} to about {limit} words. Move extra detail into How it works."));
+        }
+    }
     let mut inspect = |section: &str, text: &str| {
-        for label in rain_core::brief_md::opaque_labels(text) {
+        let scan = rain_core::brief_md::scan_prose(text);
+        if scan.has_bare_path {
+            issues
+                .prose_warnings
+                .push(format!("In {section}, wrap file paths in backticks to show clickable filenames."));
+        }
+        for label in scan.opaque_labels {
             if !issues
+                .opaque_labels
                 .iter()
-                .any(|issue: &OpaqueLabel| issue.section == section && issue.label == label)
+                .any(|issue| issue.section == section && issue.label == label)
             {
-                issues.push(OpaqueLabel {
+                issues.opaque_labels.push(OpaqueLabel {
                     section: section.to_owned(),
                     label,
                 });
@@ -110,8 +137,8 @@ pub struct BriefCheck {
     pub files_not_cited: Vec<String>,
     pub stale: Vec<StaleSha>,
     /// Advisory writing feedback. These entries do not affect [`Self::is_clean`].
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub opaque_labels: Vec<OpaqueLabel>,
+    #[serde(flatten)]
+    pub prose: ProseCheck,
 }
 
 impl BriefCheck {
@@ -128,8 +155,7 @@ pub type ShownFn<'a> = &'a dyn Fn(&str, Side, (u32, u32)) -> bool;
 pub struct CheckInput<'a> {
     /// Every file key of the diff, in reading order.
     pub keys: &'a [String],
-    /// Keys a reviewer accepts without reading (generated, formatting-only, lockfiles, moves):
-    /// never reported as uncited.
+    /// Keys excluded from citation coverage, such as generated files and lockfiles.
     pub noise: &'a BTreeSet<String>,
     /// `(repo id, loaded target sha)` per repo.
     pub targets: &'a [(String, String)],
@@ -170,7 +196,7 @@ pub fn check(doc: &BriefDoc, input: &CheckInput) -> BriefCheck {
         .cloned()
         .collect();
     out.stale = stale(doc, input.targets);
-    out.opaque_labels = prose_issues(doc);
+    out.prose = prose_issues(doc);
     out
 }
 
@@ -407,6 +433,20 @@ mod tests {
             !c.files_not_cited.iter().any(|k| k.ends_with(".scss")),
             "notCovered globs are skipped"
         );
+    }
+
+    #[test]
+    fn opening_and_path_warnings_are_advisory_and_skip_formatted_citations() {
+        let mut doc = BriefDoc::from_markdown(include_str!("../../../fixtures/brief/checkout.md"), &[]).unwrap();
+        assert_eq!(prose_issues(&doc), ProseCheck::default());
+        doc.plain_language.as_mut().unwrap().text = "   ".into();
+        doc.core_logic.as_mut().unwrap().text = "word ".repeat(61);
+        doc.how[0].text = "Check ../src/checkout.rs.".into();
+        let warnings = prose_issues(&doc).prose_warnings;
+        assert_eq!(warnings.len(), 3);
+        assert!(warnings[0].contains("Plain language"));
+        assert!(warnings[1].contains("60 words"));
+        assert!(warnings[2].contains("validate-amount"));
     }
 
     #[test]

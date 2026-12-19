@@ -184,13 +184,19 @@ pub fn cite_of(span: &str) -> Option<Cite> {
     })
 }
 
-/// Bare requirement and finding labels in rendered prose. Code, destinations, paths and
-/// qualified names are excluded. The caller can report these without changing the source.
-pub fn opaque_labels(markdown: &str) -> Vec<String> {
-    if !markdown.contains("AC") && !markdown.contains('F') {
-        return Vec::new();
+/// References that may distract readers or require context from a ticket.
+#[derive(Default)]
+pub struct ProseScan {
+    pub opaque_labels: Vec<String>,
+    pub has_bare_path: bool,
+}
+
+/// Scan visible text once, skipping code, citation spans and link destinations.
+pub fn scan_prose(markdown: &str) -> ProseScan {
+    let mut scan = ProseScan::default();
+    if !markdown.contains("AC") && !markdown.contains(['F', '/', '\\']) {
+        return scan;
     }
-    let mut labels = Vec::new();
     let mut code_block = false;
     for event in Parser::new_ext(markdown, options()) {
         match event {
@@ -201,6 +207,12 @@ pub fn opaque_labels(markdown: &str) -> Vec<String> {
                     text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?'))
                 {
                     let token = token.trim_end_matches(['.', ':', '?']);
+                    if let Some((_, file)) = token.rsplit_once(['/', '\\']) {
+                        if !token.contains("://") && file.contains('.') && !file.starts_with('.') {
+                            scan.has_bare_path = true;
+                        }
+                        continue;
+                    }
                     let is_label = |part: &str| {
                         part.strip_prefix("AC")
                             .or_else(|| part.strip_prefix('F').filter(|digits| digits.len() >= 2))
@@ -208,8 +220,8 @@ pub fn opaque_labels(markdown: &str) -> Vec<String> {
                     };
                     if token.split('-').all(is_label) {
                         for label in token.split('-') {
-                            if !labels.iter().any(|seen| seen == label) {
-                                labels.push(label.to_owned());
+                            if !scan.opaque_labels.iter().any(|seen| seen == label) {
+                                scan.opaque_labels.push(label.to_owned());
                             }
                         }
                     }
@@ -218,7 +230,7 @@ pub fn opaque_labels(markdown: &str) -> Vec<String> {
             _ => {}
         }
     }
-    labels
+    scan
 }
 
 fn push_cite(out: &mut Vec<Cite>, c: Cite) {
@@ -655,7 +667,11 @@ app/src/assets/i18n/*.json
     #[test]
     fn opaque_labels_skip_markup_targets_code_and_qualified_names() {
         let text = "Satisfies **AC1** and AC2-AC3. See F01? AC1 appears twice. Keep `AC4`, F1, paths/AC5.cs, AC6::value, has_F02, [source](https://example.test/AC7).\n\n```txt\nF09\n```";
-        assert_eq!(opaque_labels(text), ["AC1", "AC2", "AC3", "F01"]);
+        let scan = scan_prose(text);
+        assert_eq!(scan.opaque_labels, ["AC1", "AC2", "AC3", "F01"]);
+        assert!(scan.has_bare_path);
+        assert!(scan_prose(r"See C:\src\main.rs:34").has_bare_path);
+        assert!(!scan_prose("See `src/main.rs`, [help](docs/guide.md) or https://example.org/a.rs.").has_bare_path);
     }
 
     #[test]

@@ -28,5 +28,9 @@
     "server/src/Acme.Services/Reader2/Reader2Service.cs"
   ],
   "stale": [{ "repo": "app", "written": "e4f5a6b", "loaded": "ffff000" }],
-  "opaqueLabels": [{ "section": "intent", "label": "AC1" }, { "section": "intent", "label": "AC4" }]
+  "opaqueLabels": [{ "section": "intent", "label": "AC1" }, { "section": "intent", "label": "AC4" }],
+  "proseWarnings": [
+    "Add a short Plain language section to the Brief.",
+    "Add a short Core logic section to the Brief."
+  ]
 }

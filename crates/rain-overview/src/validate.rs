@@ -1410,7 +1410,13 @@ fn integrity(g: &OverviewGraph, out: &mut Vec<Issue>) {
 fn warnings(w: &Wrapper, g: &OverviewGraph) -> Vec<String> {
     let mut out = Vec::new();
     let mut check_prose = |field: &str, text: &str| {
-        for label in rain_core::brief_md::opaque_labels(text) {
+        let scan = rain_core::brief_md::scan_prose(text);
+        if scan.has_bare_path {
+            out.push(format!(
+                "{field} includes a file path. Use the filename in prose and keep the path in the source reference."
+            ));
+        }
+        for label in scan.opaque_labels {
             out.push(format!(
                 "{field} refers to {label}. Describe the behaviour so readers can follow it without the ticket."
             ));

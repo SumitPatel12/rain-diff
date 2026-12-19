@@ -174,14 +174,18 @@ See the [checkout example](../fixtures/brief/checkout.md).
 to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved":0}`; 400
 `Invalid brief: …` (not an object, or another `format`). `GET` →
 `{"brief","version","stale","check":{"phantomPaths":[],"citesOutsideDiff":[{"section","path","lines"}],
-"filesNotCited":[],"stale":[{"repo","written","loaded"}],"opaqueLabels":[{"section","label"}]},"verify":{"items":[{"text","done","source"}],
+"filesNotCited":[],"stale":[{"repo","written","loaded"}],"opaqueLabels":[{"section","label"}],
+"proseWarnings":["message"]},"verify":{"items":[{"text","done","source"}],
 "removed":[]}}` (`verify`: §4.2). `check` text lines:
 `phantom path: <path> (not in the diff)`, `cite outside the diff: <section> cites <path>:<a>-<b>`,
 `not cited: <key>`, `stale: <repo> written against <sha>, loaded <sha>`, or
 `brief check: nothing to fix`. Generated, formatting-only and `notCovered` files are never
 "not cited". The check reports opaque prose labels such as `AC1` or `F01` as
-`warning: opaque label in <section>: <label> (spell out what it means)`. It leaves source references,
-code spans and stored text intact. These warnings do not change the exit status. The report omits `opaqueLabels` when empty.
+`warning: opaque label in <section>: <label> (spell out what it means)`. The `proseWarnings` list
+flags missing or empty opening sections, Plain language above 50 words, Core logic above 60 words
+and file paths written directly in prose. Put source paths in backticks so Rain can display a
+clickable filename. Both lists are advisory, including for older Briefs. Rain omits empty lists,
+leaves stored text intact and keeps the same exit status.
 A `PUT` re-anchors the threads on Brief sections (§5.6).
 
 Every `text` field is **CommonMark** and is rendered: bold, italics, code, lists, links and fenced
