@@ -1,68 +1,24 @@
+mod common;
+
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use rain_core::{Session, Shared};
-use rain_server::{ServerHandle, ServerOptions, start, start_with};
+use rain_server::{ServerOptions, start};
 use serde_json::{Value, json};
-use ureq::Agent;
 
-fn fixture(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(rel)
+use common::{TestServer, read};
+
+fn serve(opts: ServerOptions) -> TestServer {
+    common::serve(opts, Duration::from_secs(10))
 }
 
-fn read(rel: &str) -> String {
-    std::fs::read_to_string(fixture(rel)).unwrap()
-}
-
-struct T {
-    shared: Arc<Shared>,
-    server: ServerHandle,
-    agent: Agent,
-}
-
-fn serve(opts: ServerOptions) -> T {
-    let shared = Arc::new(Shared::new(Session::default()));
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..opts
-        },
-    )
-    .unwrap();
-    let agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(10)))
-        .build()
-        .into();
-    T { shared, server, agent }
-}
-
-impl T {
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.server.url)
-    }
-
+impl TestServer {
     fn get(&self, path: &str) -> (u16, String) {
         let mut r = self.agent.get(&self.url(path)).call().unwrap();
         (r.status().as_u16(), r.body_mut().read_to_string().unwrap())
-    }
-
-    fn send(&self, method: &str, path: &str, body: &str) -> (u16, Value) {
-        let url = self.url(path);
-        let json = "application/json";
-        let mut r = match method {
-            "POST" => self.agent.post(&url).header("Content-Type", json).send(body),
-            "PUT" => self.agent.put(&url).header("Content-Type", json).send(body),
-            _ => self.agent.delete(&url).call(),
-        }
-        .unwrap();
-        let text = r.body_mut().read_to_string().unwrap();
-        (r.status().as_u16(), serde_json::from_str(&text).unwrap())
     }
 }
 
@@ -472,7 +428,7 @@ fn health_and_unknown_routes() {
     assert_eq!(status, 404);
 }
 
-fn two_repos(t: &T) {
+fn two_repos(t: &TestServer) {
     let mut s = t.shared.lock();
     for id in ["server", "app"] {
         s.repos.push(rain_core::SessionRepo {
@@ -712,7 +668,7 @@ fn a_taken_port_is_skipped() {
     assert!(server.port > taken, "a wildcard listener (Node difit) also counts as taken");
 }
 
-fn events(t: &T, query: &str) -> (u16, Value) {
+fn events(t: &TestServer, query: &str) -> (u16, Value) {
     let (status, body) = t.get(&format!("/api/events{query}"));
     (status, serde_json::from_str(&body).unwrap())
 }

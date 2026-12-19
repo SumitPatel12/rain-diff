@@ -1,67 +1,23 @@
-use std::path::{Path, PathBuf};
+mod common;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rain_core::{Session, SessionRepo, Shared, Side, ThreadState, UiRequest, UiState};
-use rain_server::{ServerHandle, ServerOptions, read_lock, start_with};
+use rain_core::{SessionRepo, Side, ThreadState, UiRequest, UiState};
+use rain_server::{ServerOptions, read_lock};
 use serde_json::{Value, json};
-use ureq::Agent;
 
-fn fixture(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(rel)
+use common::{TestServer, read};
+
+fn serve(opts: ServerOptions) -> TestServer {
+    common::serve(opts, Duration::from_secs(15))
 }
 
-fn read(rel: &str) -> String {
-    std::fs::read_to_string(fixture(rel)).unwrap()
-}
-
-struct T {
-    shared: Arc<Shared>,
-    server: ServerHandle,
-    agent: Agent,
-}
-
-fn serve(opts: ServerOptions) -> T {
-    let shared = Arc::new(Shared::new(Session::default()));
-    let server = start_with(
-        shared.clone(),
-        ServerOptions {
-            preferred: Some(0),
-            ..opts
-        },
-    )
-    .unwrap();
-    let agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    T { shared, server, agent }
-}
-
-impl T {
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.server.url)
-    }
-
+impl TestServer {
     fn get(&self, path: &str) -> (u16, Value) {
         let mut r = self.agent.get(&self.url(path)).call().unwrap();
         let text = r.body_mut().read_to_string().unwrap();
         (r.status().as_u16(), serde_json::from_str(&text).unwrap_or(Value::String(text)))
-    }
-
-    fn send(&self, method: &str, path: &str, body: &str) -> (u16, Value) {
-        let url = self.url(path);
-        let json = "application/json";
-        let mut r = match method {
-            "POST" => self.agent.post(&url).header("Content-Type", json).send(body),
-            "PUT" => self.agent.put(&url).header("Content-Type", json).send(body),
-            _ => self.agent.delete(&url).call(),
-        }
-        .unwrap();
-        let text = r.body_mut().read_to_string().unwrap();
-        (r.status().as_u16(), serde_json::from_str(&text).unwrap())
     }
 
     fn import(&self) {
@@ -613,11 +569,11 @@ fn only_a_caller_with_the_windows_token_starts_its_answerer() {
         json!([{"type": "thread", "filePath": "a.cs", "position": {"side": "new", "line": line}, "body": format!("why {line}?"), "kind": "question"}])
             .to_string()
     };
-    let asks = |t: &T| {
+    let asks = |t: &TestServer| {
         let (_, v) = t.get("/api/events?kinds=ask&since=0&timeout=1");
         v["events"].as_array().unwrap().len()
     };
-    let answer = |t: &T, line: u32| {
+    let answer = |t: &TestServer, line: u32| {
         let s = t.shared.lock();
         let th = s.threads.iter().find(|x| x.messages[0].body == format!("why {line}?")).unwrap();
         th.answer.clone()
