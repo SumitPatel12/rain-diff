@@ -2,6 +2,10 @@
 //! [App::poll] installs the result and synchronizes the reader with the shared session.
 
 mod app;
+#[cfg(feature = "design-mode")]
+mod design;
+#[cfg(not(feature = "design-mode"))]
+#[path = "design_off.rs"]
 mod design;
 mod icon;
 mod keys;

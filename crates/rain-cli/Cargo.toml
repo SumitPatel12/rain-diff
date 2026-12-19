@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+design-mode = ["rain-app/design-mode"]
+
 [dependencies]
 rain-core = { path = "../rain-core" }
 rain-comments = { workspace = true }

@@ -7,7 +7,9 @@ mod chords;
 mod composer;
 mod conversation;
 mod counts;
+#[cfg(feature = "design-mode")]
 mod design;
+#[cfg(feature = "design-mode")]
 mod design_input;
 mod edits;
 mod extras;

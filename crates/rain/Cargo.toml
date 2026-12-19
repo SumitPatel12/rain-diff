@@ -8,6 +8,9 @@ license.workspace = true
 name = "Rain"
 path = "src/main.rs"
 
+[features]
+design-mode = ["rain-cli/design-mode"]
+
 [dependencies]
 rain-cli = { workspace = true }
 

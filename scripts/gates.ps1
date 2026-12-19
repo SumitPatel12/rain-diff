@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Rain's merge gates: fmt, clippy -D warnings, tests, release build. Stops at the first failure
+  Rain's merge gates: fmt, clippy -D warnings and tests (with and without Design Mode), release build. Stops at the first failure
   with its exit code. Run from any worktree root; honours $env:CARGO_TARGET_DIR.
 .PARAMETER Perf
   Also runs the #[ignore] release perf tests and appends their output to docs/perf/<yyyy-MM-dd-HHmm>.txt.
@@ -14,7 +14,9 @@ try {
     $steps = @(
         @{ Name = 'fmt'; Args = @('fmt', '--all', '--check') },
         @{ Name = 'clippy'; Args = @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings') },
+        @{ Name = 'clippy design-mode'; Args = @('clippy', '--workspace', '--all-targets', '--features', 'rain-app/design-mode', '--', '-D', 'warnings') },
         @{ Name = 'test'; Args = @('test', '--workspace') },
+        @{ Name = 'test design-mode'; Args = @('test', '-p', 'rain-app', '--features', 'design-mode') },
         @{ Name = 'build --release'; Args = @('build', '--release') }
     )
     if ($env:CARGO_TARGET_DIR) { Write-Host "target dir: $env:CARGO_TARGET_DIR" }

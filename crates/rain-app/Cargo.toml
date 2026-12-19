@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The developer inspector (docs/design-mode.md). Off in the builds users get.
+design-mode = []
+
 [dependencies]
 memchr = "2"
 rain-core = { workspace = true }

@@ -159,6 +159,7 @@ fn sample(w: &mut PeekWindow) {
     w.scheme = crate::theme_flag().map(|t| t.scheme(true));
 }
 
+#[cfg(feature = "design-mode")]
 #[test]
 fn escape_leaves_design_mode_with_the_same_peek() {
     let a = crate::tests::app(crate::tests::story(), false);

@@ -1,5 +1,8 @@
 # Design Mode
 
+Design Mode is a development tool and is left out of ordinary builds. Build Rain with
+`--features design-mode` to get it, for example `cargo run -p rain --features design-mode -- HEAD`.
+
 Press **Cmd+Option+I** on macOS or **Ctrl+Alt+I** elsewhere in the main, Peek or Intent window.
 In the main window you can also choose **Toggle Design Mode** in the command palette.
 Each window starts with inspection off and has its own selection.

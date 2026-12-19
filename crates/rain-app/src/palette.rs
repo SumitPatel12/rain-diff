@@ -17,6 +17,7 @@ use crate::settings::{Theme, ViewLayout};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
     Cmd(Command),
+    #[cfg(feature = "design-mode")]
     DesignMode,
     File(usize),
     Chapter(usize),
@@ -136,6 +137,7 @@ pub fn entries(s: &App) -> Vec<Entry> {
             kind: "Command",
         })
         .collect();
+    #[cfg(feature = "design-mode")]
     out.push(Entry {
         item: Item::DesignMode,
         label: "Toggle Design Mode".into(),
@@ -452,6 +454,7 @@ pub fn run_selected(s: &mut App, tx: &mut Tx) {
     };
     s.close_palette();
     match e.item {
+        #[cfg(feature = "design-mode")]
         Item::DesignMode => s.design.toggle(),
         Item::Cmd(c) => {
             s.run(c, tx);

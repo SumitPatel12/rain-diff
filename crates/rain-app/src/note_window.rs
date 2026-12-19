@@ -247,6 +247,7 @@ fn sample(w: &mut NoteWindow) {
     w.scheme = crate::theme_flag().map(|t| t.scheme(true));
 }
 
+#[cfg(feature = "design-mode")]
 #[test]
 fn inspecting_the_note_switch_does_not_toggle_it() {
     let note = NoteWindow {

@@ -36,6 +36,7 @@ Rust 1.99.1 (pinned in `rust-toolchain.toml`), Windows + MSVC. Rune is a git dep
 ```powershell
 cargo build --release -p rain                          # target\release\Rain.exe (thin LTO, stripped)
 cargo build --profile quick -p rain                    # target\quick\Rain.exe, faster optimised dev build
+cargo run -p rain --features design-mode -- HEAD       # with Design Mode, the developer inspector (docs/design-mode.md)
 cargo run -p rain -- <target> <base> --merge-base      # review <target> against its merge base with <base>
 cargo run -p rain -- HEAD                              # the last commit
 cargo run -p rain -- .                                 # all uncommitted changes (also: working, staged)
@@ -151,7 +152,7 @@ The window is the list on the left and the reader on the right.
 ## Development
 
 ```powershell
-pwsh scripts/gates.ps1          # fmt --check, clippy -D warnings, test, build --release
+pwsh scripts/gates.ps1          # fmt --check, clippy -D warnings and test (each with and without Design Mode), build --release
 pwsh scripts/gates.ps1 -Perf    # plus the #[ignore] release perf tests
 cargo xtask fixtures --tier s   # regenerate fixtures/s.patch (also: m, l, xl)
 cargo xtask icon                # rebuild assets/icon/rain.ico from the SVGs
