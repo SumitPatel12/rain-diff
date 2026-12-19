@@ -6,7 +6,7 @@ crate `rune-kit`. Licence: MIT, Copyright (c) 2026 Anomaly; the full notice is i
 | upstream | here |
 |---|---|
 | `src/diff/myers.rs` | `src/myers.rs`, unchanged except `Op`, `diff` and `words` made `pub` (doc-hidden) for the test helper |
-| `src/diff/model.rs` | split: hunk bounds, language, header, whole-text line index and change blocks in `src/model.rs`; the patch parser and two-text differ moved to `tests/common/patch.rs` (test and example helper only) |
+| `src/diff/model.rs` | split: hunk bounds, language, header, whole-text line index and change blocks in `src/model.rs`; the two-text differ moved to `tests/common/patch.rs` (test and example helper only) |
 | `src/diff/state.rs` | `src/state.rs`, rewritten for 1M+ rows (below) |
 | `src/diff/view.rs` | `src/view.rs`, adapted (below) |
 | `src/diff/mod.rs` | `src/lib.rs` |
@@ -17,7 +17,7 @@ crate `rune-kit`. Licence: MIT, Copyright (c) 2026 Anomaly; the full notice is i
 
 Model
 - The private `Line`/`Hunk`/`FileDiff` are gone; the view reads `rain_core::diff::{FileDiff, Hunk, LineRec, LineKind, Side, FileStatus}` (one text arena per file, 24-byte line records, line numbers 0 for none).
-- `FileDiff::from_texts`, `between` and `parse` are no longer library API; `tests/common/patch.rs` keeps them, building core files through `FileDiffBuilder`. Similarity and file modes are not in the core model, so headers no longer show a mode change.
+- `FileDiff::from_texts`, `between` and `parse` are test helpers. The two-text differ uses `FileDiffBuilder`. Tests and examples parse patches with `rain_git::parse_str` through a development dependency. Similarity and file modes are not in the core model, so headers no longer show a mode change.
 - Word changes are no longer computed at load (`pair_words` removed). `DiffState::word_changes(file, line)` computes them when a row is built, from change blocks (`model::blocks`, one 16-byte record per removed/added run); none when a block pairs more than 128 lines, and upstream's 1000-byte per-line cap checked before the line pair is read. Upstream pairs a block's lines in order; here `pairing.rs` pairs the lines that kept most of their text when that differs (blocks up to 128 × 128 lines, worked out once when a file is indexed), and the rest in order.
 - Whole texts are `Option<Arc<str>>` on the core file; `LineIndex` indexes them when present. `DiffState::set_texts` adds or drops them later (expansion after a `git show`), `collapse_expanded` folds every opened range.
 - `columns` comes from `FileDiff::max_columns` (tracked by the builder) instead of walking every char at load; whole texts are measured only when present.

@@ -7,7 +7,7 @@ rain-cli 305
 rain-comments 353
 rain-core 444
 rain-diagram 152
-rain-diffview 817
+rain-diffview 812
 rain-git 155
 rain-lab 550
 rain-overview 140

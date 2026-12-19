@@ -10,3 +10,6 @@ rain-core = { workspace = true }
 rune = { workspace = true }
 rune-kit = { workspace = true }
 unicode-segmentation = { workspace = true }
+
+[dev-dependencies]
+rain-git = { workspace = true }
