@@ -214,11 +214,8 @@ pub mod space {
 #[derive(Clone, Debug)]
 pub struct Look {
     pub scheme: Scheme,
-    pub dark: bool,
     /// What every view and rune-kit component builds with.
     pub kit: Kit,
-    /// `kit` with square corners for shell parts that draw their own.
-    pub shell: Kit,
     pub s: Surfaces,
     pub r: Roles,
 }
@@ -590,16 +587,7 @@ pub fn look(scheme: Scheme) -> Look {
     kit.ty.small = TYPE.small;
     kit.ty.small_medium = TYPE.small;
     let r = roles(scheme, &kit, &s);
-    let mut shell = kit.clone();
-    shell.radius.lg = 0.0;
-    Look {
-        scheme,
-        dark,
-        kit,
-        shell,
-        s,
-        r,
-    }
+    Look { scheme, kit, s, r }
 }
 
 /// The scheme a kit from [`look`] was built for, told by its ground and card head (no two
@@ -615,13 +603,11 @@ pub fn scheme_of(k: &Kit) -> Scheme {
 pub fn roles_of(k: &Kit) -> Roles {
     static ROLES: std::sync::OnceLock<[Roles; 5]> = std::sync::OnceLock::new();
     let all = ROLES.get_or_init(|| Scheme::ALL.map(|s| look(s).r));
-    let i = Scheme::ALL.iter().position(|&s| s == scheme_of(k)).unwrap_or(0);
-    all[i]
+    all[scheme_of(k) as usize]
 }
 
 pub fn surfaces_of(k: &Kit) -> Surfaces {
     static SURFACES: std::sync::OnceLock<[Surfaces; 5]> = std::sync::OnceLock::new();
     let all = SURFACES.get_or_init(|| Scheme::ALL.map(|s| look(s).s));
-    let i = Scheme::ALL.iter().position(|&s| s == scheme_of(k)).unwrap_or(0);
-    all[i]
+    all[scheme_of(k) as usize]
 }

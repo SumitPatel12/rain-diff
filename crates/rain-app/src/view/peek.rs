@@ -129,7 +129,7 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
                 .child(gutter)
                 .child(text(sign).font(font).color(sign_color).w(18.0).pl(4.0))
                 .child(
-                    text(r.text.replace('\t', "    ").clone())
+                    text(r.text.replace('\t', "    "))
                         .font(font)
                         .color(k.c.text_base)
                         .spans(if r.text.contains('\t') { Vec::new() } else { spans })

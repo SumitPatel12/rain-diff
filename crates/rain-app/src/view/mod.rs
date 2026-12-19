@@ -94,7 +94,7 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         root = root.child(v);
     }
     if s.phase == Phase::Ready {
-        for o in s.layout.overlays.clone() {
+        for &o in &s.layout.overlays {
             if let Some(e) = overlay(s, o, &look) {
                 root = root.child(e.absolute(0.0, 0.0));
             }

@@ -333,7 +333,7 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
     let n = s
         .overview
         .as_ref()
-        .and_then(|l| l.document.graph.nodes.iter().find(|n| n.id == node).cloned());
+        .and_then(|l| l.document.graph.nodes.iter().find(|n| n.id == node));
     let pane = col()
         .key("map-pane")
         .role("complementary")

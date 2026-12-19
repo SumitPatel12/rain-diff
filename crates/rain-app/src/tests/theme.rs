@@ -100,8 +100,7 @@ fn every_scheme_gives_every_role_and_reads() {
     for scheme in Scheme::ALL {
         let l = look(scheme);
         let s = l.s;
-        assert_eq!((l.scheme, l.dark), (scheme, scheme != Scheme::Light));
-        assert_eq!(l.kit.dark, l.dark);
+        assert_eq!((l.scheme, l.kit.dark), (scheme, scheme != Scheme::Light));
         assert_eq!(scheme_of(&l.kit), scheme, "a kit tells its scheme");
         let c = &l.kit.c;
         assert_eq!([c.page, c.bg_deep, c.bg_base, c.layer_01], [s.bar, s.bar, s.reader, s.card_head]);

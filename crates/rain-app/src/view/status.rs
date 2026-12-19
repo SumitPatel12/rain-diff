@@ -34,8 +34,11 @@ fn place(s: &App) -> Option<String> {
         return Some("Zoomed".into());
     }
     if s.layout.is_open(crate::app::Overlay::Map) && s.has_map() {
-        let targets = s.overview.as_ref().map(|l| l.targets.clone()).unwrap_or_default();
-        let name = rain_overview::tab_names(&targets)
+        let name = s
+            .overview
+            .as_ref()
+            .map(|l| rain_overview::tab_names(&l.targets))
+            .unwrap_or_default()
             .get(s.diagram.target)
             .cloned()
             .unwrap_or_default();

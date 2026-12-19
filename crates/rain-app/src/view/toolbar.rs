@@ -288,14 +288,15 @@ fn identity(s: &App, look: &Look) -> El {
     let k = &look.kit;
     let width = super::window_width(s);
     let narrow = width > 0.0 && width < NARROW;
+    let title = title(s);
     let mut lead = row()
         .key("title")
         .gap(10.0)
         .items_center()
         .min_w(0.0)
         .shrink()
-        .label(title(s))
-        .help(format!("{}\nChanges from base to target", title(s)));
+        .help(format!("{title}\nChanges from base to target"))
+        .label(title);
     if let Some(h) = heading(s) {
         lead = lead.child(
             text(h)
@@ -312,11 +313,12 @@ fn identity(s: &App, look: &Look) -> El {
     }
     let mut refs = row().key("title-refs").gap(6.0).items_center().shrink().min_w(0.0).a11y_hidden();
     let repos = repo_names(s);
-    if !repos.is_empty() {
+    let named = !repos.is_empty();
+    if named {
         refs = refs.child(text(repos).font(TYPE.small).color(k.c.text_muted).truncate().shrink());
     }
     if let Some(r) = s.repos.first() {
-        if refs_shown(s) {
+        if named {
             refs = refs.child(text("·").font(TYPE.small).color(k.c.text_faint));
         }
         refs = refs
@@ -325,10 +327,6 @@ fn identity(s: &App, look: &Look) -> El {
             .child(text(r.target.clone()).font(TYPE.micro_mono).color(k.c.text_base));
     }
     lead.child(refs)
-}
-
-fn refs_shown(s: &App) -> bool {
-    !repo_names(s).is_empty()
 }
 
 /// `inset`: the points the macOS traffic lights take at the leading edge (`Cx::titlebar_inset`).
