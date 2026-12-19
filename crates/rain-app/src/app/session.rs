@@ -39,16 +39,13 @@ impl App {
     }
 
     fn reload_overview_from_session(&mut self) {
-        let Some(doc) = self.mirror.overview.clone() else { return };
+        let Some(doc) = &self.mirror.overview else { return };
         let Ok(v) = serde_json::to_value(doc) else { return };
         match rain_overview::load_value(v) {
             Ok(l) => {
                 self.overview = Some(l);
                 self.overview_issues.clear();
                 self.retag();
-                if self.in_chapter() {
-                    self.enter_chapter(self.chapter);
-                }
             }
             Err(issues) => {
                 self.overview_issues = issues

@@ -43,10 +43,6 @@ impl Subset {
 }
 
 impl App {
-    pub(crate) fn in_chapter(&self) -> bool {
-        false
-    }
-
     pub fn enter_chapter(&mut self, i: usize) {
         self.chapter = i.min(self.chapters.chapters.len().saturating_sub(1));
     }

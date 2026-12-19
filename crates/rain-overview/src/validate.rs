@@ -239,7 +239,7 @@ impl Shape<'_> {
     }
 }
 
-// ---------- serde shapes (no `flatten`, so serde_path_to_error can name the failing field) ----------
+// Validate graph and diagrams separately so their errors keep the correct codes and paths.
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -247,42 +247,12 @@ struct Wrapper {
     format: String,
     title: String,
     repos: Vec<OverviewRepo>,
-    graph: Value,
     #[serde(default)]
     reading_order: Vec<RepoReadingOrder>,
     #[serde(default)]
     phases: Vec<OverviewPhase>,
     #[serde(default)]
     notes: Vec<OverviewNote>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    diagrams: Option<Value>,
-}
-
-/// Deserialized only to type-check the graph against PR Lens's schema; the fields are never read.
-#[allow(dead_code)]
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GraphShape {
-    schema_version: String,
-    kind: String,
-    id: Option<String>,
-    generated_at: Option<String>,
-    title: String,
-    summary: Option<String>,
-    lenses: Vec<rain_core::overview::GraphLens>,
-    provenance: rain_core::overview::Provenance,
-    lanes: Vec<rain_core::overview::GraphLane>,
-    nodes: Vec<rain_core::overview::GraphNode>,
-    #[serde(default)]
-    edges: Vec<rain_core::overview::GraphEdge>,
-    #[serde(default)]
-    flows: Vec<GraphFlow>,
-    data_model: Option<rain_core::overview::GraphDataModel>,
-    stats: Option<rain_core::overview::GraphStats>,
-    #[serde(default)]
-    views: Vec<GraphView>,
-    walkthrough: Option<rain_core::overview::Walkthrough>,
-    layout: Option<Value>,
 }
 
 fn serde_issue(code: &str, prefix: &str, err: serde_path_to_error::Error<serde_json::Error>) -> Issue {
@@ -311,16 +281,13 @@ fn serde_issue(code: &str, prefix: &str, err: serde_path_to_error::Error<serde_j
 }
 
 /// Keys of `original` that the typed read dropped: zod's strict objects refuse them.
-fn unknown_keys(original: &Value, typed: &Value, path: &str, code: &str, skip: &[&str], out: &mut Vec<Issue>) {
+fn unknown_keys(original: &Value, typed: &Value, path: &str, code: &str, out: &mut Vec<Issue>) {
     match (original, typed) {
         (Value::Object(a), Value::Object(b)) => {
             for (k, v) in a {
-                if skip.contains(&k.as_str()) {
-                    continue;
-                }
                 let at = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
                 match b.get(k) {
-                    Some(w) => unknown_keys(v, w, &at, code, &[], out),
+                    Some(w) => unknown_keys(v, w, &at, code, out),
                     None if v.is_null() => out.push(issue(code, at, "null is not allowed; omit the key")),
                     None => out.push(issue(code, path, format!("Unrecognized key: \"{k}\""))),
                 }
@@ -328,7 +295,7 @@ fn unknown_keys(original: &Value, typed: &Value, path: &str, code: &str, skip: &
         }
         (Value::Array(a), Value::Array(b)) => {
             for (i, (v, w)) in a.iter().zip(b).enumerate() {
-                unknown_keys(v, w, &format!("{path}[{i}]"), code, &[], out);
+                unknown_keys(v, w, &format!("{path}[{i}]"), code, out);
             }
         }
         _ => {}
@@ -344,8 +311,8 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Loaded, Vec<Issue>> {
 }
 
 /// Validates a parsed overview: every issue difit's `validateOverview` reports, same codes and paths.
-pub fn load_value(input: Value) -> Result<Loaded, Vec<Issue>> {
-    let Some(obj) = input.as_object() else {
+pub fn load_value(mut input: Value) -> Result<Loaded, Vec<Issue>> {
+    let Some(obj) = input.as_object_mut() else {
         return Err(vec![issue(INVALID_OVERVIEW, "", "expected an object")]);
     };
     let missing: Vec<Issue> = ["format", "title", "repos", "graph"]
@@ -356,22 +323,24 @@ pub fn load_value(input: Value) -> Result<Loaded, Vec<Issue>> {
     if !missing.is_empty() {
         return Err(missing);
     }
+    let graph = obj.remove("graph").expect("checked required fields");
+    let diagrams = obj.remove("diagrams").filter(|d| !d.is_null());
     let wrapper: Wrapper = serde_path_to_error::deserialize(&input).map_err(|e| vec![serde_issue(INVALID_OVERVIEW, "", e)])?;
 
     let mut issues = Vec::new();
     let typed = serde_json::to_value(&wrapper).unwrap_or_default();
-    unknown_keys(&input, &typed, "", INVALID_OVERVIEW, &["graph", "diagrams"], &mut issues);
+    unknown_keys(&input, &typed, "", INVALID_OVERVIEW, &mut issues);
     wrapper_shape(&wrapper, &mut issues);
     if !issues.is_empty() {
         return Err(issues);
     }
 
     let repo_ids = wrapper_rules(&wrapper, &mut issues);
-    if let Some(d) = &wrapper.diagrams {
+    if let Some(d) = &diagrams {
         issues.extend(crate::diagrams::check(d));
     }
 
-    let graph = match parse_graph(&wrapper.graph) {
+    let graph = match parse_graph(&graph) {
         Ok(g) => g,
         Err(mut graph_issues) => {
             issues.append(&mut graph_issues);
@@ -418,28 +387,18 @@ pub fn load_value(input: Value) -> Result<Loaded, Vec<Issue>> {
     }
 
     let mut warnings = warnings(&wrapper, &graph);
-    if let Some(d) = &wrapper.diagrams {
+    if let Some(d) = &diagrams {
         warnings.extend(crate::diagrams::budget_warnings(d));
     }
-    let Wrapper {
-        format,
-        title,
-        repos,
-        reading_order,
-        phases,
-        notes,
-        diagrams,
-        ..
-    } = wrapper;
     Ok(Loaded {
         document: OverviewDocument {
-            format,
-            title,
-            repos,
+            format: wrapper.format,
+            title: wrapper.title,
+            repos: wrapper.repos,
             graph,
-            reading_order,
-            phases,
-            notes,
+            reading_order: wrapper.reading_order,
+            phases: wrapper.phases,
+            notes: wrapper.notes,
             diagrams: diagrams.and_then(|d| serde_json::from_value(d).ok()),
             extra: BTreeMap::new(),
         },
@@ -587,19 +546,26 @@ fn parse_graph(value: &Value) -> Result<OverviewGraph, Vec<Issue>> {
     if !value.is_object() {
         return Err(vec![issue(INVALID_DOCUMENT, "graph", "expected an object")]);
     }
-    serde_path_to_error::deserialize::<_, GraphShape>(value).map_err(|e| vec![serde_issue(INVALID_DOCUMENT, "graph", e)])?;
-    let graph: OverviewGraph = serde_json::from_value(value.clone()).map_err(|e| vec![issue(INVALID_DOCUMENT, "graph", e.to_string())])?;
+    let mut graph: OverviewGraph = serde_path_to_error::deserialize(value).map_err(|e| vec![serde_issue(INVALID_DOCUMENT, "graph", e)])?;
 
     let mut issues = Vec::new();
-    let mut bare = graph.clone();
-    bare.extra.clear();
-    let typed = serde_json::to_value(&bare).unwrap_or_default();
-    unknown_keys(value, &typed, "graph", INVALID_DOCUMENT, &[], &mut issues);
+    // Session reads preserve extension fields. Authoring rejects them as unknown keys.
+    graph.extra.clear();
+    let typed = serde_json::to_value(&graph).unwrap_or_default();
+    unknown_keys(value, &typed, "graph", INVALID_DOCUMENT, &mut issues);
+    let version = semver(&graph.schema_version);
+    if version.is_none() {
+        issues.push(issue(
+            INVALID_DOCUMENT,
+            "graph.schemaVersion",
+            "must be a semver string, e.g. 0.1.0",
+        ));
+    }
     graph_shape(&graph, &mut issues);
     if !issues.is_empty() {
         return Err(issues);
     }
-    if !semver(&graph.schema_version).is_some_and(|(maj, min, _)| maj == SUPPORTED_MAJOR && SUPPORTED_MINORS.contains(&min)) {
+    if !version.is_some_and(|(maj, min, _)| maj == SUPPORTED_MAJOR && SUPPORTED_MINORS.contains(&min)) {
         issues.push(issue(
             "UNSUPPORTED_SCHEMA_VERSION",
             "graph.schemaVersion",
@@ -618,9 +584,6 @@ fn graph_shape(g: &OverviewGraph, out: &mut Vec<Issue>) {
         code: INVALID_DOCUMENT,
         out,
     };
-    if semver(&g.schema_version).is_none() {
-        s.fail("graph.schemaVersion", "must be a semver string, e.g. 0.1.0");
-    }
     if g.kind != "graph" {
         s.fail("graph.kind", "expected \"graph\"");
     }
@@ -1528,11 +1491,7 @@ mod tests {
     }
 
     #[test]
-    fn samples_load_without_issues() {
-        for (name, text) in [("sample", SAMPLE), ("r1", SAMPLE_R1), ("schema", SAMPLE_SCHEMA)] {
-            let loaded = load_value(json(text)).unwrap_or_else(|e| panic!("{name}: {e:#?}"));
-            assert!(!loaded.targets.is_empty(), "{name}");
-        }
+    fn sample_defaults_and_warnings() {
         let loaded = load_value(json(SAMPLE)).unwrap();
         assert!(loaded.document.graph.nodes[0].badges.is_empty());
         assert!(
@@ -1543,13 +1502,6 @@ mod tests {
     }
 
     #[test]
-    fn load_reads_a_file() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/overview/sample-overview.json");
-        assert!(load(path).is_ok());
-        assert_eq!(load("does/not/exist.json").unwrap_err()[0].code, INVALID_OVERVIEW);
-    }
-
-    #[test]
     fn every_overview_fixture_passes_the_validator() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/overview");
         let mut n = 0;
@@ -1557,12 +1509,12 @@ mod tests {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "json") {
                 n += 1;
-                if let Err(issues) = load(&p) {
-                    panic!("{}: {issues:?}", p.display());
-                }
+                let loaded = load(&p).unwrap_or_else(|issues| panic!("{}: {issues:?}", p.display()));
+                assert!(!loaded.targets.is_empty(), "{}", p.display());
             }
         }
         assert!(n >= 4, "{n} fixtures");
+        assert_eq!(load("does/not/exist.json").unwrap_err()[0].code, INVALID_OVERVIEW);
     }
 
     const SAMPLE_DIAGRAMS: &str = include_str!("../../../fixtures/overview/sample-overview-diagrams.json");
@@ -1807,6 +1759,9 @@ mod tests {
         let mut d = json(SAMPLE);
         d["extra"] = json!(true);
         assert_issue(d, INVALID_OVERVIEW, "");
+        let mut d = json(SAMPLE);
+        d["graph"]["extra"] = json!(true);
+        assert_issue(d, INVALID_DOCUMENT, "graph");
         let mut d = json(SAMPLE);
         d["graph"]["views"][1]["scope"] = json!({ "kind": "selection" });
         assert_issue(d, INVALID_DOCUMENT, "graph.views[1].scope");
