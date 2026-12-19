@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tiny_http::Method;
 
 use super::events::push;
+use super::nonempty_text;
 use crate::{Ctx, Reply, Req, error, value};
 
 pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
@@ -24,19 +25,12 @@ fn post(ctx: &Ctx, body: &str) -> Reply {
     let Some(state) = o.get("state").and_then(|v| serde_json::from_value::<PresenceState>(v.clone()).ok()) else {
         return error(400, "Invalid presence field: state");
     };
-    let text = |k: &str| {
-        o.get(k)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
     set(
         ctx,
         Presence {
             state,
-            on: text("on"),
-            reason: text("reason"),
+            on: nonempty_text(o.get("on")).map(str::to_owned),
+            reason: nonempty_text(o.get("reason")).map(str::to_owned),
             seen_at: Some(clock::now_iso()),
         },
     );

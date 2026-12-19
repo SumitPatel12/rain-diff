@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tiny_http::Method;
 
 use super::events::push;
-use super::presence;
+use super::{nonempty_text, presence};
 use crate::{Ctx, Reply, Req, value};
 
 pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
@@ -25,13 +25,8 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
 }
 
 fn author(body: &str) -> Option<String> {
-    serde_json::from_str::<Value>(body)
-        .ok()?
-        .get("author")?
-        .as_str()
-        .map(str::trim)
-        .filter(|a| !a.is_empty())
-        .map(str::to_owned)
+    let data = serde_json::from_str::<Value>(body).ok()?;
+    nonempty_text(data.get("author")).map(str::to_owned)
 }
 
 fn health(ctx: &Ctx) -> Reply {

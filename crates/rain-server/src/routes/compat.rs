@@ -10,34 +10,30 @@ use serde_json::{Value, json};
 use tiny_http::Method;
 
 use super::events::push;
+use super::nonempty_text;
 use crate::{Ctx, Reply, Req, TEXT, error, json_reply, percent_decode, value};
 
 pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
-    let repo = r.repo();
-    let all = r.flag("all");
     Some(match (r.method, r.path) {
-        (Method::Get, "/api/comments-json") => json_reply(200, comments_json_string_with(&ctx.shared.lock(), repo, all)),
+        (Method::Get, "/api/comments-json") => json_reply(200, comments_json_string_with(&ctx.shared.lock(), r.repo(), r.flag("all"))),
         (Method::Get, "/api/comments-output") => Reply {
             status: 200,
             content_type: TEXT,
-            body: comments_output_with(&ctx.shared.lock(), repo, all),
+            body: comments_output_with(&ctx.shared.lock(), r.repo(), r.flag("all")),
         },
-        (Method::Post, "/api/comment-imports") => comment_imports(ctx, repo, r.body, r.trusted),
+        (Method::Post, "/api/comment-imports") => comment_imports(ctx, r.repo(), r.body, r.trusted),
         (Method::Post, "/api/comments") => post_comments(ctx, r.body, r.trusted),
-        (Method::Post, p) if state_id(p).is_some() => post_state(ctx, &percent_decode(state_id(p).unwrap_or_default()), r.body),
-        (Method::Post, p) if claim_id(p).is_some() => post_claim(ctx, &percent_decode(claim_id(p).unwrap_or_default()), r.body),
-        (Method::Delete, p) if p.starts_with("/api/comments/") => resolve(ctx, &percent_decode(&p["/api/comments/".len()..])),
+        (Method::Post, path) => {
+            let (id, action) = path.strip_prefix("/api/comments/")?.rsplit_once('/')?;
+            match action {
+                "state" => post_state(ctx, &percent_decode(id), r.body),
+                "claim" => post_claim(ctx, &percent_decode(id), r.body),
+                _ => return None,
+            }
+        }
+        (Method::Delete, path) => resolve(ctx, &percent_decode(path.strip_prefix("/api/comments/")?)),
         _ => return None,
     })
-}
-
-/// The `:id` of `/api/comments/:id/state`; `/api/comments/state` has none.
-fn state_id(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/comments/")?.strip_suffix("/state")
-}
-
-fn claim_id(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/comments/")?.strip_suffix("/claim")
 }
 
 /// Thread id → its answer (`None` while one is pending), for the threads that have one.
@@ -231,16 +227,16 @@ fn post_comments(ctx: &Ctx, body: &str, trusted: bool) -> Reply {
 }
 
 /// Sets a thread's state; `false` when it already had it. `sha` and `reason` replace the old ones.
-fn set_state(s: &mut Session, id: &str, state: ThreadState, sha: Option<String>, reason: Option<rain_core::DismissReason>) -> Option<bool> {
+fn set_state(s: &mut Session, id: &str, state: ThreadState, sha: Option<&str>, reason: Option<rain_core::DismissReason>) -> Option<bool> {
     let t = s.threads.iter_mut().find(|t| t.id == id)?;
     let reason = if state == ThreadState::Dismissed { reason } else { None };
     let sha = if state == ThreadState::Addressed { sha } else { None };
-    if t.state == state && t.state_sha == sha && t.dismiss_reason == reason {
+    if t.state == state && t.state_sha.as_deref() == sha && t.dismiss_reason == reason {
         return Some(false);
     }
     let now = rain_comments::clock::now_iso();
     t.state = state;
-    t.state_sha = sha;
+    t.state_sha = sha.map(str::to_owned);
     t.dismiss_reason = reason;
     t.state_at = Some(now.clone());
     t.updated_at = now;
@@ -282,13 +278,6 @@ fn post_state(ctx: &Ctx, id: &str, body: &str) -> Reply {
     let Some(state) = o.get("state").and_then(|v| serde_json::from_value::<ThreadState>(v.clone()).ok()) else {
         return error(400, "Invalid state field: state");
     };
-    let text = |k: &str| {
-        o.get(k)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
     let reason = match o.get("reason").filter(|v| !v.is_null()) {
         None => None,
         Some(v) => match serde_json::from_value::<rain_core::DismissReason>(v.clone()) {
@@ -300,11 +289,11 @@ fn post_state(ctx: &Ctx, id: &str, body: &str) -> Reply {
         return error(400, "Dismissing needs a reason");
     }
     let mut s = ctx.shared.lock();
-    let Some(changed) = set_state(&mut s, id, state, text("sha"), reason) else {
+    let Some(changed) = set_state(&mut s, id, state, nonempty_text(o.get("sha")), reason) else {
         return error(404, &format!("Thread not found: {id}"));
     };
     let saved = if changed {
-        state_changed(ctx, &s, id, text("author"))
+        state_changed(ctx, &s, id, nonempty_text(o.get("author")).map(str::to_owned))
     } else {
         None
     };
