@@ -472,42 +472,37 @@ pub fn classify(input: &Input) -> Triage {
     }
     let index: BTreeMap<&str, usize> = (0..n).map(|i| (keys[i].as_str(), i)).collect();
     let line_count = |key: &str| index.get(key).map_or(0, |&i| u64::from(files[i].additions + files[i].deletions));
-    let rank = |g: Group| Group::ALL.iter().position(|x| *x == g).unwrap_or(usize::MAX);
     let cited = |key: &str| input.rated.and_then(|r| r.get(key)).map_or(usize::MAX, |r| r.order);
-    let mut order: Vec<usize> = (0..items.len()).collect();
-    order.sort_by(|&a, &b| {
-        let (x, y) = (&items[a], &items[b]);
-        let head = |it: &Item| (rank(it.group), if it.group.is_change() { cited(&it.key) } else { 0 });
-        head(x).cmp(&head(y)).then_with(|| x.key.cmp(&y.key))
+    let mut order = by_key;
+    order.sort_by_key(|&i| {
+        let item = &items[i];
+        let position = if item.group.is_change() { cited(&item.key) } else { 0 };
+        (item.group, position)
     });
-    let place: BTreeMap<String, usize> = order.iter().enumerate().map(|(p, &i)| (items[i].key.clone(), p)).collect();
-    order.sort_by(|&a, &b| {
-        let (x, y) = (&items[a], &items[b]);
-        let at = |it: &Item| {
-            let beside = match it.group {
-                Group::Tests => it.pair.as_deref().and_then(|p| place.get(p)).copied().unwrap_or(usize::MAX),
-                _ => place.get(&it.key).copied().unwrap_or(usize::MAX),
-            };
-            (rank(it.group), beside)
+    let place: BTreeMap<&str, usize> = order.iter().enumerate().map(|(p, &i)| (keys[i].as_str(), p)).collect();
+    order.sort_by_key(|&i| {
+        let item = &items[i];
+        let key = if item.group == Group::Tests {
+            item.pair.as_deref()
+        } else {
+            Some(item.key.as_str())
         };
-        at(x).cmp(&at(y)).then_with(|| x.key.cmp(&y.key))
+        let position = key.and_then(|k| place.get(k)).copied().unwrap_or(usize::MAX);
+        (item.group, position)
     });
     let mut slots: Vec<Option<Item>> = items.into_iter().map(Some).collect();
     let items: Vec<Item> = order.into_iter().filter_map(|i| slots[i].take()).collect();
 
-    let mut groups: Vec<GroupCount> = Vec::new();
-    for g in Group::ALL {
-        let mine: Vec<&Item> = items.iter().filter(|i| i.group == g).collect();
-        if let Some(first) = mine.first() {
-            groups.push(GroupCount {
-                group: g,
-                count: mine.len(),
-                lines: mine.iter().map(|i| line_count(&i.key)).sum(),
-                trusted: mine.iter().all(|i| i.reason.trusted),
-                reason: first.reason.text.clone(),
-            });
-        }
-    }
+    let groups: Vec<GroupCount> = items
+        .chunk_by(|a, b| a.group == b.group)
+        .map(|group| GroupCount {
+            group: group[0].group,
+            count: group.len(),
+            lines: group.iter().map(|i| line_count(&i.key)).sum(),
+            trusted: group.iter().all(|i| i.reason.trusted),
+            reason: group[0].reason.text.clone(),
+        })
+        .collect();
 
     let mut facts = Facts {
         files: n,
