@@ -1,12 +1,10 @@
-//! Render targets (port of difit `server/overview/render.ts:25-68`) and the PR Lens view-scope
-//! resolver (`renderer/scope.ts`), plus the render dry run validation uses for its error codes.
+//! Render targets, tab names and validation of what each lens can draw.
 
 use std::collections::BTreeSet;
 
-use rain_core::overview::{
-    GraphDataModel, GraphEdge, GraphFlow, GraphLane, GraphLens, GraphNode, GraphRelation, GraphStore, GraphTable, GraphView,
-    GraphViewScope, Issue, OverviewGraph, RenderTarget,
-};
+use rain_core::overview::{GraphLens, GraphView, GraphViewScope, Issue, OverviewGraph, RenderTarget};
+
+pub use rain_core::overview::{ScopedGraph, find_view, resolve_scope};
 
 pub fn lens_title(lens: GraphLens) -> &'static str {
     match lens {
@@ -123,99 +121,6 @@ pub fn tab_names(targets: &[RenderTarget]) -> Vec<String> {
             if k == 0 { n.clone() } else { format!("{n} {}", k + 1) }
         })
         .collect()
-}
-
-pub fn find_view<'a>(views: &'a [GraphView], id: &str) -> Option<&'a GraphView> {
-    views
-        .iter()
-        .find_map(|v| if v.id == id { Some(v) } else { find_view(&v.children, id) })
-}
-
-/// The slice of a graph one picture draws.
-#[derive(Clone, Debug, Default)]
-pub struct ScopedGraph<'a> {
-    pub lanes: Vec<&'a GraphLane>,
-    pub nodes: Vec<&'a GraphNode>,
-    pub edges: Vec<&'a GraphEdge>,
-    pub flows: Vec<&'a GraphFlow>,
-    pub stores: Vec<&'a GraphStore>,
-    pub tables: Vec<&'a GraphTable>,
-    pub relations: Vec<&'a GraphRelation>,
-}
-
-fn scope_model<'a>(model: Option<&'a GraphDataModel>, tables: Option<&BTreeSet<&str>>, out: &mut ScopedGraph<'a>) {
-    let Some(model) = model else { return };
-    out.tables = model
-        .tables
-        .iter()
-        .filter(|t| tables.is_none_or(|ids| ids.contains(t.id.as_str())))
-        .collect();
-    let kept: BTreeSet<&str> = out.tables.iter().map(|t| t.id.as_str()).collect();
-    let stores: BTreeSet<&str> = out.tables.iter().map(|t| t.store.as_str()).collect();
-    out.stores = model.stores.iter().filter(|s| stores.contains(s.id.as_str())).collect();
-    out.relations = model
-        .relations
-        .iter()
-        .filter(|r| kept.contains(r.from.table.as_str()) && kept.contains(r.to.table.as_str()))
-        .collect();
-}
-
-/// A selection pulls in the lanes its nodes sit in, both ends of every named edge and every
-/// participant of a named flow; with no edges named, the edges between selected nodes come along.
-pub fn resolve_scope<'a>(graph: &'a OverviewGraph, scope: &GraphViewScope) -> ScopedGraph<'a> {
-    let mut out = ScopedGraph::default();
-    match scope {
-        GraphViewScope::All => {
-            out.lanes = graph.lanes.iter().collect();
-            out.nodes = graph.nodes.iter().collect();
-            out.edges = graph.edges.iter().collect();
-            out.flows = graph.flows.iter().collect();
-            scope_model(graph.data_model.as_ref(), None, &mut out);
-        }
-        GraphViewScope::Selection {
-            lanes,
-            nodes,
-            edges,
-            flows,
-            tables,
-        } => {
-            let sel_lanes: BTreeSet<&str> = lanes.iter().map(String::as_str).collect();
-            let sel_edges: BTreeSet<&str> = edges.iter().map(String::as_str).collect();
-            let sel_flows: BTreeSet<&str> = flows.iter().map(String::as_str).collect();
-            out.flows = graph.flows.iter().filter(|f| sel_flows.contains(f.id.as_str())).collect();
-            let mut node_ids: BTreeSet<&str> = nodes.iter().map(String::as_str).collect();
-            node_ids.extend(
-                graph
-                    .nodes
-                    .iter()
-                    .filter(|n| sel_lanes.contains(n.lane.as_str()))
-                    .map(|n| n.id.as_str()),
-            );
-            for e in graph.edges.iter().filter(|e| sel_edges.contains(e.id.as_str())) {
-                node_ids.insert(&e.from);
-                node_ids.insert(&e.to);
-            }
-            for f in &out.flows {
-                node_ids.extend(f.participants.iter().map(|p| p.node.as_str()));
-            }
-            out.nodes = graph.nodes.iter().filter(|n| node_ids.contains(n.id.as_str())).collect();
-            out.edges = if edges.is_empty() {
-                graph
-                    .edges
-                    .iter()
-                    .filter(|e| node_ids.contains(e.from.as_str()) && node_ids.contains(e.to.as_str()))
-                    .collect()
-            } else {
-                graph.edges.iter().filter(|e| sel_edges.contains(e.id.as_str())).collect()
-            };
-            let mut lane_ids = sel_lanes;
-            lane_ids.extend(out.nodes.iter().map(|n| n.lane.as_str()));
-            out.lanes = graph.lanes.iter().filter(|l| lane_ids.contains(l.id.as_str())).collect();
-            let table_ids: BTreeSet<&str> = tables.iter().map(String::as_str).collect();
-            scope_model(graph.data_model.as_ref(), Some(&table_ids), &mut out);
-        }
-    }
-    out
 }
 
 /// What the renderer would draw for `target`, or the error code PR Lens's `render()` raises.
@@ -361,16 +266,68 @@ mod tests {
         assert_eq!(ts[1].view.as_deref(), Some("api-only"));
         assert_eq!(ts[1].depth, 1);
         assert_eq!(default_target(&g, &ts).unwrap().view.as_deref(), Some("api-only"));
+        let child = find_view(&g.views, "api-only").unwrap();
+        assert!(std::ptr::eq(child, &g.views[0].children[0]));
+        assert_eq!(scope_for(&g, &ts[1]).unwrap(), resolve_scope(&g, &child.scope));
     }
 
     #[test]
     fn unknown_view_and_empty_scopes_raise_render_codes() {
         let g = sample().graph;
         let missing = t(GraphLens::Architecture, Some("missing"), None, "x");
-        assert_eq!(scope_for(&g, &missing).unwrap_err().code, "UNKNOWN_VIEW");
+        let issue = scope_for(&g, &missing).unwrap_err();
+        assert_eq!(issue.code, "UNKNOWN_VIEW");
+        assert_eq!(issue.path, "graph.views[missing]");
+        let absent = t(GraphLens::DataFlow, None, Some("missing"), "x");
+        let issue = scope_for(&g, &absent).unwrap_err();
+        assert_eq!(issue.code, "NO_FLOW_IN_SCOPE");
+        assert_eq!(issue.path, "graph.flows[missing]");
         let flow = scope_for(&g, &t(GraphLens::DataFlow, None, Some("add-voucher"), "x")).unwrap();
         assert_eq!(flow.flows.len(), 1);
         assert_eq!(flow.nodes.len(), 4);
+    }
+
+    #[test]
+    fn named_edges_add_endpoints_but_exclude_other_edges_between_selected_nodes() {
+        let g = sample().graph;
+        let scoped = resolve_scope(
+            &g,
+            &GraphViewScope::Selection {
+                lanes: vec![],
+                nodes: vec!["account-service".into()],
+                edges: vec!["service-to-table".into(), "controller-to-service".into()],
+                flows: vec![],
+                tables: vec![],
+            },
+        );
+        assert_eq!(scoped.edges, [&g.edges[3], &g.edges[5]]);
+        assert_eq!(scoped.nodes, [&g.nodes[3], &g.nodes[4], &g.nodes[5], &g.nodes[6]]);
+        assert_eq!(scoped.lanes, [&g.lanes[1], &g.lanes[2]]);
+    }
+
+    #[test]
+    fn selected_tables_keep_their_stores_and_only_relations_with_both_ends() {
+        let mut g = schema_sample().graph;
+        let model = g.data_model.as_mut().unwrap();
+        let mut other = model.stores[0].clone();
+        other.id = "archive".into();
+        model.tables[2].store = other.id.clone();
+        model.stores.push(other);
+
+        let scoped = resolve_scope(
+            &g,
+            &GraphViewScope::Selection {
+                lanes: vec![],
+                nodes: vec![],
+                edges: vec![],
+                flows: vec![],
+                tables: vec!["accounts".into(), "vouchers".into()],
+            },
+        );
+        let model = g.data_model.as_ref().unwrap();
+        assert_eq!(scoped.tables, [&model.tables[0], &model.tables[1]]);
+        assert_eq!(scoped.stores, [&model.stores[0]]);
+        assert_eq!(scoped.relations, [&model.relations[0]]);
     }
 
     #[test]
