@@ -170,8 +170,11 @@ fn overview_return(s: &App, k: &Kit) -> Option<El> {
 pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     let (surf, roles) = sr(k);
     let style = s.seen_scheme.get().diagram();
-    let targets = s.overview.as_ref().map(|l| l.targets.clone()).unwrap_or_default();
-    let names = rain_overview::tab_names(&targets);
+    let names = s
+        .overview
+        .as_ref()
+        .map(|l| rain_overview::tab_names(&l.targets))
+        .unwrap_or_default();
     let tabs_of = s.map_tabs();
     let labels: Vec<String> = tabs_of
         .iter()
@@ -181,69 +184,11 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
         })
         .collect();
     let at = tabs_of.iter().position(|&t| t == s.map_tab());
-    let chord = |c: Command| c.chord().map(|k| k.display()).unwrap_or_default();
-    let view_keys = format!("{} {} switch views", chord(Command::NextMapView), chord(Command::PrevMapView));
+    let view_keys = format!("{} {} switch views", Command::NextMapView.hint(), Command::PrevMapView.hint());
     let tabs = segments("map-tabs", &labels, at, Some(&view_keys), k, move |i| {
         let t = tabs_of[i];
         Box::new(move |s: &mut App| s.pick_map_tab(t))
     });
-    if s.diagram.lab_on
-        && let Some(stage) = lab::stage(s, Slot::Map, cx.is_reduced_motion(), &style, k, &surf, &roles)
-    {
-        let mut header = row()
-            .key("diagram-header")
-            .w_full()
-            .h(space::READER_TOOL)
-            .pl(10.0)
-            .pr(8.0)
-            .gap(10.0)
-            .items_center()
-            .child(
-                row()
-                    .key("map-tabs-scroll")
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .scroll_x()
-                    .scroll_edge_fade(24.0)
-                    .child(tabs),
-            )
-            .child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(1.0)
-                    .fill(surf.hairline)
-                    .a11y_hidden(),
-            );
-        if let Some(back) = overview_return(s, k) {
-            header = header.child(back);
-        }
-        return col()
-            .key("overlay-map")
-            .role("region")
-            .label("Map")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(header)
-            .child(col().key("map-lab").w_full().grow(1.0).min_h(0.0).child(stage));
-    }
-    let zi = match s.diagram.zoom {
-        Zoom::Fit => Some(0),
-        Zoom::P100 => Some(1),
-        Zoom::P150 => Some(2),
-        Zoom::Custom(_) => None,
-    };
-    let zoom = segments("map-zoom", &["Fit".into(), "100%".into(), "150%".into()], zi, None, k, |i| {
-        Box::new(move |s: &mut App| {
-            s.diagram.zoom = match i {
-                0 => Zoom::Fit,
-                1 => Zoom::P100,
-                _ => Zoom::P150,
-            }
-        })
-    });
-    let (w, h) = cx.layout("diagram-body").map_or((1100.0, 700.0), |r| (r[2], r[3]));
-    let base = s.map_layout(s.diagram.target);
-    let stacked = base.filter(|_| w < STACK_WIDTH).and_then(|l| l.stacked());
     let mut header = row()
         .key("diagram-header")
         .w_full()
@@ -266,15 +211,41 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     if let Some(back) = overview_return(s, k) {
         header = header.child(back);
     }
+    let map = col().key("overlay-map").role("region").label("Map").w_full().grow(1.0).min_h(0.0);
+    let divider = el()
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .h(1.0)
+        .fill(surf.hairline)
+        .a11y_hidden();
+    if s.diagram.lab_on
+        && let Some(stage) = lab::stage(s, Slot::Map, cx.is_reduced_motion(), &style, k, &surf, &roles)
+    {
+        return map
+            .child(header.child(divider))
+            .child(col().key("map-lab").w_full().grow(1.0).min_h(0.0).child(stage));
+    }
+    let zi = match s.diagram.zoom {
+        Zoom::Fit => Some(0),
+        Zoom::P100 => Some(1),
+        Zoom::P150 => Some(2),
+        Zoom::Custom(_) => None,
+    };
+    let zoom = segments("map-zoom", &["Fit".into(), "100%".into(), "150%".into()], zi, None, k, |i| {
+        Box::new(move |s: &mut App| {
+            s.diagram.zoom = match i {
+                0 => Zoom::Fit,
+                1 => Zoom::P100,
+                _ => Zoom::P150,
+            }
+        })
+    });
+    let (w, h) = cx.layout("diagram-body").map_or((1100.0, 700.0), |r| (r[2], r[3]));
+    let base = s.map_layout(s.diagram.target);
+    let stacked = base.filter(|_| w < STACK_WIDTH).and_then(|l| l.stacked());
     if let Some((_, hidden)) = &stacked {
         header = header.child(muted(format!("Lanes stacked · {hidden} link(s) hidden"), k).key("map-stacked"));
     }
-    header = header.child(zoom).child(
-        el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-            .h(1.0)
-            .fill(surf.hairline)
-            .a11y_hidden(),
-    );
+    header = header.child(zoom).child(divider);
     let body = match (&stacked, base) {
         (_, None) => muted("Nothing to draw for this view.", k).padding(24.0),
         (Some((l, _)), _) => diagram(s, l, style, (w, h), k),
@@ -294,16 +265,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     if let Some(node) = &s.diagram.selected {
         main = main.child(side_pane(s, node, k));
     }
-    col()
-        .key("overlay-map")
-        .role("region")
-        .label("Map")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(header)
-        .child(main)
-        .child(legend(&style, k))
+    map.child(header).child(main).child(legend(&style, k))
 }
 
 fn diagram(s: &App, l: &rain_diagram::Layout, style: DiagramStyle, (w, h): (f32, f32), k: &Kit) -> El {
