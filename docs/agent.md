@@ -536,6 +536,12 @@ Before adding a line note, read the hunk, nearby comments, existing notes and re
 Explain a constraint the reader cannot see there. Leave the code alone if it already explains
 why the order matters. Omit speculation and put findings in review threads.
 
+When you publish line notes with `rain note add` or `rain overview set`, read the response's
+`warnings` list. Rain compares notes with overlapping notes and discussions on the same side
+of the file. Where a code snapshot is available it also checks individual nearby lines. A match
+requires at least six words in the same order, ignoring punctuation and ASCII case. This catches
+copied text. Check paraphrases yourself. Warnings leave notes and their discussions intact.
+
 Commands: `rain note add`, `rain note list`, `rain note remove`.
 
 ```powershell
@@ -554,7 +560,7 @@ Commands: `rain note add`, `rain note list`, `rain note remove`.
   repo, file and author first; `--id` updates in place; `--json` takes one note or an array.
 - HTTP: `POST /api/notes[?repo=][&replace=1]` (body: `{"kind":"story|file|line","filePath"?,
   "position"?,"title"?,"body","author"?}` or an array) →
-  `{"changed":true,"count":1,"ids":["k7p2qa"],"notesVersion":5,"success":true}`;
+  `{"changed":true,"count":1,"ids":["k7p2qa"],"notesVersion":5,"success":true,"warnings":[]}`;
   `GET /api/notes[?repo=&filePath=]` → `{"notesVersion","notes":[…]}`;
   `DELETE /api/notes/<id>` → `{"success":true,"id","notesVersion"}`, 404 `Note not found: <id>`,
   409 for `overview:<id>` notes.

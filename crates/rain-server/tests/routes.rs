@@ -793,3 +793,46 @@ fn a_waiting_events_request_wakes_on_a_change_without_blocking_other_requests() 
         "a change made by the window"
     );
 }
+
+#[test]
+fn intent_warnings_compare_the_posted_lines_without_hiding_notes() {
+    let t = serve(ServerOptions::default());
+    two_repos(&t);
+    t.shared.set_excerpt_source(Box::new(|_, _, _| {
+        Some(rain_core::CodeSnapshot {
+            before: vec!["// A fourth retry could charge the customer twice.".into()],
+            content: "retry(3);".into(),
+            ..Default::default()
+        })
+    }));
+    let mut doc: Value = serde_json::from_str(&read("overview/sample-overview.json")).unwrap();
+    doc["notes"] = json!([{"id":"retry","path":"server/src/Api/VouchersController.cs","startLine":22,
+        "text":"A fourth retry could charge the customer twice!"}]);
+    let (status, result) = t.send("PUT", "/api/overview", &doc.to_string());
+    assert_eq!(status, 200, "{result}");
+    assert!(result["warnings"].to_string().contains("nearby source"), "{result}");
+
+    let post = |side, body| {
+        let line = json!({"kind":"line","filePath":"server/src/Api/VouchersController.cs","position":{"side":side,"line":22},"body":body});
+        let (status, result) = t.send("POST", "/api/notes", &line.to_string());
+        assert_eq!(status, 200);
+        result["warnings"].clone()
+    };
+    let body = "A **fourth** retry could charge the customer twice.";
+    assert!(post("new", body).to_string().contains("overview:retry"));
+    assert_eq!(
+        post(
+            "new",
+            "A fourth retry could charge the customer twice because the provider drops the key after 30 seconds."
+        ),
+        json!([])
+    );
+    t.shared.set_excerpt_source(Box::new(|_, _, _| None));
+    assert_eq!(post("old", body), json!([]));
+    let thread = json!([{"type":"thread","filePath":"server/src/Api/VouchersController.cs",
+        "position":{"side":"old","line":22},"body":"F1 issue: Never send a payment without a key."}]);
+    let (status, _) = t.send("POST", "/api/comment-imports", &thread.to_string());
+    assert_eq!(status, 200);
+    assert!(post("old", "Never send a payment without a key").to_string().contains("thread"));
+    assert_eq!(t.shared.lock().notes.len(), 4);
+}

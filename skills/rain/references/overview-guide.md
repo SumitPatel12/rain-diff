@@ -258,6 +258,7 @@ Rain shows them inline in the diff as "Intent" notes (author `overview`), and th
 into its own window. They live in the overview, so `rain-story.ps1 -Mode get` and comment readback never
 see them.
 
+Check the warnings returned by `rain overview set` or `rain note add`. Rewrite or omit repeated notes.
 Before writing, read the surrounding hunk and its source comments. Check the review threads,
 session notes (`rain note list`) and other Overview notes on the same code. Ask what a reader
 would miss if you removed the note. If the answer is nothing, omit it. **Zero notes is fine.**

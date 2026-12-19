@@ -1,7 +1,8 @@
 //! `GET/POST /api/notes`, `DELETE /api/notes/:id`.
 
-use rain_comments::{add_notes, notes, remove_note};
+use rain_comments::{add_notes, notes, ops, remove_note};
 use rain_core::notes::OVERVIEW_NOTE_PREFIX;
+use rain_core::{Anchor, Note, Session};
 use serde_json::{Value, json};
 use tiny_http::Method;
 
@@ -43,6 +44,8 @@ fn post_notes(ctx: &Ctx, repo: Option<&str>, replace: bool, body: &str) -> Reply
         rain_comments::ops::reanchor_targets(&mut s);
         saved = ctx.save(&s);
     }
+    let published: std::collections::HashSet<_> = r.ids.iter().collect();
+    let warnings = intent_warnings(ctx, &s, |n| published.contains(&n.id));
     let version = s.notes_version;
     drop(s);
     ctx.write(saved);
@@ -58,7 +61,7 @@ fn post_notes(ctx: &Ctx, repo: Option<&str>, replace: bool, body: &str) -> Reply
     }
     value(
         200,
-        &json!({ "success": true, "changed": r.changed, "count": r.count, "ids": r.ids, "notesVersion": version }),
+        &json!({ "success": true, "changed": r.changed, "count": r.count, "ids": r.ids, "notesVersion": version, "warnings": warnings }),
     )
 }
 
@@ -84,4 +87,76 @@ fn delete_note(ctx: &Ctx, id: &str) -> Reply {
     );
     ctx.shared.notify();
     value(200, &json!({ "success": true, "id": id, "notesVersion": version }))
+}
+
+/// Check only the line notes being published. Warnings are advisory and never alter a
+/// note or its discussions. Run this at write time to keep comparisons off the UI thread.
+pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) -> bool) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let sole = ops::sole_repo(s);
+    let mut overview = s.overview.as_ref().map(notes::from_overview).unwrap_or_default();
+    // Overview paths always include the repository. Session paths store it separately.
+    for note in &mut overview {
+        let (repo, path) = rain_core::paths::split_repo_path(&note.file_path);
+        note.repo = repo.to_owned();
+        note.file_path = path.to_owned();
+    }
+    let all = s.notes.iter().chain(&overview);
+    for note in all.clone().filter(|n| published(n)) {
+        let Some(anchor) = note.anchor else { continue };
+        let (start, end) = anchor.lines();
+        let overlaps = |repo: &str, path: &str, other: Anchor| {
+            let (a, b) = other.lines();
+            path == note.file_path && ops::same_repo(sole, repo, &note.repo) && anchor.side() == other.side() && a <= end && start <= b
+        };
+        if words_in(&note.body).take(6).count() < 6 {
+            continue;
+        }
+        let repeated = |text: &str| {
+            let mut source = words_in(text);
+            words_in(&note.body).all(|w| source.next().is_some_and(|s| s.eq_ignore_ascii_case(w))) && source.next().is_none()
+        };
+        let reason = if let Some(other) = all
+            .clone()
+            .find(|n| n.id != note.id && n.anchor.is_some_and(|a| overlaps(&n.repo, &n.file_path, a)) && repeated(&n.body))
+        {
+            format!("note {}", other.id)
+        } else if let Some(thread) = s.threads.iter().find(|t| {
+            overlaps(&t.repo, &t.file_path, t.anchor)
+                && t.messages.iter().any(|m| {
+                    let body = rain_core::comments::parse_prefix(&m.body).map_or(m.body.as_str(), |p| p.rest);
+                    repeated(body)
+                })
+        }) {
+            format!("thread {}", thread.id)
+        } else {
+            let current = note
+                .is_overview()
+                .then(|| ctx.shared.excerpt(&note.repo, &note.file_path, &anchor))
+                .flatten();
+            let Some(snapshot) = current.as_ref().or(note.code_snapshot.as_ref()) else {
+                continue;
+            };
+            let mut lines = snapshot
+                .before
+                .iter()
+                .map(String::as_str)
+                .chain(snapshot.content.lines())
+                .chain(snapshot.after.iter().map(String::as_str));
+            if !lines.any(|l| repeated(l) || l.split_once("//").is_some_and(|(_, text)| repeated(text))) {
+                continue;
+            }
+            "nearby source text".to_owned()
+        };
+        warnings.push(format!(
+            "Intent note {} repeats {reason}. Explain a hidden constraint or omit the note.",
+            note.id
+        ));
+    }
+    warnings
+}
+
+/// Split prose, Markdown and source comments into words for comparison.
+fn words_in(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty())
 }

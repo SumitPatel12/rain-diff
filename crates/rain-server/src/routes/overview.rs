@@ -161,11 +161,13 @@ fn put_overview(ctx: &Ctx, body: &str) -> Reply {
     let mut s = ctx.shared.lock();
     set_overview(&mut s, doc, self_repo, links);
     rain_comments::ops::reanchor_targets(&mut s);
+    let mut warnings = loaded.warnings;
+    warnings.extend(super::notes::intent_warnings(ctx, &s, rain_core::Note::is_overview));
     let saved = ctx.save(&s);
     let version = s.overview_version;
     let reply = value(
         200,
-        &json!({ "success": true, "version": version, "selfRepo": s.self_repo, "warnings": loaded.warnings }),
+        &json!({ "success": true, "version": version, "selfRepo": s.self_repo, "warnings": warnings }),
     );
     drop(s);
     ctx.write(saved);
