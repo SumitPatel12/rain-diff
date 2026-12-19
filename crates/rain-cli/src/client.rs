@@ -94,16 +94,19 @@ fn repo_query(repo: Option<&str>) -> String {
     repo.map_or_else(String::new, |r| format!("?repo={}", encode(r)))
 }
 
-/// `encodeURIComponent`.
+/// Encode one URL component using the same unescaped characters as `encodeURIComponent`.
 fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    use std::fmt::Write;
+
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            write!(out, "%{b:02X}").unwrap();
+        }
+    }
+    out
 }
 
 fn read_stdin_for(what: &str) -> Result<String, String> {
@@ -290,7 +293,7 @@ pub fn comment(cmd: CommentCmd) -> i32 {
             conn,
         } => on(&conn, |port| match file.zip(line) {
             Some((f, l)) => comment_resolve_at(&f, l, side.unwrap_or(SideArg::New), repo.as_deref(), port),
-            None => comment_resolve(&ids, port),
+            None => remove_ids(&ids, port, Removal::ResolveThread),
         }),
     }
 }
@@ -461,7 +464,7 @@ fn comment_resolve_at(file: &str, line: u32, side: SideArg, repo: Option<&str>, 
         eprintln!("Error: No thread covers {file}:{line} ({} side)", side.as_str());
         return 1;
     }
-    comment_resolve(&ids, port)
+    remove_ids(&ids, port, Removal::ResolveThread)
 }
 
 /// The one thread `--body` describes: at `--file` and `--line`/`--lines`, about the whole file
@@ -597,24 +600,33 @@ fn comment_get(port: u16, format: Format, repo: Option<&str>, all: bool) -> i32 
     }
 }
 
-fn comment_resolve(ids: &[String], port: u16) -> i32 {
+enum Removal {
+    ResolveThread,
+    RemoveNote,
+}
+
+fn remove_ids(ids: &[String], port: u16, action: Removal) -> i32 {
+    let (collection, result, id_field, failure) = match action {
+        Removal::ResolveThread => ("comments", "resolved", "threadId", "Failed to resolve thread"),
+        Removal::RemoveNote => ("notes", "removed", "id", "Failed to remove note"),
+    };
     let http = Http::new(port);
-    let (mut resolved, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut done, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for id in ids {
-        match http.call("DELETE", &format!("/api/comments/{}", encode(id)), None) {
-            Ok((200..=299, _)) => resolved.push(id.clone()),
-            Ok((404, _)) => not_found.push(id.clone()),
+        match http.call("DELETE", &format!("/api/{collection}/{}", encode(id)), None) {
+            Ok((200..=299, _)) => done.push(id),
+            Ok((404, _)) => not_found.push(id),
             Ok((_, text)) => errors.push(json!({
-                "threadId": id,
-                "error": error_of(&text).unwrap_or_else(|| format!("Failed to resolve thread {id}")),
+                (id_field): id,
+                "error": error_of(&text).unwrap_or_else(|| format!("{failure} {id}")),
             })),
             Err(e) => return report(Err(e)),
         }
     }
     let ok = not_found.is_empty() && errors.is_empty();
     println!(
-        r#"{{"success":{ok},"resolved":{},"notFound":{},"errors":{}}}"#,
-        json!(resolved),
+        r#"{{"success":{ok},"{result}":{},"notFound":{},"errors":{}}}"#,
+        json!(done),
         json!(not_found),
         Value::Array(errors)
     );
@@ -779,7 +791,7 @@ pub fn note(cmd: NoteCmd) -> i32 {
             repo,
             conn,
         } => on(&conn, |p| report(note_list(p, format, file.as_deref(), story, repo.as_deref()))),
-        NoteCmd::Remove { ids, conn } => on(&conn, |p| note_remove(&ids, p)),
+        NoteCmd::Remove { ids, conn } => on(&conn, |p| remove_ids(&ids, p, Removal::RemoveNote)),
     }
 }
 
@@ -880,30 +892,6 @@ pub fn notes_text(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
-}
-
-fn note_remove(ids: &[String], port: u16) -> i32 {
-    let http = Http::new(port);
-    let (mut removed, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
-    for id in ids {
-        match http.call("DELETE", &format!("/api/notes/{}", encode(id)), None) {
-            Ok((200..=299, _)) => removed.push(id.clone()),
-            Ok((404, _)) => not_found.push(id.clone()),
-            Ok((_, text)) => errors.push(json!({
-                "id": id,
-                "error": error_of(&text).unwrap_or_else(|| format!("Failed to remove note {id}")),
-            })),
-            Err(e) => return report(Err(e)),
-        }
-    }
-    let ok = not_found.is_empty() && errors.is_empty();
-    println!(
-        r#"{{"success":{ok},"removed":{},"notFound":{},"errors":{}}}"#,
-        json!(removed),
-        json!(not_found),
-        Value::Array(errors)
-    );
-    i32::from(!ok)
 }
 
 /// The `POST /api/goto` body: `{"threadId"}`, or `{"path","line"?,"side"?}` from `path[:line]`.
@@ -1768,7 +1756,8 @@ mod tests {
     #[test]
     fn encodes_like_encode_uri_component() {
         assert_eq!(encode("a b/c?d"), "a%20b%2Fc%3Fd");
-        assert_eq!(encode("t-1_x.y~"), "t-1_x.y~");
+        assert_eq!(encode("t-1_x.y~!*'()"), "t-1_x.y~!*'()");
+        assert_eq!(encode("é%"), "%C3%A9%25");
         assert_eq!(repo_query(Some("server")), "?repo=server");
     }
 }
