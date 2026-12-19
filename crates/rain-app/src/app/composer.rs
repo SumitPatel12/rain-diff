@@ -1,4 +1,4 @@
-//! Composer modes (Comment and Question), its type picker, `+ suggestion`, the long editor,
+//! Composer modes (Comment and Question), its type picker, `+ suggestion`, inline expansion,
 //! comments on the Brief, Map nodes and notes, and the events a send or a re-ask raises.
 
 use std::cell::Cell;
@@ -13,13 +13,10 @@ use rain_core::command::Command;
 use rain_core::comments::{BRIEF_PATH, MAP_PATH, NOTE_PATH_PREFIX, PR_PATH};
 use rain_core::{Anchor, Answer, AnswerStatus, Draft, Event, EventKind, Target, TargetKind, Thread, ThreadKind};
 use rain_diffview::{LineRange, LineRef, SpanSelection};
-use rune::{TextEdit, Tx};
+use rune::Tx;
 use serde_json::{Value, json};
 
 use super::{App, Overlay};
-
-/// Where the long editor first opens, below the toolbar.
-const LONG_AT: (f32, f32) = (220.0, 40.0);
 
 /// A composer on the Brief, a Map node, a note or the whole change: the title it shows and the
 /// thread it will start.
@@ -36,10 +33,8 @@ pub struct ComposerUi {
     pub kind: ThreadKind,
     pub blocking: bool,
     pub kind_menu: bool,
-    /// The long editor (`⤢`) is open in its floating window.
-    pub long: bool,
-    pub long_at: Option<(f32, f32)>,
-    drag_from: Option<(f32, f32)>,
+    /// The editor and its Markdown preview are expanded.
+    pub expanded: bool,
     /// Open on an artifact rather than a line.
     pub artifact: Option<ArtifactComposer>,
     /// The thread whose dismiss reasons are showing.
@@ -47,8 +42,6 @@ pub struct ComposerUi {
     pub hovered: Option<String>,
     /// Files whose re-anchor strip is folded.
     pub folded_strips: BTreeSet<usize>,
-    /// The long editor drawn as a compact card beside the selection it was opened from.
-    pub card: bool,
     pub sel: SelectionUi,
 }
 
@@ -63,9 +56,8 @@ pub struct SelectionUi {
     pub pending: Option<(usize, LineRef, Range<usize>)>,
     /// What a scene does with that selection once the toolbar has been placed.
     pub later: Option<Later>,
-    /// Where the toolbar last put a card opened from it, and the middle of the selection's
-    /// last box, in window points.
-    pub seen: Cell<Option<[f32; 4]>>,
+    /// The middle of the selection's last box, in window points, for the context menu scene.
+    pub seen: Cell<Option<(f32, f32)>>,
 }
 
 /// A scene's next step on its selection: Comment or Ask from the toolbar, or a right-click.
@@ -73,12 +65,6 @@ pub struct SelectionUi {
 pub enum Later {
     Compose(ComposerMode),
     Menu,
-}
-
-impl ComposerUi {
-    pub fn long_position(&self) -> (f32, f32) {
-        self.long_at.unwrap_or(LONG_AT)
-    }
 }
 
 /// The title of an artifact thread's card and composer: `Brief › How 2`, `Map › node voucher-service`,
@@ -148,9 +134,7 @@ impl App {
                 return;
             }
         };
-        if self.composer.is_some() {
-            self.cancel_composer();
-        }
+        self.reset_composer_ui(mode);
         let title = artifact_title(&file_path, Some(&target));
         let draft = self
             .mirror
@@ -158,10 +142,6 @@ impl App {
             .iter()
             .find(|d| d.file_path == file_path && d.target.as_ref() == Some(&target))
             .cloned();
-        self.composer_ui.mode = mode;
-        self.composer_ui.kind = ThreadKind::Comment;
-        self.composer_ui.blocking = false;
-        self.composer_edit = TextEdit::default();
         if let Some(d) = draft {
             self.restore_draft_kind(d.kind);
             let _ = self.composer_edit.paste(&d.text);
@@ -210,31 +190,10 @@ impl App {
         self.composer_edit.focused = true;
     }
 
-    /// `⤢`: the floating long editor, and back to the inline box; the text stays.
-    pub fn toggle_long_editor(&mut self) {
-        self.composer_ui.long = !self.composer_ui.long;
-        self.composer_ui.card = false;
-        if self.composer_ui.long {
-            self.open_overlay(Overlay::Composer);
-        } else if self.composer_ui.artifact.is_none() {
-            self.close_overlay(Overlay::Composer);
-        }
+    /// Expands the same editor and opens its Markdown preview.
+    pub fn toggle_composer_expansion(&mut self) {
+        self.composer_ui.expanded = !self.composer_ui.expanded;
         self.composer_edit.focused = true;
-    }
-
-    /// Moves the long editor by its title bar; it never goes above the reader's top.
-    pub fn drag_long_editor(&mut self, phase: rune::Phase, dx: f32, dy: f32) {
-        let at = self.composer_ui.long_position();
-        match phase {
-            rune::Phase::Down => self.composer_ui.drag_from = Some(at),
-            rune::Phase::Move | rune::Phase::Up => {
-                let from = self.composer_ui.drag_from.unwrap_or(at);
-                self.composer_ui.long_at = Some(((from.0 + dx).max(0.0), (from.1 + dy).max(0.0)));
-                if phase == rune::Phase::Up {
-                    self.composer_ui.drag_from = None;
-                }
-            }
-        }
     }
 
     pub(crate) fn restore_draft_kind(&mut self, kind: Option<ThreadKind>) {
@@ -422,7 +381,7 @@ impl App {
 }
 
 /// The mouse's way to what `c`, `?`, `Ctrl+C` and the file keys do on a selection in the diff:
-/// its toolbar, the card the composer floats in, and the right-click menu.
+/// its toolbar and the right-click menu.
 impl App {
     /// A drag over the code ended with text selected, or that selection cleared.
     pub fn span_selected(&mut self, span: Option<&SpanSelection>) {
@@ -461,23 +420,6 @@ impl App {
         shown
     }
 
-    /// Comment or Ask on the selection, as `c` / `?` open it, floated as a card at `at` (window
-    /// points) beside the selection; the diff doesn't scroll.
-    pub fn compose_on_selection(&mut self, mode: ComposerMode, at: (f32, f32)) {
-        self.comment_in(mode, &mut Tx::default());
-        self.float_composer(at);
-    }
-
-    fn float_composer(&mut self, at: (f32, f32)) {
-        if self.composer.is_none() {
-            return;
-        }
-        self.composer_ui.long = true;
-        self.composer_ui.card = true;
-        self.composer_ui.long_at = Some(at);
-        self.open_overlay(Overlay::Composer);
-    }
-
     /// Copy: the selected text, else the selected lines, else the cursor's line.
     pub fn copy_selection(&mut self, tx: &mut Tx) {
         let a = self.active();
@@ -509,18 +451,15 @@ impl App {
         self.composer_ui.sel.menu = None;
     }
 
-    /// A menu item: the cursor moves to the right-clicked `line` (local file, line), then `cmd`
-    /// runs as its key runs it. Comment and Ask float their composer at the click.
+    /// A menu item acts on the selection or the right-clicked code line.
     pub fn diff_menu_run(&mut self, line: Option<(usize, LineRef)>, cmd: Command, tx: &mut Tx) {
-        let at = self.composer_ui.sel.menu.take();
+        self.composer_ui.sel.menu = None;
         if let Some(l) = line {
             self.active_mut().set_cursor(Some(l));
         }
-        match (cmd, at) {
-            (Command::Comment | Command::Ask, Some(at)) => {
-                self.run(cmd, &mut Tx::default());
-                self.float_composer(at);
-            }
+        match cmd {
+            Command::Comment => self.comment_in(ComposerMode::Comment, tx),
+            Command::Ask => self.comment_in(ComposerMode::Question, tx),
             _ => {
                 self.run(cmd, tx);
             }
@@ -567,15 +506,18 @@ impl App {
         if self.diff_width == f32::MAX || self.pending_goto.is_some() {
             return false;
         }
-        if let (Some(later), Some([x, y, mx, my])) = (self.composer_ui.sel.later, self.composer_ui.sel.seen.get())
+        if let Some(later) = self.composer_ui.sel.later
             && self.composer_ui.sel.pending.is_none()
             && self.selection_toolbar_shown()
         {
-            self.composer_ui.sel.later = None;
             match later {
-                Later::Compose(mode) => self.compose_on_selection(mode, (x, y)),
-                Later::Menu => self.open_diff_menu((mx, my)),
+                Later::Compose(mode) => self.comment_in(mode, tx),
+                Later::Menu => {
+                    let Some(at) = self.composer_ui.sel.seen.take() else { return false };
+                    self.open_diff_menu(at);
+                }
             }
+            self.composer_ui.sel.later = None;
             return true;
         }
         let Some((local, line, range)) = self.composer_ui.sel.pending.take() else {

@@ -7,7 +7,6 @@ use rain_diffview::{Layout, LineRef};
 use rune::{Cx, El, PointerPress, Tx, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, MenuItem, context_menu, popover};
 
-use super::composer::{CARD_H, CARD_W};
 use crate::app::{App, ComposeMode};
 
 /// Between the selection and what floats beside it.
@@ -96,30 +95,14 @@ fn place_bar(b: &Boxes, size: [f32; 2]) -> (f32, f32) {
     (x, y)
 }
 
-/// Where a composer card opened from the selection goes: under the last box, above the first
-/// when the window has no room below.
-fn place_card(first: [f32; 4], last: [f32; 4], window: [f32; 2]) -> (f32, f32) {
-    let below = last[1] + last[3] + GAP;
-    let y = if below + CARD_H <= window[1] - 34.0 {
-        below
-    } else {
-        (first[1] - CARD_H - GAP).max(super::TOOLBAR_HEIGHT + 4.0)
-    };
-    let x = (first[0] - 16.0).min(window[0] - CARD_W - 8.0).max(8.0);
-    (x, y)
-}
-
 fn bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
     let size = cx.layout_size("sel-toolbar").unwrap_or(BAR);
     let boxes = selection_boxes(s, cx, size[0])?;
     let (x, y) = place_bar(&boxes, size);
-    let window = cx.layout_size("app").unwrap_or([s.window_width, 1080.0]);
-    let card_at = place_card(boxes.first, boxes.last, window);
-    let last = boxes.last;
-    s.composer_ui
-        .sel
-        .seen
-        .set(Some([card_at.0, card_at.1, last[0] + last[2] / 2.0, last[1] + last[3] / 2.0]));
+    if s.composer_ui.sel.later == Some(crate::app::composer::Later::Menu) {
+        let [x, y, w, h] = boxes.last;
+        s.composer_ui.sel.seen.set(Some((x + w / 2.0, y + h / 2.0)));
+    }
     let button = |label: &'static str, hint: String| {
         let glyph = glyph_of(label);
         Button::new(label)
@@ -135,11 +118,11 @@ fn bar(s: &App, k: &Kit, cx: &Cx<App>) -> Option<El> {
             })
     };
     let comment = button("Comment", chord(Command::Comment))
-        .on_press(move |s: &mut App| s.compose_on_selection(ComposerMode::Comment, card_at))
+        .on_press(|s: &mut App, tx: &mut Tx| s.comment_in(ComposerMode::Comment, tx))
         .build(k)
         .key("sel-comment");
     let ask = button("Ask", chord(Command::Ask))
-        .on_press(move |s: &mut App| s.compose_on_selection(ComposerMode::Question, card_at))
+        .on_press(|s: &mut App, tx: &mut Tx| s.comment_in(ComposerMode::Question, tx))
         .build(k)
         .key("sel-ask");
     let copy = button("Copy", "Ctrl+C".into())
@@ -371,16 +354,5 @@ mod tests {
         );
         let low = [1004.0, 680.0, 280.0, 20.0];
         assert_eq!(place_bar(&at(low, low, true), size).1, 680.0 - 36.0 - GAP, "above it at the bottom");
-    }
-
-    #[test]
-    fn the_card_goes_under_the_selection_and_flips_above_near_the_bottom() {
-        let window = [1366.0, 768.0];
-        let (x, y) = place_card([500.0, 200.0, 100.0, 20.0], [500.0, 240.0, 60.0, 20.0], window);
-        assert_eq!((x, y), (484.0, 260.0 + GAP));
-        let (_, y) = place_card([500.0, 600.0, 100.0, 20.0], [500.0, 640.0, 60.0, 20.0], window);
-        assert_eq!(y, 600.0 - CARD_H - GAP);
-        let (x, _) = place_card([1300.0, 200.0, 40.0, 20.0], [1300.0, 200.0, 40.0, 20.0], window);
-        assert_eq!(x, 1366.0 - CARD_W - 8.0, "inside the window at 1366");
     }
 }

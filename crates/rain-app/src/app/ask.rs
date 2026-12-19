@@ -162,7 +162,7 @@ pub(crate) fn last_question(t: &Thread) -> String {
 impl App {
     /// `?`: on a focused thread, the Ask disposition; elsewhere the composer in Question mode.
     pub fn ask_question(&mut self, tx: &mut Tx) {
-        if self.target_thread().is_some() {
+        if self.active().span_selection().is_none() && self.active().selection().is_none() && self.target_thread().is_some() {
             self.dispose(rain_core::Disposition::Ask);
         } else {
             self.open_question(tx);

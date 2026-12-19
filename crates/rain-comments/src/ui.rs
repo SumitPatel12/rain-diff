@@ -1220,11 +1220,11 @@ pub struct Composer<S> {
     on_kind: Option<KindFn<S>>,
     on_blocking: Option<CancelFn<S>>,
     on_suggest: Option<CancelFn<S>>,
-    on_expand: Option<CancelFn<S>>,
+    expand: Option<(bool, CancelFn<S>)>,
+    markdown_preview: Option<El>,
     kind_open: bool,
     on_kind_menu: Option<CancelFn<S>>,
     look: Option<CardLook>,
-    bare: bool,
 }
 
 impl<S: 'static> Composer<S> {
@@ -1251,19 +1251,12 @@ impl<S: 'static> Composer<S> {
             on_kind: None,
             on_blocking: None,
             on_suggest: None,
-            on_expand: None,
+            expand: None,
+            markdown_preview: None,
             kind_open: false,
             on_kind_menu: None,
             look: None,
-            bare: false,
         }
-    }
-
-    /// For a host surface that already frames it and names the mode and the place: no box of its
-    /// own and no title row (the anchor still labels the text area; Ctrl+1/2 still switch).
-    pub fn bare(mut self) -> Self {
-        self.bare = true;
-        self
     }
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
@@ -1356,9 +1349,15 @@ impl<S: 'static> Composer<S> {
         self
     }
 
-    /// `⤢`: the app opens (or closes) the long editor.
-    pub fn on_expand(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_expand = Some(Rc::new(f));
+    /// Show a control that toggles the expanded editor.
+    pub fn expandable(mut self, expanded: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.expand = Some((expanded, Rc::new(f)));
+        self
+    }
+
+    /// A rendered Markdown preview beside the text field while the editor is expanded.
+    pub fn markdown_preview(mut self, preview: El) -> Self {
+        self.markdown_preview = Some(preview);
         self
     }
 
@@ -1436,19 +1435,22 @@ impl<S: 'static> Composer<S> {
             .build(k)
             .key("field");
         let look = self.look.unwrap_or_else(|| CardLook::from_kit(k));
-        let mut e = col().key(self.key).role("group").label("Comment composer").w_full().gap(8.0);
-        if !self.bare {
-            e = e
-                .pl(12.0)
-                .pr(12.0)
-                .pt(10.0)
-                .pb(10.0)
-                .radius(8.0)
-                .fill(look.fill)
-                .border(1.0, look.border);
-            if look.shadow.a > 0.0 {
-                e = e.shadow(6.0, 16.0, look.shadow);
-            }
+        let mut e = col()
+            .key(self.key)
+            .role("group")
+            .label("Comment composer")
+            .w_full()
+            .gap(8.0)
+            .keeps_text_selection()
+            .pl(12.0)
+            .pr(12.0)
+            .pt(10.0)
+            .pb(10.0)
+            .radius(8.0)
+            .fill(look.fill)
+            .border(1.0, look.border);
+        if look.shadow.a > 0.0 {
+            e = e.shadow(6.0, 16.0, look.shadow);
         }
         // Comment | Question · where · the kind (and Blocking for an issue) · ⤢
         let mut top = row().key("title").w_full().flex_wrap().gap(10.0).center_y();
@@ -1457,7 +1459,7 @@ impl<S: 'static> Composer<S> {
             top = top.child(mode_switch(k, m, self.on_mode.clone()));
             has_top = true;
         }
-        if let Some(l) = self.anchor_label.clone().filter(|_| !self.bare) {
+        if let Some(l) = self.anchor_label {
             top = top.child(text(l).key("anchor").font(k.ty.small).color(k.c.text_muted).truncate().shrink());
             has_top = true;
         }
@@ -1510,14 +1512,19 @@ impl<S: 'static> Composer<S> {
             None => {}
         }
         top = top.child(rune::el().grow(1.0));
-        if let Some(f) = self.on_expand.clone() {
+        if let Some((expanded, f)) = self.expand {
             top = top.child(
                 k.interactive(
                     row()
                         .key("expand-btn")
                         .role("button")
-                        .label("Long editor")
-                        .help("Long editor with a preview")
+                        .label(if expanded { "Collapse editor" } else { "Expand editor" })
+                        .help(if expanded {
+                            "Hide Markdown preview"
+                        } else {
+                            "Expand editor with Markdown preview"
+                        })
+                        .expanded(expanded)
                         .size(24.0, 24.0)
                         .center()
                         .radius(6.0)
@@ -1553,7 +1560,15 @@ impl<S: 'static> Composer<S> {
                     ),
             );
         }
-        e = e.child(area);
+        let field = match self.markdown_preview {
+            Some(preview) => row()
+                .w_full()
+                .gap(8.0)
+                .child(area.w(0.0).grow(1.0).min_w(0.0))
+                .child(preview.w(0.0).grow(1.0).min_w(0.0)),
+            None => row().w_full().child(area.w_full()),
+        };
+        e = e.child(field.key("editor"));
         if self.mode.is_some() {
             let mut foot = row().key("footer").w_full().flex_wrap().gap(8.0).center_y();
             if let Some(f) = self.on_suggest.clone() {

@@ -138,6 +138,13 @@ equivalent:
 | Escape in visual | Escape |
 | `f{c}` `t{c}` `;` `,`, counts (`3w`, `5G`) | none needed: editors have no such keys |
 
+## Writing on code
+
+Comment and Ask open the editor below the selected code or the current line. You can also open it
+from the selection toolbar, the right-click menu, or the gutter. Expand the editor with the
+diagonal-arrow button to see a Markdown preview beside your draft. Ctrl+Enter sends and Escape
+keeps an unsent draft on its line.
+
 ## Overrides
 
 Overrides live in the settings file (`%LOCALAPPDATA%\Rain\settings.json`), and the shortcuts

@@ -4,7 +4,6 @@ use rain_diffview::LineRef;
 use rune::{ElementInfo, Key, Mods, Runtime};
 
 use super::*;
-use crate::app::Overlay;
 
 fn tick(rt: &mut Runtime<App>) {
     rt.frame(1.0 / 60.0);
@@ -47,7 +46,12 @@ fn code(rt: &Runtime<App>, n: u32) -> ElementInfo {
         .row_of_line(0, LineRef::new(Side::New, n))
         .and_then(|r| a.row_key(r as usize))
         .unwrap();
-    let ends = [format!("/{row}/new/code/text"), format!("/{row}/code/text")];
+    let ends = [
+        format!("/{row}/new/code/text"),
+        format!("/{row}/line/new/code/text"),
+        format!("/{row}/code/text"),
+        format!("/{row}/line/code/text"),
+    ];
     rt.elements()
         .into_iter()
         .find(|e| !e.exiting && ends.iter().any(|end| e.path.ends_with(end.as_str())))
@@ -133,39 +137,41 @@ fn clearing_the_selection_or_esc_hides_the_toolbar() {
 }
 
 #[test]
-fn comment_opens_a_floating_card_on_the_selection() {
+fn the_inline_composer_keeps_the_selection_anchor_through_submission() {
     let (mut rt, a, b) = selected();
     let quoted = rt.state.active().span_selection().unwrap().text.clone();
-    let last = code(&rt, b).rect;
     click(&mut rt, "sel-comment");
+    let last = code(&rt, b).rect;
     let c = rt.state.composer.clone().expect("a composer");
     assert!(matches!(c.anchor, Anchor::Span { start_line, end_line, .. } if start_line == a && end_line == b));
     assert_eq!(c.preview, quoted, "the selected text is quoted");
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Comment);
-    assert!(rt.state.layout.is_open(Overlay::Composer));
-    assert!(rt.state.composer_ui.card);
-    assert!(live(&rt, "overlay-composer") && live(&rt, "composer-card"));
-    assert!(!live(&rt, "sel-toolbar"), "the composer replaces the toolbar");
-    let card = el(&rt, "overlay-composer").rect;
-    assert!(card[1] >= last[1] + last[3], "below the selection: {card:?} vs {last:?}");
-    assert!(card[1] - (last[1] + last[3]) < 40.0, "right under it");
+    assert!(!live(&rt, "sel-toolbar"));
+    let editor = el(&rt, "composer").rect;
+    assert!(editor[1] >= last[1] + last[3], "the editor sits under the selection");
+    assert_eq!(rt.state.active().span_selection().unwrap().text, quoted);
     typed(&mut rt, "Unchecked amount");
     press(&mut rt, Key::Enter, ctrl());
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
     assert_eq!(t.kind, Some(ThreadKind::Comment));
     assert!(matches!(t.anchor, Anchor::Span { .. }));
-    assert!(!live(&rt, "overlay-composer"));
+    assert!(!live(&rt, "composer"));
+    assert_eq!(rt.state.active().span_selection().unwrap().text, quoted);
 }
 
 #[test]
 fn ask_opens_question_mode_and_esc_keeps_a_draft() {
     let (mut rt, _, _) = selected();
+    let span = rt.state.active().span_selection().cloned();
     click(&mut rt, "sel-ask");
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
     assert!(live(&rt, "question-hint"));
     typed(&mut rt, "why here");
     press(&mut rt, Key::Escape, Mods::default());
-    assert!(rt.state.composer.is_none() && !live(&rt, "overlay-composer"));
+    assert!(rt.state.composer.is_none() && !live(&rt, "composer"));
+    assert_eq!(rt.state.active().span_selection(), span.as_ref());
+    typed(&mut rt, "?");
+    assert_eq!(rt.state.composer_edit.text, "why here");
     assert_eq!(
         rt.state.shared.lock().drafts.last().map(|d| d.text.clone()).as_deref(),
         Some("why here")
@@ -197,7 +203,7 @@ fn keys_still_open_the_inline_composer_on_a_selection() {
         typed(&mut rt, key);
         let c = rt.state.composer.clone().expect("a composer");
         assert!(matches!(c.anchor, Anchor::Span { start_line, .. } if start_line == a));
-        assert!(!rt.state.composer_ui.long && !rt.state.composer_ui.card, "{key} stays inline");
+        assert!(!rt.state.composer_ui.expanded, "{key} opens compact");
         assert!(live(&rt, "composer"), "{key}: under the line");
         assert!(!live(&rt, "overlay-composer"));
     }
@@ -249,7 +255,7 @@ fn a_line_range_shows_the_toolbar_at_its_last_row() {
 fn selection_scenes_show_their_surface_inside_the_window_at_both_sizes() {
     for (name, want) in [
         ("selection-toolbar", "sel-toolbar"),
-        ("selection-composer", "composer-card"),
+        ("selection-composer", "composer"),
         ("context-menu", "diff-menu-menu"),
     ] {
         for size in [(1366.0, 768.0), (1920.0, 1080.0)] {
@@ -341,7 +347,7 @@ fn the_right_click_menu_runs_what_the_keys_run_on_the_clicked_line() {
         "on the clicked line, as c on it"
     );
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Comment);
-    assert!(rt.state.composer_ui.card && live(&rt, "overlay-composer"), "floated at the click");
+    assert!(live(&rt, "composer"), "under the clicked line");
 }
 
 #[test]

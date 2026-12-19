@@ -152,29 +152,27 @@ fn drafts_survive_a_restart_with_their_mode_and_a_mark() {
 }
 
 #[test]
-fn the_long_editor_keeps_the_text_there_and_back() {
+fn expansion_keeps_the_editor_and_shows_a_markdown_preview() {
     let mut rt = on_a_line();
     typed(&mut rt, "c");
     typed(&mut rt, "long **thought**");
+    let field_for = |rt: &Runtime<App>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.path.ends_with("/composer/editor/field"))
+            .expect("the composer field")
+    };
+    let field = field_for(&rt);
     click(&mut rt, "expand-btn");
-    assert!(rt.state.composer_ui.long);
-    assert!(live(&rt, "overlay-composer") && live(&rt, "long-composer"));
+    assert!(rt.state.composer_ui.expanded);
     assert!(live(&rt, "composer-preview"));
-    assert!(!live(&rt, "scrim-overlay-composer"), "the long editor is not modal");
+    assert_eq!(field.path, field_for(&rt).path);
+    assert!(field_for(&rt).rect[3] > field.rect[3]);
     assert_eq!(rt.state.composer_edit.text, "long **thought**");
-    let before = rt.state.composer_ui.long_position();
-    rt.update(|s, _| {
-        s.drag_long_editor(rune::Phase::Down, 0.0, 0.0);
-        s.drag_long_editor(rune::Phase::Up, 30.0, -500.0);
-    });
-    let after = rt.state.composer_ui.long_position();
-    assert_eq!(after.0, before.0 + 30.0);
-    assert_eq!(after.1, 0.0, "never above the reader");
-    click(&mut rt, "long-back");
-    assert!(!rt.state.composer_ui.long);
-    assert!(!live(&rt, "overlay-composer"));
+    click(&mut rt, "expand-btn");
+    assert!(!rt.state.composer_ui.expanded);
+    assert!(!live(&rt, "composer-preview"));
     assert_eq!(rt.state.composer_edit.text, "long **thought**");
-    rt.update(|s, _| s.composer_edit.focused = true);
     press(&mut rt, Key::Enter, ctrl());
     assert_eq!(rt.state.shared.lock().threads.last().unwrap().messages[0].body, "long **thought**");
 }

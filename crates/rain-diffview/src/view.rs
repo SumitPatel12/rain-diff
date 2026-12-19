@@ -206,6 +206,7 @@ pub struct DiffView<S> {
     scroll_live: Option<Live<[f32; 4]>>,
     on_scroll: Option<Rc<dyn Fn(ScrollPos)>>,
     block: bool,
+    keep_span_on_clear: bool,
     eager_actions: bool,
 }
 
@@ -235,6 +236,7 @@ impl<S: 'static> DiffView<S> {
             scroll_live: None,
             on_scroll: None,
             block: true,
+            keep_span_on_clear: false,
             eager_actions: false,
         }
     }
@@ -243,6 +245,12 @@ impl<S: 'static> DiffView<S> {
     /// the diff has the keyboard.
     pub fn block_cursor(mut self, on: bool) -> Self {
         self.block = on;
+        self
+    }
+
+    /// Hold the logical code selection when its text element is rebuilt for inline editing.
+    pub fn keep_span_on_clear(mut self, keep: bool) -> Self {
+        self.keep_span_on_clear = keep;
         self
     }
 
@@ -421,6 +429,7 @@ impl<S: 'static> DiffView<S> {
         let on_file = v.d.on_visible_file.clone();
         let sel_mut = v.d.get_mut.clone();
         let on_span = v.d.on_span_select.clone();
+        let keep_span_on_clear = v.d.keep_span_on_clear;
         let list = list
             .virtual_rows(count, v.look.m.line, keys(v.d.get.clone()), move |s: &S, i| build.row(s, i))
             .virtual_rows_version(st.keys_rev)
@@ -449,7 +458,7 @@ impl<S: 'static> DiffView<S> {
                 }
                 let st = sel_mut(s);
                 let span = change.selection().and_then(|sel| st.span_from_texts(sel.texts(), sel.text()));
-                if st.span_selection() == span.as_ref() {
+                if (keep_span_on_clear && span.is_none()) || st.span_selection() == span.as_ref() {
                     tx.live_only();
                     return;
                 }
@@ -1275,6 +1284,7 @@ impl<S: 'static> View<S> {
             .h_full()
             .center()
             .cursor(Cursor::Pointer)
+            .keeps_text_selection()
             .role("button")
             .label(label)
             .help(label)

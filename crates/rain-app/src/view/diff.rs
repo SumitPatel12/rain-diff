@@ -50,6 +50,7 @@ pub(super) fn diff_view(s: &App, k: &Kit, a11y: bool) -> El {
         .calm_added_files(true)
         .eager_gutter_actions(!a11y && (!s.design.enabled || s.design.paused))
         .block_cursor(!s.typing())
+        .keep_span_on_clear(s.composer.is_some())
         .colors(colors(k))
         .annotation(move |s: &App, a: &Annotation| annotation(s, a, &ka))
         .gutter_mark(move |s: &App, here: &[&Annotation]| gutter_mark(s, here, &km))
@@ -57,8 +58,8 @@ pub(super) fn diff_view(s: &App, k: &Kit, a11y: bool) -> El {
         .header_version(header_version)
         .header_actions(move |s: &App, local: usize| header_actions(s, local, &kh))
         .header_annotation(move |s: &App, local: usize| why_line(s, local, &kw))
-        .on_comment(|s: &mut App, lines, tx: &mut Tx| s.comment_on(lines, tx))
-        .on_ask(|s: &mut App, lines, tx: &mut Tx| s.ask_on(lines, tx))
+        .on_comment(|s: &mut App, lines, tx: &mut Tx| s.comment_on(lines, rain_comments::ComposerMode::Comment, tx))
+        .on_ask(|s: &mut App, lines, tx: &mut Tx| s.comment_on(lines, rain_comments::ComposerMode::Question, tx))
         .on_span_select(|s: &mut App, span, _: &mut Tx| s.span_selected(span.as_ref()))
         .on_select(|s: &mut App, sel, _: &mut Tx| s.lines_selected(sel))
         .on_visible_file(|_: &mut App, _| {})
@@ -398,12 +399,6 @@ fn annotation(s: &App, a: &Annotation, k: &Kit) -> El {
             .child(card)
     };
     if a.id == "composer" {
-        if s.composer.is_none() || (s.composer_ui.long && s.composer_ui.card) {
-            return el();
-        }
-        if s.composer_ui.long {
-            return inset(composer::long_note(k));
-        }
         return inset(composer::inline(s, k));
     }
     if let Some(i) = a.id.strip_prefix(App::DRAFT_PREFIX) {

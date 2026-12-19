@@ -135,26 +135,29 @@ impl App {
         }
     }
 
-    fn reset_composer_ui(&mut self, mode: ComposerMode) {
+    pub(crate) fn reset_composer_ui(&mut self, mode: ComposerMode) {
+        if self.composer.is_some() || self.composer_ui.artifact.is_some() {
+            self.cancel_composer();
+        }
         self.composer_ui.mode = mode;
         self.composer_ui.kind = ThreadKind::Comment;
         self.composer_ui.blocking = false;
-        self.composer_ui.long = false;
-        self.composer_ui.artifact = None;
-        self.close_overlay(Overlay::Composer);
+        self.composer_ui.kind_menu = false;
+        self.composer_ui.expanded = false;
     }
 
-    pub fn comment_on(&mut self, lines: LineRange, tx: &mut Tx) {
-        let g = self.global(lines.file);
-        self.reset_composer_ui(ComposerMode::Comment);
-        self.open_composer(g, lines.anchor(), String::new(), None, tx);
-    }
-
-    /// The gutter's `?`: the composer in Question mode on `lines`.
-    pub fn ask_on(&mut self, lines: LineRange, tx: &mut Tx) {
-        let g = self.global(lines.file);
-        self.reset_composer_ui(ComposerMode::Question);
-        self.open_composer(g, lines.anchor(), String::new(), None, tx);
+    /// The gutter's Comment and Ask buttons, retaining a text span when pressed on it.
+    pub fn comment_on(&mut self, lines: LineRange, mode: ComposerMode, tx: &mut Tx) {
+        let (anchor, quote) = self
+            .active()
+            .span_selection()
+            .filter(|span| {
+                span.file == lines.file && span.side == lines.start.side && (span.start_line..=span.end_line).contains(&lines.start.line)
+            })
+            .map_or_else(|| (lines.anchor(), String::new()), |span| (span.anchor(), span.text.clone()));
+        let file = self.global(lines.file);
+        self.reset_composer_ui(mode);
+        self.open_composer(file, anchor, quote, None, tx);
     }
 
     /// Whether thread `t` sits on a diff line, where folding sends it to the gutter.
@@ -195,12 +198,15 @@ impl App {
 
     pub fn open_composer(&mut self, file: usize, anchor: Anchor, preview: String, edit_of: Option<(String, String)>, tx: &mut Tx) {
         let key = &self.keys[file];
-        let draft = self
-            .mirror
-            .drafts
-            .iter()
-            .find(|d| d.anchor == anchor && rain_core::paths::join(&d.repo, &d.file_path) == *key)
-            .map(|d| (d.text.clone(), d.kind));
+        let draft = if edit_of.is_none() {
+            self.mirror
+                .drafts
+                .iter()
+                .find(|d| d.anchor == anchor && rain_core::paths::join(&d.repo, &d.file_path) == *key)
+                .map(|d| (d.text.clone(), d.kind))
+        } else {
+            None
+        };
         self.composer = Some(ComposerState {
             file,
             anchor,
@@ -243,7 +249,7 @@ impl App {
         self.composer_edit.focused = true;
     }
 
-    /// Closes the composer (inline, long or on an artifact), keeping unsent text as a draft.
+    /// Closes the composer, keeping unsent text as a draft.
     pub fn cancel_composer(&mut self) {
         let text = self.composer_edit.text.trim().to_owned();
         let (kind, _) = self.composer_kind(&text);
@@ -259,7 +265,7 @@ impl App {
             self.mutate(|s| ops::set_draft(s, &repo, &path, c.anchor, &text));
             self.mark_draft_kind(&repo, &path, c.anchor, kind);
         }
-        self.composer_ui.long = false;
+        self.composer_ui.expanded = false;
         self.close_overlay(Overlay::Composer);
         self.composer_edit = TextEdit::default();
         self.rebuild_annotations();
@@ -319,10 +325,9 @@ impl App {
     fn after_send(&mut self, id: String, msg: &str) {
         self.focused_thread = Some(id);
         self.composer_edit = TextEdit::default();
-        self.composer_ui.long = false;
+        self.composer_ui.expanded = false;
         self.close_overlay(Overlay::Composer);
-        self.active_mut().set_selection(None);
-        self.active_mut().set_span_selection(None);
+        self.composer_ui.sel.toolbar = false;
         self.rebuild_annotations();
         self.status = msg.into();
     }
