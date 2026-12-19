@@ -803,3 +803,35 @@ fn folded_thread_badges_reach_assistive_tech() {
         .unwrap_or_else(|| panic!("no folded badge in the tree"));
     assert_eq!(badge["role"], "button");
 }
+
+#[test]
+fn inline_editor_and_posted_thread_share_a_readable_width() {
+    let mut rt = on_a_line();
+    typed(&mut rt, "c");
+    let rect = |rt: &Runtime<App>, key: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+            .unwrap()
+            .rect
+    };
+    let editor = rect(&rt, "composer");
+    let message = "This change keeps the selection visible while the editor grows with each reply.";
+    typed(&mut rt, message);
+    press(&mut rt, Key::Enter, ctrl());
+    let id = rt.state.shared.lock().threads.last().unwrap().id.clone();
+    let card = rect(&rt, &format!("thread-{id}"));
+    assert_eq!((editor[0], editor[2]), (card[0], card[2]));
+    let thread = format!("/thread-{id}/");
+    let body = rt
+        .elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.path.contains(&thread) && e.key.as_deref() == Some("msg"))
+        .unwrap();
+    let line = rune::text::advance(message, crate::theme::look(crate::theme::Scheme::Dark).kit.ty.body);
+    assert!(
+        (body.rect[2] - line).abs() < line * 0.1,
+        "expected about one line of prose, got {:?} for {line}",
+        body.rect
+    );
+}

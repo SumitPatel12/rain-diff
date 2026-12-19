@@ -385,12 +385,18 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
     Some(strip)
 }
 
-/// The full-width row under a line: a card inset 12 on each side.
-fn inset(e: El) -> El {
-    col().w_full().px(12.0).pt(6.0).pb(8.0).child(e)
-}
-
+/// Keep the editor, thread and notes at the same reading width. At the default body
+/// size, 41 em leaves about 78 characters of prose after the avatar and card padding.
 fn annotation(s: &App, a: &Annotation, k: &Kit) -> El {
+    let inset = |card| {
+        col()
+            .w_full()
+            .max_w(41.0 * k.ty.body.size + 24.0)
+            .px(12.0)
+            .pt(6.0)
+            .pb(8.0)
+            .child(card)
+    };
     if a.id == "composer" {
         if s.composer.is_none() || (s.composer_ui.long && s.composer_ui.card) {
             return el();

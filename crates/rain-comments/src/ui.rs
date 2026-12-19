@@ -581,6 +581,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
         let mut head = row()
             .key("head")
             .w_full()
+            .flex_wrap()
             .pl(12.0)
             .pr(8.0)
             .pt(8.0)
@@ -818,6 +819,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             .role("toolbar")
             .label("Thread actions")
             .w_full()
+            .flex_wrap()
             .pl(INSET)
             .pr(12.0)
             .pt(6.0)
@@ -1449,7 +1451,7 @@ impl<S: 'static> Composer<S> {
             }
         }
         // Comment | Question · where · the kind (and Blocking for an issue) · ⤢
-        let mut top = row().key("title").w_full().gap(10.0).center_y();
+        let mut top = row().key("title").w_full().flex_wrap().gap(10.0).center_y();
         let mut has_top = false;
         if let Some(m) = shown_mode {
             top = top.child(mode_switch(k, m, self.on_mode.clone()));
@@ -1553,7 +1555,7 @@ impl<S: 'static> Composer<S> {
         }
         e = e.child(area);
         if self.mode.is_some() {
-            let mut foot = row().key("footer").w_full().gap(8.0).center_y();
+            let mut foot = row().key("footer").w_full().flex_wrap().gap(8.0).center_y();
             if let Some(f) = self.on_suggest.clone() {
                 foot = foot
                     .child(small_button(k, "suggest-btn", "+ suggestion", None, false).on_press(move |s: &mut S, tx: &mut Tx| f(s, tx)));
