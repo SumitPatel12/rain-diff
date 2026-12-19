@@ -89,11 +89,13 @@ fn the_overview_shows_every_section_under_headings_and_b_switches_to_the_changes
 
 #[test]
 fn facts_come_from_triage_and_count_the_uncited() {
-    let rt = with_brief(false);
+    let mut rt = with_brief(false);
     let f = &rt.state.brief.facts;
     assert_eq!(f.files, rt.state.keys.len());
     assert!(f.migrations >= 1);
     let c = rt.state.brief_check().unwrap();
+    rt.update(|s, _| s.mutate(rain_core::Session::bump_comments));
+    assert!(std::rc::Rc::ptr_eq(&c, &rt.state.brief_check().unwrap()));
     assert_eq!(c.phantom_paths, ["server/src/Services/Missing.cs"]);
     assert!(
         !c.files_not_cited

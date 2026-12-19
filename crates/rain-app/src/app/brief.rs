@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -73,6 +74,7 @@ impl OverviewDepth {
         [outcome, logic]
     }
 
+    /// Whether an existing section belongs to this reading depth.
     pub fn shows(self, doc: &BriefDoc, id: &str) -> bool {
         self == Self::Detailed || Self::opening_sections(doc).contains(&Some(id))
     }
@@ -86,6 +88,7 @@ pub struct BriefState {
     focus_at: Option<ReaderSpot>,
     pub show_not_covered: bool,
     pub depth: OverviewDepth,
+    /// Vertical offset in points to restore after expanding a diagram.
     pub map_return_scroll: Option<f32>,
     pub composer: Option<ArtifactDraft>,
     pub edit: TextEdit,
@@ -113,8 +116,8 @@ pub struct BriefState {
     nudged: bool,
     /// Lines each file shows, from the last load.
     shown: Arc<Shown>,
-    /// [`App::brief_check`] as of a mirror version; dropped by each load.
-    check: RefCell<Option<(u64, Option<BriefCheck>)>>,
+    /// [`App::brief_check`] at one Brief revision. A new diff also clears the cache.
+    check: RefCell<Option<(u64, Rc<BriefCheck>)>>,
 }
 
 /// The reader's cursor, line selection and text selection, to tell whether the user moved on.
@@ -257,25 +260,18 @@ impl App {
         self.mirror.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect()
     }
 
-    /// The brief against the diff on screen; `None` without a brief. Computed again only when
-    /// the session or the load changed: the Overview draws it on every commit.
-    pub fn brief_check(&self) -> Option<BriefCheck> {
-        if let Some((v, c)) = &*self.brief.check.borrow()
-            && *v == self.mirror.version
-        {
-            return c.clone();
-        }
-        let c = self.compute_brief_check();
-        self.brief.check.replace(Some((self.mirror.version, c.clone())));
-        c
-    }
-
-    fn compute_brief_check(&self) -> Option<BriefCheck> {
+    /// Validate the Brief once per revision and loaded diff. Unrelated comments reuse the result.
+    pub fn brief_check(&self) -> Option<Rc<BriefCheck>> {
         let doc = self.brief_doc()?;
+        if let Some((v, c)) = &*self.brief.check.borrow()
+            && *v == self.mirror.brief_version
+        {
+            return Some(Rc::clone(c));
+        }
         let shown = &self.brief.shown;
         let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(shown, k, side, l);
         let targets = self.brief_targets();
-        Some(rain_overview::brief::check(
+        let check = Rc::new(rain_overview::brief::check(
             doc,
             &CheckInput {
                 keys: &self.keys,
@@ -283,7 +279,9 @@ impl App {
                 targets: &targets,
                 shown: Some(&shown_fn),
             },
-        ))
+        ));
+        self.brief.check.replace(Some((self.mirror.brief_version, Rc::clone(&check))));
+        Some(check)
     }
 
     /// The tour: the brief's own steps, else one per `how[]` cite, each resolved to a key.

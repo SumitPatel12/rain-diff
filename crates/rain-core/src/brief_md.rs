@@ -187,6 +187,9 @@ pub fn cite_of(span: &str) -> Option<Cite> {
 /// Bare requirement and finding labels in rendered prose. Code, destinations, paths and
 /// qualified names are excluded. The caller can report these without changing the source.
 pub fn opaque_labels(markdown: &str) -> Vec<String> {
+    if !markdown.contains("AC") && !markdown.contains('F') {
+        return Vec::new();
+    }
     let mut labels = Vec::new();
     let mut code_block = false;
     for event in Parser::new_ext(markdown, options()) {
