@@ -577,7 +577,7 @@ fn scene(s: &mut App, name: &str) {
 fn seed_states(s: &mut App, orphan: bool) {
     let Some(first) = s.mirror.threads.first().cloned() else { return };
     let (repo, path, anchor) = (first.repo.clone(), first.file_path.clone(), first.anchor);
-    let started = rain_comments::clock::iso_from_millis(rain_comments::ui::iso_millis(&now_iso()).unwrap_or(0) - 12_000);
+    let started = rain_comments::clock::iso_from_millis(rain_comments::clock::now_ms() - 12_000);
     let ids: Vec<String> = s.mirror.threads.iter().map(|t| t.id.clone()).collect();
     s.mutate(|ss| {
         if let Some(id) = ids.get(1) {

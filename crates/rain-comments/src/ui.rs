@@ -10,6 +10,7 @@ use rain_core::{
 use rune::{Color, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Kit, Markdown, TextArea};
 
+pub use crate::clock::iso_millis;
 use crate::export::suggestions;
 use crate::label;
 use crate::ops;
@@ -210,26 +211,6 @@ fn kind_tone(k: &Kit, kind: ThreadKind, blocking: bool) -> Color {
 
 fn short_time(iso: &str) -> String {
     iso.get(..16).map_or_else(|| iso.to_owned(), |s| s.replacen('T', " ", 1))
-}
-
-/// Milliseconds since the epoch of a `2026-11-06T10:00:00.000Z` timestamp.
-pub fn iso_millis(iso: &str) -> Option<i64> {
-    let b = iso.as_bytes();
-    if b.len() < 19 {
-        return None;
-    }
-    let num = |r: std::ops::Range<usize>| iso.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let (hh, mm, ss) = (num(11..13)?, num(14..16)?, num(17..19)?);
-    let ms = if b.get(19) == Some(&b'.') { num(20..23).unwrap_or(0) } else { 0 };
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + ms)
 }
 
 /// Whole seconds from `from` to `to`, both ISO timestamps; `None` when either doesn't parse.

@@ -932,7 +932,7 @@ impl App {
             return;
         };
         let (repo, path, anchor) = (first.repo.clone(), first.file_path.clone(), first.anchor);
-        let started = rain_comments::clock::iso_from_millis(rain_comments::ui::iso_millis(&now_iso()).unwrap_or(0) - 12_000);
+        let started = rain_comments::clock::iso_from_millis(rain_comments::clock::now_ms() - 12_000);
         let question = ops::ThreadExtra {
             kind: Some(ThreadKind::Question),
             ..ops::ThreadExtra::default()
