@@ -307,7 +307,13 @@ fn folder_marks_reach_only_the_files_the_filter_shows() {
         t.set_viewed_under("server", true),
         ["server/src/Api/Controllers/AccountController.cs"]
     );
-    assert!(!t.file("server/src/Api/Controllers/VouchersController.cs").unwrap().viewed);
+    let hidden = "server/src/Api/Controllers/VouchersController.cs";
+    assert!(!t.file(hidden).unwrap().viewed);
+    assert!(t.set_viewed_many([(hidden, true), ("server/src/Api/Controllers/AccountController.cs", false)]));
+    assert_eq!(t.folder_counts("server"), (0, 1));
+    assert_eq!(t.progress().must_viewed, 1);
+    t.apply(&TreeFilter::default());
+    assert_eq!(t.folder_counts("server"), (2, 4));
 }
 
 #[test]
