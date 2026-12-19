@@ -89,11 +89,14 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                     rain_diagram::PlacedKind::Card | rain_diagram::PlacedKind::Participant | rain_diagram::PlacedKind::Table
                 )
             });
-            content.then_some((MapTab::View(i), l, scale))
+            content.then_some((i, l, scale))
         });
     let mut c = col().key("overview-diagrams").w_full().gap(10.0);
-    if let Some((tab, l, scale)) = primary {
-        let ink = s.seen_scheme.get().diagram();
+    if let Some((i, l, scale)) = primary {
+        let tab = MapTab::View(i);
+        let scheme = s.seen_scheme.get();
+        let ink = scheme.diagram();
+        let version = (s.reloader.installs(), s.seen_overview_version, i, scale.to_bits(), scheme);
         c = c.child(
             col()
                 .key("overview-primary-diagram")
@@ -120,13 +123,13 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                         .cursor(Cursor::Pointer)
                         .help("Expand in Map")
                         .on_press(move |s: &mut App| s.expand_overview_diagram(tab))
-                        .child(
+                        .child(rune::memo("overview-diagram", version, || {
                             Diagram::<App>::new(l)
                                 .style(ink)
                                 .key("overview-diagram")
                                 .zoom(Zoom::Custom(scale))
-                                .build(k),
-                        ),
+                                .build(k)
+                        })),
                 ),
         );
     }
@@ -136,7 +139,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
         let mut links = row().key("overview-more-diagrams").w_full().gap(6.0).flex_wrap();
         let mut any = false;
         for (i, tab) in s.map_tabs().into_iter().enumerate() {
-            if primary.is_some_and(|(preview, ..)| tab == preview) {
+            if primary.is_some_and(|(preview, ..)| tab == MapTab::View(preview)) {
                 continue;
             }
             let title = match tab {

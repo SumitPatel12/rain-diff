@@ -113,6 +113,20 @@ fn the_shipped_review_has_an_inline_diagram_in_brief() {
     assert!(live(&rt, "overview-diagram-canvas"));
     assert!(!live(&rt, "overview-more-diagrams"));
     assert_eq!(super::counts::idle_counts(&mut rt, 10).commits, 0);
+    rt.update(|s, _| {
+        s.mutate(|session| {
+            let nodes = &mut session.overview.as_mut().unwrap().graph.nodes;
+            nodes.iter_mut().find(|n| n.id == "voucher-service").unwrap().label = "VoucherStorage".into();
+            session.overview_version += 1;
+            session.version += 1;
+        });
+    });
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("VoucherStorage"))
+    );
     tap(&mut rt, "overview-diagram-preview");
     assert!(live(&rt, "diagram-canvas"));
     assert_eq!(rt.state.map_layout(rt.state.diagram.target).unwrap().title, "Saving a voucher");
