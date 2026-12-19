@@ -6,12 +6,12 @@ rain-ask 72
 rain-cli 305
 rain-comments 360
 rain-core 444
-rain-diagram 152
-rain-diffview 812
+rain-diagram 150
+rain-diffview 811
 rain-git 155
-rain-lab 550
-rain-overview 140
-rain-server 216
+rain-lab 548
+rain-overview 139
+rain-server 213
 rain-syntax 79
 rain-tree 122
 rain-triage 76
