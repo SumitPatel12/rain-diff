@@ -63,12 +63,6 @@ pub enum Command {
     ToggleDensity,
     DiagramPlayground,
     Escape,
-    NextChapter,
-    PrevChapter,
-    ToggleChaptersQueue,
-    ToggleInspector,
-    Overview,
-    FocusTree,
 }
 
 impl Command {
@@ -148,19 +142,6 @@ impl Command {
         Command::DiagramPlayground,
     ];
 
-    pub const LEGACY: [Command; 6] = [
-        Command::NextChapter,
-        Command::PrevChapter,
-        Command::ToggleChaptersQueue,
-        Command::ToggleInspector,
-        Command::Overview,
-        Command::FocusTree,
-    ];
-
-    pub fn is_legacy(&self) -> bool {
-        Command::LEGACY.contains(self)
-    }
-
     pub fn label(&self) -> &'static str {
         match self {
             Command::CursorDown => "Next line",
@@ -222,12 +203,6 @@ impl Command {
             Command::ToggleDensity => "Toggle density",
             Command::DiagramPlayground => "Diagram playground",
             Command::Escape => "Close / clear",
-            Command::NextChapter => "Next chapter",
-            Command::PrevChapter => "Previous chapter",
-            Command::ToggleChaptersQueue => "Switch chapters / queue",
-            Command::ToggleInspector => "Toggle inspector",
-            Command::Overview => "Overview diagrams",
-            Command::FocusTree => "Focus file tree",
         }
     }
 
@@ -303,12 +278,6 @@ impl Command {
             Command::ToggleDensity => "toggle-density",
             Command::DiagramPlayground => "diagram-playground",
             Command::Escape => "escape",
-            Command::NextChapter => "next-chapter",
-            Command::PrevChapter => "prev-chapter",
-            Command::ToggleChaptersQueue => "toggle-chapters-queue",
-            Command::ToggleInspector => "toggle-inspector",
-            Command::Overview => "overview",
-            Command::FocusTree => "focus-tree",
         }
     }
 
@@ -350,7 +319,6 @@ mod tests {
         let vim = crate::keymap::Keymap::defaults(crate::keymap::Profile::Vim);
         for c in Command::ALL {
             assert!(!c.label().is_empty());
-            assert!(!c.is_legacy());
             let n = vim.chords(c).len();
             let want = match c {
                 _ if Command::PALETTE_ONLY.contains(&c) => 0,
@@ -360,11 +328,8 @@ mod tests {
             assert_eq!(n, want, "{c:?} has {n} chords");
             assert_eq!(Command::from_id(c.id()), Some(c));
         }
-        let ids: HashSet<_> = Command::ALL.iter().chain(&Command::LEGACY).map(|c| c.id()).collect();
-        assert_eq!(ids.len(), Command::ALL.len() + Command::LEGACY.len(), "ids are unique");
-        for c in Command::LEGACY {
-            assert!(c.chord().is_none() && !Command::ALL.contains(&c), "{c:?}");
-        }
+        let ids: HashSet<_> = Command::ALL.iter().map(|c| c.id()).collect();
+        assert_eq!(ids.len(), Command::ALL.len(), "ids are unique");
         let labels: HashSet<_> = Command::ALL.iter().map(|c| c.label()).collect();
         assert_eq!(labels.len(), Command::ALL.len(), "labels are unique");
     }

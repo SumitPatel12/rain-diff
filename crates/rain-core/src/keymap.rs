@@ -652,7 +652,6 @@ mod tests {
                 let c = ch(spec);
                 assert!(seen.insert(c), "{p:?}: {spec} twice");
                 assert_eq!(Chord::parse(&c.display()), Some(c), "{spec} round-trips through {}", c.display());
-                assert!(!cmd.is_legacy(), "{cmd:?}");
                 if c.universal().is_some() {
                     assert_eq!(c.universal_command(), Some(*cmd), "{p:?}: {spec} is universal");
                 }

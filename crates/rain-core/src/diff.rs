@@ -237,12 +237,6 @@ pub struct DiffSet {
     pub ignore_whitespace: bool,
 }
 
-impl DiffSet {
-    pub fn total_lines(&self) -> u64 {
-        self.files.iter().map(|f| f.lines.len() as u64).sum()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

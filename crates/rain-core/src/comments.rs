@@ -253,15 +253,6 @@ pub enum ThreadKind {
 }
 
 impl ThreadKind {
-    pub const ALL: [ThreadKind; 6] = [
-        ThreadKind::Comment,
-        ThreadKind::Issue,
-        ThreadKind::Question,
-        ThreadKind::Nit,
-        ThreadKind::Suggestion,
-        ThreadKind::Praise,
-    ];
-
     pub fn label(&self) -> &'static str {
         match self {
             ThreadKind::Comment => "comment",

@@ -994,8 +994,8 @@ impl App {
                 self.active_mut().next_hunk(false, tx);
             }
             Command::NextFile | Command::PrevFile => self.step_item(cmd == Command::NextFile, tx),
-            Command::NextSection | Command::NextChapter => self.step_section(true, tx),
-            Command::PrevSection | Command::PrevChapter => self.step_section(false, tx),
+            Command::NextSection => self.step_section(true, tx),
+            Command::PrevSection => self.step_section(false, tx),
             Command::Back => self.jump_history(true, tx),
             Command::Forward => self.jump_history(false, tx),
             Command::NextWaiting => self.next_waiting(tx),
@@ -1016,7 +1016,7 @@ impl App {
             Command::CollapseAllFiles => self.collapse_all_files(),
             Command::CollapseViewedFiles => self.collapse_viewed_files(),
             Command::ExpandAllFiles => self.expand_all_files(),
-            Command::FilterFiles | Command::FocusTree => self.focus_list_filter(tx),
+            Command::FilterFiles => self.focus_list_filter(tx),
             Command::ClearFilter => {
                 self.clear_filter();
             }
@@ -1041,7 +1041,7 @@ impl App {
             Command::Dismiss => self.dispose(Disposition::Dismiss),
             Command::Defer => self.dispose(Disposition::Defer),
             Command::Conversation => self.toggle_conversation(tx),
-            Command::Map | Command::Overview => self.toggle_map(),
+            Command::Map => self.toggle_map(),
             Command::NextMapView | Command::PrevMapView => self.step_map_view(cmd == Command::NextMapView),
             Command::Brief => self.toggle_reader_tab(),
             Command::GoOverview => self.set_reader_tab(ReaderTab::Overview),
@@ -1057,12 +1057,6 @@ impl App {
             Command::ToggleTheme => self.toggle_theme(),
             Command::ToggleDensity => self.toggle_density(),
             Command::DiagramPlayground => self.toggle_playground(),
-            Command::ToggleChaptersQueue => {
-                self.status = "Chapters and the queue are groups in the list now".into();
-            }
-            Command::ToggleInspector => {
-                self.status = "No inspector: notes sit in the diff, the story above it".into();
-            }
             Command::Escape => return self.escape(tx),
         }
         true
