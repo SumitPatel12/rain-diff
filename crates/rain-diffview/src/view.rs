@@ -2117,6 +2117,9 @@ fn wrap_width(st: &DiffState, file: usize) -> Option<f32> {
 
 /// How far into a line `head` reaches, trailing spaces included.
 fn x_in(head: &str, font: TextStyle, cell_w: f32) -> f32 {
+    if head.is_empty() {
+        return 0.0;
+    }
     if head.len() <= 4096 {
         // A line's measured width leaves out trailing spaces, so measure past a mark.
         let mut marked = String::with_capacity(head.len() + 1);

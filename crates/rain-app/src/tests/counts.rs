@@ -366,6 +366,7 @@ fn moving_the_current_match_builds_the_row_it_leaves_and_the_row_it_reaches() {
 #[test]
 fn author_pictures_cost_no_more_per_frame_than_initials() {
     use rain_core::{Anchor, Side};
+    let _fonts = rune::text::with_families("Inter", "ui-monospace");
     let moves = |pictures: bool| {
         let mut a = app(story(), true);
         let f = a.diff.files()[0].clone();
