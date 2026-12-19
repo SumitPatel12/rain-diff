@@ -33,13 +33,9 @@ pub fn resolve_in(conn: &Conn, env_port: Option<String>, env_session: Option<Str
     Err("Give --port <port> or --session <id> (or set RAIN_PORT or RAIN_SESSION)".into())
 }
 
-fn lock_file(dir: &Path, session: &str) -> PathBuf {
-    lock_path(&SessionFile::path_in(dir, session))
-}
-
 /// The lock of the window serving `session`, when one is running.
 pub fn live_lock(dir: &Path, session: &str) -> Result<Lock, String> {
-    let path = lock_file(dir, session);
+    let path = lock_path(&SessionFile::path_in(dir, session));
     let lock = read_lock(&path).ok_or_else(|| format!("No Rain is open for session {session} (no {})", path.display()))?;
     if lock.is_stale() {
         return Err(format!(
