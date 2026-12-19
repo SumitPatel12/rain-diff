@@ -194,13 +194,9 @@ pub fn test_off(line: &str) -> Option<&'static str> {
     })
 }
 
-fn fixture(path: &str) -> bool {
-    path.starts_with("fixtures/") || path.contains("/fixtures/")
-}
-
 /// [`test_off`] for a file: Rust only turns tests off with `#[ignore`; fixtures never do.
 pub fn test_off_in(path: &str, line: &str) -> Option<&'static str> {
-    if fixture(path) {
+    if path.starts_with("fixtures/") || path.contains("/fixtures/") {
         return None;
     }
     test_off(line).filter(|m| !path.ends_with(".rs") || *m == "#[ignore")
