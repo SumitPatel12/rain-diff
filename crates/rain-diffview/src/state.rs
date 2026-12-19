@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rain_core::comments::Anchor;
-use rain_core::diff::{FileDiff, FileStatus, Hunk, LineKind, Side};
+use rain_core::diff::{FileDiff, FileStatus, Hunk, LineKind, Side, display_columns};
 use rain_core::fuzzy::{Matcher, Query};
 use rain_core::moves::{Move, MovedLine, Moves};
 use rune::{Key, KeyEvent, Modifier, SelectedText, Tx};
@@ -2808,12 +2808,12 @@ fn text_columns(f: &FileDiff, ix: &FileIdx) -> u32 {
         .into_iter()
         .filter_map(|(i, t)| i.as_ref().zip(t.as_deref()))
         .flat_map(|(i, t)| (1..=i.len()).filter_map(move |n| i.line(t, n)))
-        .map(|l| model::columns(drawn_part(l)))
+        .map(|l| display_columns(drawn_part(l)))
         .max()
         .unwrap_or(0);
     let hunks = if f.max_columns as usize > LINE_CAP {
         (0..f.lines.len() as u32)
-            .map(|i| model::columns(drawn_part(f.line_text(i))))
+            .map(|i| display_columns(drawn_part(f.line_text(i))))
             .max()
             .unwrap_or(0)
     } else {

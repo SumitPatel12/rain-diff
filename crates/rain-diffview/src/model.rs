@@ -151,11 +151,6 @@ pub(crate) fn block_of(blocks: &[Block], i: u32) -> Option<&Block> {
     (b.d0 <= i).then_some(b)
 }
 
-/// Columns `line` takes with tabs stopping every four.
-pub(crate) fn columns(line: &str) -> u32 {
-    rain_core::diff::display_columns(line)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

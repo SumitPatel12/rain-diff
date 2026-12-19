@@ -484,7 +484,7 @@ impl<S: 'static> DiffView<S> {
         let mut root = col().key(key.clone()).w_full().grow(1.0).min_h(0.0).fill(v.look.bg).child(scroll);
         if st.min_split_columns() > 0 {
             let digits = (0..st.files().len()).map(|f| st.digits(f)).max().unwrap_or(3);
-            let (adv, gutter) = (v.look.adv, MARKS + v.look.number_w(digits) + SIGN.1 + CODE_PAD.0 + CODE_PAD.1);
+            let (adv, gutter) = (v.look.adv, MARKS + number_w(digits) + SIGN.1 + CODE_PAD.0 + CODE_PAD.1);
             let fit = v.d.get_mut.clone();
             root = root.on_layout_tx(move |s: &mut S, r, tx| {
                 let cols = (((r[2] - 1.0) / 2.0 - gutter) / adv).max(0.0) as u32;
@@ -737,10 +737,6 @@ impl Look {
             _ => self.bg,
         }
     }
-
-    fn number_w(&self, digits: u32) -> f32 {
-        number_w(digits)
-    }
 }
 
 /// One side's line in a row: what a cell draws.
@@ -877,9 +873,8 @@ struct View<S> {
 impl<S: 'static> View<S> {
     /// How wide unwrapped (unified) content is, so the list doesn't change width as rows are built.
     fn content_width(&self, st: &DiffState) -> f32 {
-        let l = &self.look;
         let digits = (0..st.files().len()).map(|f| st.digits(f)).max().unwrap_or(3);
-        MARKS + 2.0 * l.number_w(digits) + SIGN.0 + st.columns() as f32 * l.adv + CODE_PAD.0 + CODE_PAD.1
+        code_left(digits) + st.columns() as f32 * self.look.adv + CODE_PAD.1
     }
 
     /// The most a full-width part of a row (a header, an annotation) spans: the viewport, not
@@ -1347,7 +1342,7 @@ impl<S: 'static> View<S> {
         };
         gutter = gutter.child(self.sign(if calm { LineKind::Context } else { c.kind }, SIGN.0, c.moved_whole()));
         if marks.range[0] || marks.range[1] {
-            gutter = gutter.child(self.range_bar().absolute(MARKS + numbers * l.number_w(digits) - RANGE_BAR, 0.0));
+            gutter = gutter.child(self.range_bar().absolute(MARKS + numbers * number_w(digits) - RANGE_BAR, 0.0));
         }
         if let Some(a) = adds {
             gutter = gutter.child(a);
@@ -1430,7 +1425,7 @@ impl<S: 'static> View<S> {
                         .key("code"),
                 );
             if marks.range[side as usize] {
-                h = h.child(self.range_bar().absolute(MARKS + l.number_w(digits) - RANGE_BAR, 0.0));
+                h = h.child(self.range_bar().absolute(MARKS + number_w(digits) - RANGE_BAR, 0.0));
             }
             h = h.children(chip);
             if let Some(a) = adds {
@@ -1516,7 +1511,7 @@ impl<S: 'static> View<S> {
         let l = &self.look;
         let unified = st.draw(f) != Draw::Split;
         let mut c = row()
-            .w(l.number_w(digits))
+            .w(number_w(digits))
             .min_h(l.m.line)
             .self_stretch()
             .pr(8.0)
@@ -1705,7 +1700,7 @@ impl<S: 'static> View<S> {
     }
 
     fn gutter_w(&self, st: &DiffState, f: usize) -> f32 {
-        let n = self.look.number_w(st.digits(f));
+        let n = number_w(st.digits(f));
         if st.draw(f) == Draw::Unified {
             MARKS + 2.0 * n + SIGN.0
         } else {
