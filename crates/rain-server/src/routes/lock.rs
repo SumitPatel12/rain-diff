@@ -24,15 +24,9 @@ pub struct Lock {
 }
 
 impl Lock {
-    /// The lock names a dead window: nothing listens on its port, what answers is another
-    /// process, or the port is silent and the lock's process has exited. A slow reply alone
-    /// (a busy window) doesn't make it stale.
+    /// A dead or replaced window leaves a stale lock. A slow reply alone keeps it live.
     pub fn is_stale(&self) -> bool {
-        match health(self.port) {
-            Health::Pid(pid) => pid != self.pid,
-            Health::Closed | Health::Other => true,
-            Health::Silent => !pid_alive(self.pid),
-        }
+        health(self.port).stale_for(self.pid)
     }
 }
 
@@ -199,6 +193,16 @@ enum Health {
     Silent,
 }
 
+impl Health {
+    fn stale_for(self, owner: u32) -> bool {
+        match self {
+            Self::Pid(pid) => pid != owner,
+            Self::Closed | Self::Other => true,
+            Self::Silent => !pid_alive(owner),
+        }
+    }
+}
+
 /// `GET /api/health` on `port` with a bare HTTP/1.0 request.
 fn health(port: u16) -> Health {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
@@ -307,14 +311,7 @@ mod tests {
 
     #[test]
     fn a_lock_on_a_closed_port_is_stale() {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let lock = Lock {
-            port,
-            pid: std::process::id(),
-            started_at: String::new(),
-            token: None,
-        };
-        assert!(lock.is_stale());
+        assert!(Health::Closed.stale_for(std::process::id()));
     }
 
     /// A listener that answers every request with `reply` until the test process ends.
@@ -344,11 +341,22 @@ mod tests {
     }
 
     #[test]
+    fn a_responding_window_must_match_the_lock_owner() {
+        let mut lock = Lock {
+            port: answering("HTTP/1.0 200 OK\r\n\r\n{\"app\":\"rain\",\"pid\":42}".into()),
+            pid: 42,
+            started_at: String::new(),
+            token: None,
+        };
+        assert!(!lock.is_stale());
+        lock.pid = 43;
+        assert!(lock.is_stale());
+    }
+
+    #[test]
     fn windows_racing_for_a_stale_lock_leave_exactly_one_owner() {
-        let dir = std::env::temp_dir().join(format!("rain-lock-race-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let dir = temp("race");
+        let other = answering("HTTP/1.0 200 OK\r\n\r\n{}".into());
         // Fake windows: each port answers health as Rain with its own (made-up) pid.
         let contenders: Vec<Lock> = (0..6u32)
             .map(|i| {
@@ -363,7 +371,7 @@ mod tests {
             .collect();
         for round in 0..4 {
             let path = dir.join(format!("S{round}.lock"));
-            let dead = format!(r#"{{"port":{closed},"pid":4999999,"startedAt":"t"}}"#);
+            let dead = format!(r#"{{"port":{other},"pid":4999999,"startedAt":"t"}}"#);
             std::fs::write(&path, dead).unwrap();
             let barrier = std::sync::Arc::new(std::sync::Barrier::new(contenders.len()));
             let handles: Vec<_> = contenders
@@ -456,8 +464,8 @@ mod tests {
 
         let dir = temp("sharing");
         let path = dir.join("S.lock");
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        std::fs::write(&path, format!(r#"{{"port":{closed},"pid":4999999,"startedAt":"t"}}"#)).unwrap();
+        let other = answering("HTTP/1.0 200 OK\r\n\r\n{}".into());
+        std::fs::write(&path, format!(r#"{{"port":{other},"pid":4999999,"startedAt":"t"}}"#)).unwrap();
         let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
         let release = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
@@ -477,9 +485,7 @@ mod tests {
 
     #[test]
     fn a_stale_lock_replaced_meanwhile_is_left_alone() {
-        let dir = std::env::temp_dir().join(format!("rain-lock-takeover-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp("takeover");
         let path = dir.join("S.lock");
         std::fs::write(&path, "fresh").unwrap();
         take_stale(&path, b"stale");
