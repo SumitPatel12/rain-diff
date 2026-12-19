@@ -9,16 +9,11 @@ const VOUCHER: &str = "server/src/Data/Voucher.cs";
 
 fn note(kind: NoteKind, path: &str, anchor: Option<Anchor>, body: &str) -> Note {
     Note {
-        id: String::new(),
         kind,
-        repo: String::new(),
         file_path: path.into(),
         anchor,
-        title: None,
         body: body.into(),
         author: Some("claude".into()),
-        created_at: String::new(),
-        updated_at: String::new(),
         ..Note::default()
     }
 }

@@ -2,7 +2,7 @@
 //! (numbers, tints, word changes, syntax colours), and the same lines in the pop-out window.
 
 use rain_core::LineKind;
-use rune::{Color, El, Span, TextStyle, Tx, col, el, row, text};
+use rune::{El, Span, TextStyle, Tx, col, el, row, text};
 use rune_kit::syntax::Paint;
 use rune_kit::{Kit, Placement, popover};
 
@@ -13,29 +13,6 @@ use crate::theme::{Look, TYPE, radius};
 
 const MAX_HEIGHT: f32 = 420.0;
 const ROW_H: f32 = 20.0;
-
-struct Tints {
-    line: Color,
-    gutter: Color,
-    word: Color,
-    sign: Color,
-}
-
-/// The diff's fills for a changed line, from the scheme's roles.
-fn tints(look: &Look, kind: LineKind) -> Option<Tints> {
-    let (k, r) = (&look.kit, &look.r);
-    let (line, word, sign) = match kind {
-        LineKind::Added => (r.add_bg, r.add_word, k.c.success.fg),
-        LineKind::Removed => (r.del_bg, r.del_word, k.c.danger.fg),
-        LineKind::Context => return None,
-    };
-    Some(Tints {
-        line,
-        gutter: line,
-        word,
-        sign,
-    })
-}
 
 fn code_font(k: &Kit) -> TextStyle {
     TextStyle {
@@ -54,10 +31,6 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
         line_height: ROW_H,
         ..k.ty.mono
     };
-    let joined = c.rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join("\n");
-    let palette = look.scheme.syntax();
-    let highlights = rain_syntax::highlight(palette, c.lang.as_deref(), &joined);
-    let theme = look.scheme.code_kinds(k);
     // Rows take their natural width (the longest line) and stretch to the widest, so the code
     // scrolls sideways instead of being cut.
     let mut out = col().key("peek-code").py(4.0);
@@ -69,6 +42,10 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
                 .padding(12.0),
         );
     }
+    let joined = c.rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join("\n");
+    let palette = look.scheme.syntax();
+    let highlights = rain_syntax::highlight(palette, c.lang.as_deref(), &joined);
+    let theme = look.scheme.code_kinds(k);
     let mut start = 0usize;
     for (i, r) in c.rows.iter().enumerate() {
         let end = start + r.text.len();
@@ -93,17 +70,16 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
                 Span::new(rg.start.max(start) - start, rg.end.min(end) - start).color(color)
             })
             .collect();
-        let t = tints(look, r.kind);
-        if let Some(t) = &t {
+        let (background, word, sign, sign_color) = match r.kind {
+            LineKind::Added => (look.r.add_bg, Some(look.r.add_word), "+", k.c.success.fg),
+            LineKind::Removed => (look.r.del_bg, Some(look.r.del_word), "−", k.c.danger.fg),
+            LineKind::Context => (k.c.bg_base, None, " ", k.c.text_faint),
+        };
+        if let Some(word) = word {
             for w in &r.words {
-                spans.push(Span::new(w.start.min(r.text.len()), w.end.min(r.text.len())).bg(t.word, 2.0));
+                spans.push(Span::new(w.start.min(r.text.len()), w.end.min(r.text.len())).bg(word, 2.0));
             }
         }
-        let (sign, sign_color) = match r.kind {
-            LineKind::Added => ("+", t.as_ref().map_or(k.c.text_faint, |t| t.sign)),
-            LineKind::Removed => ("−", t.as_ref().map_or(k.c.text_faint, |t| t.sign)),
-            LineKind::Context => (" ", k.c.text_faint),
-        };
         let ink = if r.cited { k.c.text_base } else { k.c.text_faint };
         let number = |n: u32| {
             row()
@@ -116,7 +92,7 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
         };
         let gutter = row()
             .h_full()
-            .fill(t.as_ref().map_or(k.c.bg_base, |t| t.gutter))
+            .fill(background)
             .child(el().w(14.0).a11y_hidden())
             .child(number(r.old))
             .child(number(r.new));
@@ -125,7 +101,7 @@ pub(crate) fn code(c: &PeekContent, look: &Look) -> El {
                 .key(format!("peek-row-{i}"))
                 .h(ROW_H)
                 .pr(16.0)
-                .fill(t.as_ref().map_or(k.c.bg_base, |t| t.line))
+                .fill(background)
                 .child(gutter)
                 .child(text(sign).font(font).color(sign_color).w(18.0).pl(4.0))
                 .child(

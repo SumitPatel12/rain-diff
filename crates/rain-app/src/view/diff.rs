@@ -306,9 +306,8 @@ pub(super) fn strip_counts(s: &App, g: usize) -> (usize, usize, usize, usize) {
 fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
     let (surf, _) = sr(k);
     let (moved, addressed, orphaned, outdated) = strip_counts(s, g);
-    let shown = s.strip_threads(g);
-    let ids = (!shown.is_empty()).then_some(shown);
-    if moved + addressed + orphaned + outdated == 0 && ids.is_none() {
+    let threads = s.strip_threads(g);
+    if moved + addressed + orphaned + outdated == 0 && threads.is_empty() {
         return None;
     }
     let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
@@ -325,7 +324,7 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
     if orphaned > 0 {
         parts.push(format!("{orphaned} orphaned"));
     }
-    let off_diff = ids.as_ref().map_or(0, Vec::len).saturating_sub(orphaned + outdated);
+    let off_diff = threads.len().saturating_sub(orphaned + outdated);
     if off_diff > 0 {
         parts.push(format!("{off_diff} outside the diff"));
     }
@@ -335,7 +334,7 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
         .gap(8.0)
         .center_y()
         .child(text(parts.join(" · ")).key("strip-summary").font(TYPE.small).color(k.c.text_muted));
-    if ids.is_some() {
+    if !threads.is_empty() {
         head = head.child(
             Ghost::new(format!("strip-toggle-{g}"))
                 .label(if folded { "Show" } else { "Hide" })
@@ -361,7 +360,7 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
         .fill(surf.card_head)
         .child(head)
         .child(hairline_bottom(surf.hairline));
-    if let Some(threads) = ids.filter(|_| !folded) {
+    if !folded {
         let badges: Vec<El> = threads
             .iter()
             .filter(|t| s.is_folded(&t.id))
@@ -487,7 +486,7 @@ fn gutter_mark(s: &App, here: &[&Annotation], k: &Kit) -> Option<El> {
         if a.id.starts_with("note:") && s.is_folded(&a.id) {
             let id = a.id.clone();
             let said = "Folded note — click to unfold".to_owned();
-            let face = mark_box(r.note_bg, Some(r.note_border), false).child(icons::draw(&icons::SPARK, 12.0, r.note));
+            let face = mark_box(r.note_bg, r.note_border).child(icons::draw(&icons::SPARK, 12.0, r.note));
             return Some(mark_hit(face, said).on_activate(move |s: &mut App| s.unfold(&id)));
         }
     }
@@ -495,7 +494,8 @@ fn gutter_mark(s: &App, here: &[&Annotation], k: &Kit) -> Option<El> {
         if a.id.starts_with(App::DRAFT_PREFIX) {
             let said = "Unsent draft — c to continue".to_owned();
             return Some(
-                mark_box(rune::Color::TRANSPARENT, Some(surf.strong_line), true)
+                mark_box(rune::Color::TRANSPARENT, surf.strong_line)
+                    .border_dash(2.0, 2.0)
                     .key("gm")
                     .role("note")
                     .label(said.clone())
@@ -539,7 +539,7 @@ fn badge_face(t: &Thread, k: &Kit) -> El {
         t.kind().label(),
         if n == 1 { "" } else { "s" }
     );
-    let face = mark_box(bg, Some(ring), false)
+    let face = mark_box(bg, ring)
         .child(icons::draw(&icons::CHAT, 12.0, fg))
         .child(text(n.to_string()).font(TYPE.mark).color(fg).a11y_hidden());
     mark_hit(face, said)
@@ -560,13 +560,14 @@ fn mark_hit(face: El, said: String) -> El {
         .child(face)
 }
 
-fn mark_box(bg: rune::Color, ring: Option<rune::Color>, dashed: bool) -> El {
-    let mut b = row().h(16.0).min_w(18.0).px(3.0).gap(2.0).center().radius(radius::CHIP).fill(bg);
-    if let Some(r) = ring {
-        b = b.border(1.0, r);
-        if dashed {
-            b = b.border_dash(2.0, 2.0);
-        }
-    }
-    b
+fn mark_box(bg: rune::Color, ring: rune::Color) -> El {
+    row()
+        .h(16.0)
+        .min_w(18.0)
+        .px(3.0)
+        .gap(2.0)
+        .center()
+        .radius(radius::CHIP)
+        .fill(bg)
+        .border(1.0, ring)
 }

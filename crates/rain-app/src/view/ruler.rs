@@ -6,8 +6,6 @@ use rune_kit::Kit;
 
 use crate::app::{App, RulerState};
 
-const W: f32 = RulerState::WIDTH;
-
 /// The strip beside the diff, the full height of its viewport; nothing when the diff has no rows.
 pub(super) fn ruler(s: &App, k: &Kit) -> El {
     let d = s.active();
@@ -24,7 +22,7 @@ pub(super) fn ruler(s: &App, k: &Kit) -> El {
         .role("scrollbar")
         .label("Diff position")
         .range_value(pct as f64, 0.0, 100.0)
-        .w(W)
+        .w(RulerState::WIDTH)
         .h_full()
         .min_h(0.0)
         .fill(k.c.bg_base)
