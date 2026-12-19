@@ -1,6 +1,6 @@
-//! "Nothing leaves the machine", checked: the resolved dependencies hold no crate that calls out,
-//! every crate that could open a socket is listed here with why it is there, first-party code
-//! touches sockets only in the listed files, and the server is reachable on loopback alone.
+//! "Only the GitHub picture fetch leaves the machine", checked: its TLS stack is the one resolved
+//! dependency that calls out, every crate that could open a socket is listed here with why,
+//! first-party code touches sockets only in the listed files, and the server is loopback-only.
 
 use std::collections::BTreeMap;
 use std::net::{SocketAddr, TcpStream, UdpSocket};
@@ -42,7 +42,7 @@ fn lock() -> BTreeMap<String, Vec<String>> {
 }
 
 /// HTTP and other network clients, TLS stacks, async network runtimes, resolvers, telemetry and
-/// updaters. None may be resolved at all; a name ending in `*` is a prefix.
+/// updaters. None may be resolved at all, [`PICTURE_TLS`] aside; a name ending in `*` is a prefix.
 const DENIED: &[&str] = &[
     "reqwest*",
     "hyper*",
@@ -86,7 +86,14 @@ const DENIED: &[&str] = &[
     "libssh2-sys",
 ];
 
-/// A resolved package whose name holds one of these needs an [`ALLOWED`] entry.
+const PICTURE_TLS: &[(&str, &[&str])] = &[
+    ("rustls", &["ureq"]),
+    ("rustls-pki-types", &["rustls", "rustls-webpki", "ureq", "webpki-roots"]),
+    ("rustls-webpki", &["rustls"]),
+    ("webpki-roots", &["ureq"]),
+];
+
+/// A resolved package whose name holds one of these needs an [`ALLOWED`] or [`PICTURE_TLS`] entry.
 const SUSPECT: &[&str] = &[
     "http",
     "tls",
@@ -126,32 +133,14 @@ const ALLOWED: &[(&str, &[&str], &str)] = &[
     ("httpdate", &["tiny_http"], "tiny_http's Date header"),
     (
         "ureq",
-        &["rain-cli", "rain-server"],
-        "the CLI's client of a running window on localhost, without TLS and with proxies off; a dev-dependency of rain-server's tests",
+        &["rain-app", "rain-cli", "rain-server"],
+        "the CLI's client of a running window on localhost, with proxies off; rain-app's GitHub picture fetch, the one user of TLS; a dev-dependency of rain-server's tests",
     ),
     ("ureq-proto", &["ureq"], "ureq's HTTP/1.1 state machine"),
     ("http", &["ureq-proto"], "request and response types, no I/O"),
     ("httparse", &["ureq-proto"], "a header parser, no I/O"),
     ("mio", &["notify"], "the file watcher's poller on Linux and BSD"),
-    (
-        "tokio",
-        &["wasm-bindgen-futures"],
-        "resolved for wasm only, and checked below to have no `net` feature",
-    ),
-    (
-        "polling",
-        &["async-io", "calloop"],
-        "the Linux window and accessibility event loops",
-    ),
-    ("async-io", &["async-process", "async-signal", "zbus"], "zbus's reactor on Linux"),
-    (
-        "zbus",
-        &["accesskit_unix", "atspi-common", "atspi-proxies"],
-        "Linux accessibility over the session D-Bus, a local socket",
-    ),
-    ("uds_windows", &["zbus"], "unix-domain sockets, local by nature"),
     ("data-url", &["usvg"], "parses `data:` URLs inside an SVG; opens nothing"),
-    ("scoped-tls", &["wayland-backend"], "thread-local storage, not TLS"),
 ];
 
 fn denied(name: &str) -> bool {
@@ -166,35 +155,62 @@ fn suspect(name: &str) -> bool {
 }
 
 #[test]
-fn no_resolved_dependency_can_call_out() {
+fn only_the_picture_fetch_brings_dependencies_that_can_call_out() {
     let packages = lock();
-    let hits: Vec<&String> = packages.keys().filter(|n| denied(n)).collect();
+    let picture_tls = |name: &str| PICTURE_TLS.iter().find(|(n, _)| *n == name).map(|(_, d)| *d);
+    let hits: Vec<&String> = packages.keys().filter(|n| denied(n) && picture_tls(n).is_none()).collect();
     assert!(hits.is_empty(), "networking crates in Cargo.lock: {hits:?}");
 
-    for name in packages.keys().filter(|n| suspect(n)) {
+    let dependents_of = |name: &str| -> Vec<&str> {
+        packages
+            .iter()
+            .filter(|(_, deps)| deps.iter().any(|d| d == name))
+            .map(|(n, _)| n.as_str())
+            .collect()
+    };
+    for (name, dependents) in PICTURE_TLS {
+        assert!(packages.contains_key(*name), "{name} is gone; drop its PICTURE_TLS entry");
+        assert_eq!(
+            &dependents_of(name),
+            dependents,
+            "who depends on {name} changed; re-check it and update PICTURE_TLS"
+        );
+    }
+    for name in packages.keys().filter(|n| suspect(n) && picture_tls(n).is_none()) {
         let Some((_, dependents, _)) = ALLOWED.iter().find(|(n, ..)| n == name) else {
             panic!("{name} looks like networking and has no ALLOWED entry saying why it is safe");
         };
-        let actual: Vec<&str> = packages
-            .iter()
-            .filter(|(_, deps)| deps.contains(name))
-            .map(|(n, _)| n.as_str())
-            .collect();
-        assert_eq!(&actual, dependents, "who depends on {name} changed; re-check it and update ALLOWED");
+        assert_eq!(
+            &dependents_of(name),
+            dependents,
+            "who depends on {name} changed; re-check it and update ALLOWED"
+        );
     }
     for (name, _, reason) in ALLOWED {
         assert!(packages.contains_key(*name), "{name} is gone; drop its ALLOWED entry");
         assert!(!reason.is_empty());
     }
 
-    let no_net = |name: &str| !packages[name].iter().any(|d| d == "mio" || d == "socket2");
-    assert!(no_net("tokio"), "tokio gained its `net` feature");
     let manifest = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
     assert!(
         manifest
             .lines()
             .any(|l| l == "ureq = { version = \"3\", default-features = false }"),
         "ureq must stay without default features (they bring TLS)"
+    );
+    let with_tls: Vec<String> = std::fs::read_dir(root().join("crates"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|dir| {
+            std::fs::read_to_string(dir.join("Cargo.toml"))
+                .is_ok_and(|m| m.lines().any(|l| l.starts_with("ureq") && l.contains("features")))
+        })
+        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        with_tls,
+        ["rain-app"],
+        "only rain-app may turn on a ureq feature, for the picture fetch"
     );
 }
 
@@ -207,6 +223,10 @@ const SOCKET_FILES: &[(&str, &str)] = &[
     ),
     ("crates/rain-cli/src/client.rs", "calls a running window on localhost"),
     ("crates/rain-cli/src/sessions.rs", "its tests reserve a loopback port"),
+    (
+        "crates/rain-app/src/app/avatars.rs",
+        "fetches comment authors' pictures from github.com, the one call that leaves the machine",
+    ),
 ];
 
 const SOCKET_WORDS: &[&str] = &[
@@ -234,7 +254,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn only_the_listed_files_touch_sockets_and_only_on_loopback() {
+fn only_the_listed_files_touch_sockets_and_only_pictures_leave_loopback() {
     let root = root();
     let mut files = Vec::new();
     for entry in std::fs::read_dir(root.join("crates")).unwrap() {
@@ -273,6 +293,16 @@ fn only_the_listed_files_touch_sockets_and_only_on_loopback() {
     let connects = lock.matches("TcpStream::connect").count();
     assert_eq!(connects, 1, "one connect, checked below");
     assert!(lock.contains("SocketAddr::from(([127, 0, 0, 1], port))"));
+
+    let avatars = std::fs::read_to_string(root.join("crates/rain-app/src/app/avatars.rs")).unwrap();
+    assert_eq!(avatars.matches(".call()").count(), 1, "one request, checked below");
+    assert!(!avatars.contains("http://"), "pictures are fetched over TLS");
+    for (at, _) in avatars.match_indices("https://") {
+        assert!(
+            avatars[at..].starts_with("https://github.com/{login}.png"),
+            "avatars.rs names a URL that is not a GitHub picture"
+        );
+    }
 }
 
 #[test]

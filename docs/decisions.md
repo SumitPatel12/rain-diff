@@ -36,20 +36,23 @@ at `MAX_IN_FLIGHT`; past it a client gets a 503 and must retry.
 
 ## 2. Nothing leaves the machine
 
-**Decision.** Rain makes no network call: no telemetry, no update check, no fetched assets. The
-server listens on loopback only. The only HTTP client is the CLI talking to a running window on
-`localhost`, built without TLS and with proxies off.
+**Decision.** Rain makes one network call: it fetches the GitHub pictures of comment authors from
+`github.com` and caches them for a week. There is no telemetry, no update check and no other
+fetched asset. The server listens on loopback only. The only other HTTP client is the CLI talking
+to a running window on `localhost`, with proxies off.
 
 **Why.** A review holds unreleased code. A rule that rests on review alone erodes one dependency
 at a time, so the rule is a test: the resolved dependencies may hold no network client, TLS stack
-or updater, and first-party code may name a socket only in a short list of files.
+or updater beyond the ones the picture fetch needs, and first-party code may name a socket only in
+a short list of files. GitHub pictures are part of reviewing a pull request, so that one call is
+named in the test instead of being left out of it.
 
 **Limit.** No auto-update and no crash reports. The one way out is the command the user configures
 to answer questions (entry 15), which Rain does not control.
 
 **Pinned by:**
-- `rain-server::no_resolved_dependency_can_call_out`
-- `rain-server::only_the_listed_files_touch_sockets_and_only_on_loopback`
+- `rain-server::only_the_picture_fetch_brings_dependencies_that_can_call_out`
+- `rain-server::only_the_listed_files_touch_sockets_and_only_pictures_leave_loopback`
 - `rain-server::the_server_answers_on_loopback_and_not_on_the_machines_own_address`
 - `rain-server::every_listener_is_on_loopback`
 
@@ -166,7 +169,7 @@ stable.
 **Limit.** Git must be on `PATH`. Each call costs a process start, so calls are batched.
 
 **Pinned by:**
-- `rain-server::no_resolved_dependency_can_call_out`
+- `rain-server::only_the_picture_fetch_brings_dependencies_that_can_call_out`
 - `rain-git::every_git_call_takes_no_optional_lock_and_never_prompts`
 - `rain-git::diff_of_two_commits_matches_parsing_git_diff_output`
 
