@@ -104,28 +104,10 @@ impl App {
 /// The template split into arguments (double quotes group, and are dropped), with `{path}` and
 /// `{line}` filled in each.
 pub(crate) fn editor_argv(template: &str, path: &str, line: u32) -> Vec<String> {
-    let mut args = Vec::new();
-    let (mut cur, mut quoted, mut any) = (String::new(), false, false);
-    for c in template.chars() {
-        match c {
-            '"' => {
-                quoted = !quoted;
-                any = true;
-            }
-            c if c.is_whitespace() && !quoted => {
-                if any || !cur.is_empty() {
-                    args.push(std::mem::take(&mut cur));
-                }
-                any = false;
-            }
-            c => cur.push(c),
-        }
-    }
-    if any || !cur.is_empty() {
-        args.push(cur);
-    }
-    args.into_iter()
-        .map(|a| a.replace("{line}", &line.to_string()).replace("{path}", path))
+    let line = line.to_string();
+    rain_ask::runner::split_template(template)
+        .into_iter()
+        .map(|a| a.replace("{line}", &line).replace("{path}", path))
         .collect()
 }
 

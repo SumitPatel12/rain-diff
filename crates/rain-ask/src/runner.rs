@@ -19,9 +19,9 @@ pub struct Subs {
     pub session: String,
 }
 
-/// The template split into arguments (double quotes group and are dropped) with the
-/// placeholders filled in.
-pub fn argv(template: &str, subs: &Subs) -> Vec<String> {
+/// Split an editor or answer command before filling placeholders. Double quotes group
+/// spaces and preserve empty arguments. Backslashes stay literal, including in Windows paths.
+pub fn split_template(template: &str) -> Vec<String> {
     let mut words = Vec::new();
     let (mut cur, mut quoted, mut any) = (String::new(), false, false);
     for c in template.chars() {
@@ -42,27 +42,31 @@ pub fn argv(template: &str, subs: &Subs) -> Vec<String> {
     if any || !cur.is_empty() {
         words.push(cur);
     }
+    words
+}
+
+/// Expand the answer command, passing each repository as its own argument.
+pub fn argv(template: &str, subs: &Subs) -> Vec<String> {
+    let port = subs.port.map(|p| p.to_string()).unwrap_or_default();
     let mut out = Vec::new();
-    for w in words {
+    for w in split_template(template) {
         if w.contains("{repos}") {
-            // One argument per repo (`--add-dir={repos}` too), never one joined path.
-            out.extend(subs.repos.iter().map(|r| fill(&w, subs, r)));
+            out.extend(subs.repos.iter().map(|r| fill(&w, &port, &subs.session, r)));
         } else {
-            out.push(fill(&w, subs, ""));
+            out.push(fill(&w, &port, &subs.session, ""));
         }
     }
     out
 }
 
 /// `word` with each placeholder filled in one pass, so a repo path holding `{port}` stays as is.
-fn fill(word: &str, subs: &Subs, repo: &str) -> String {
-    let port = subs.port.map(|p| p.to_string()).unwrap_or_default();
+fn fill(word: &str, port: &str, session: &str, repo: &str) -> String {
     let mut out = String::with_capacity(word.len());
     let mut rest = word;
     while let Some(i) = rest.find('{') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let (value, len) = [("{repos}", repo), ("{port}", port.as_str()), ("{session}", subs.session.as_str())]
+        let (value, len) = [("{repos}", repo), ("{port}", port), ("{session}", session)]
             .into_iter()
             .find(|(p, _)| rest.starts_with(p))
             .map_or(("{", 1), |(p, v)| (v, p.len()));
@@ -541,6 +545,7 @@ mod tests {
             [r"C:\Program Files\a.exe", "--port=4123", "--s", "ACME-1"]
         );
         assert!(argv("   ", &subs).is_empty());
+        assert_eq!(argv(r#"tool "" --name="a b""#, &subs), ["tool", "", "--name=a b"]);
     }
 
     #[test]
