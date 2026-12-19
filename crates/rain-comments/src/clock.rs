@@ -4,10 +4,36 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rain_core::{Presence, PresenceState};
+
+/// A heartbeat remains current through this many whole seconds.
+pub const OFFLINE_AFTER_SECS: u64 = 60;
+
+/// The displayed state and the age of its last heartbeat in whole seconds.
+/// An absent or unreadable heartbeat leaves the agent offline with no known age.
+pub fn presence_status(p: &Presence) -> (PresenceState, Option<u64>) {
+    let age = seen_ago(p);
+    let state = match age {
+        Some(s) if s <= OFFLINE_AFTER_SECS => p.state,
+        _ => PresenceState::Offline,
+    };
+    (state, age)
+}
+
+/// Whole seconds since the last heartbeat. Future timestamps count as just seen.
+pub fn seen_ago(p: &Presence) -> Option<u64> {
+    let then = millis_from_iso(p.seen_at.as_deref()?)?;
+    Some((now_ms() - then).max(0) as u64 / 1000)
+}
+
+/// Current time in milliseconds since the Unix epoch.
+pub fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
 /// The current UTC time as `2026-11-06T10:00:00.000Z`.
 pub fn now_iso() -> String {
-    let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-    iso_from_millis(ms)
+    iso_from_millis(now_ms())
 }
 
 /// `ms` since the Unix epoch as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -23,6 +49,25 @@ pub fn iso_from_millis(ms: i64) -> String {
         rem % 3600 / 60,
         rem % 60
     )
+}
+
+/// `YYYY-MM-DDTHH:MM:SS[.mmm]Z` → ms since the Unix epoch.
+fn millis_from_iso(s: &str) -> Option<i64> {
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+    let (hh, mm, ss) = (n(11..13)?, n(14..16)?, n(17..19)?);
+    let ms = if s.as_bytes().get(19) == Some(&b'.') {
+        n(20..23).unwrap_or(0)
+    } else {
+        0
+    };
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + ms)
 }
 
 /// Howard Hinnant's days-to-civil conversion.
@@ -65,6 +110,14 @@ mod tests {
         assert_eq!(iso_from_millis(1_793_959_200_123), "2026-11-06T10:00:00.123Z");
         assert_eq!(iso_from_millis(951_782_400_000), "2000-02-29T00:00:00.000Z");
         assert_eq!(now_iso().len(), 24);
+    }
+
+    #[test]
+    fn iso_round_trips() {
+        for ms in [0, 951_782_400_000, 1_793_959_200_123] {
+            assert_eq!(millis_from_iso(&iso_from_millis(ms)), Some(ms));
+        }
+        assert_eq!(millis_from_iso("nope"), None);
     }
 
     #[test]

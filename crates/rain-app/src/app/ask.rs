@@ -10,14 +10,14 @@ use std::time::{Duration, Instant};
 
 use rain_ask::runner::{self, Job, Request, Subs};
 use rain_ask::{Excerpt, Msg, PromptCtx, RepoShas};
-use rain_comments::clock::now_iso;
+use rain_comments::clock::{now_iso, seen_ago};
 use rain_comments::ops;
 use rain_core::{Answer, AnswerStatus, AskCounts, EventKind, Presence, PresenceState, Side, TargetKind, Thread, ThreadKind, ThreadState};
 use rune::Tx;
 use serde_json::json;
 
 use super::App;
-use super::conversation::{now_ms, seen_ago, short_name};
+use super::conversation::short_name;
 use crate::settings::{AskPrefer, DEFAULT_ASK_COMMAND};
 
 /// Starts a run of the answering command; tests swap in a fake.
@@ -312,7 +312,7 @@ impl App {
     /// The attached agent's state when one is attached (heard from lately, not the launcher's own).
     fn attached(&self) -> Option<Presence> {
         let p = self.agent_presence();
-        let ago = seen_ago(&p, now_ms())?;
+        let ago = seen_ago(&p)?;
         let window = self.settings.ask.handoff_sec.max(ATTACHED_SECS);
         (ago <= window && p.state != PresenceState::Offline).then_some(p)
     }

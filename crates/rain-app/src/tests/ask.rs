@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rain_ask::runner::{Job, Outcome, Request};
-use rain_comments::clock::{iso_from_millis, now_iso};
+use rain_comments::clock::{iso_from_millis, now_iso, now_ms};
 use rain_comments::{CardAction, ops};
 use rain_core::{Answer, AnswerStatus, EventKind, Presence, PresenceState, Thread, ThreadKind};
 
@@ -294,7 +294,7 @@ fn a_stale_heartbeat_is_not_an_attached_agent() {
     let (mut a, ctl) = setup();
     a.shared.set_presence(Presence {
         state: PresenceState::Idle,
-        seen_at: Some(iso_from_millis(crate::app::conversation::now_ms() - 30_000)),
+        seen_at: Some(iso_from_millis(now_ms() - 30_000)),
         ..Presence::default()
     });
     ask(&mut a, "Why?");
@@ -432,7 +432,8 @@ fn presence_reads_working_while_the_launcher_runs_and_comes_back_after() {
     assert_eq!(p.on.as_deref(), Some(id.as_str()));
     let mut tx = Tx::default();
     a.conversation_tick(&mut tx);
-    assert!(a.presence_text().starts_with("Claude working on"), "{}", a.presence_text());
+    let (_, label) = a.presence_line();
+    assert!(label.starts_with("Claude working on"), "{label}");
     answer(&ctl, 0, ok("Done."));
     a.ask_tick_at(now + Duration::from_secs(1));
     assert_eq!(a.shared.presence(), Presence::default(), "the dot goes back to what it was");
@@ -448,8 +449,7 @@ fn an_attached_agents_heartbeat_during_a_run_leaves_it_idle_after() {
     a.ask_tick_at(now);
     assert_eq!(a.shared.presence().on.as_deref(), Some(id.as_str()));
     let beat = |a: &App| {
-        a.shared
-            .update_presence(|p| p.seen_at = Some(iso_from_millis(crate::app::conversation::now_ms() + 1_000)));
+        a.shared.update_presence(|p| p.seen_at = Some(iso_from_millis(now_ms() + 1_000)));
     };
     beat(&a);
     a.ask_tick_at(now + Duration::from_secs(1));
@@ -470,7 +470,7 @@ fn presence_ago(a: &App, state: PresenceState, on: Option<&str>, secs: i64) {
         state,
         on: on.map(str::to_owned),
         reason: None,
-        seen_at: Some(iso_from_millis(crate::app::conversation::now_ms() - secs * 1_000)),
+        seen_at: Some(iso_from_millis(now_ms() - secs * 1_000)),
     });
 }
 
@@ -958,8 +958,7 @@ fn an_agent_heard_during_a_launcher_run_still_gets_the_next_question() {
     a.ask_tick_at(now);
     assert_eq!(ctl.borrow().reqs.len(), 1);
     a.settings.ask.prefer = AskPrefer::Attached;
-    a.shared
-        .update_presence(|p| p.seen_at = Some(iso_from_millis(crate::app::conversation::now_ms() + 1_000)));
+    a.shared.update_presence(|p| p.seen_at = Some(iso_from_millis(now_ms() + 1_000)));
     let two = ask(&mut a, "And this?");
     a.ask_tick_at(now + Duration::from_secs(1));
     assert_eq!(ctl.borrow().reqs.len(), 1, "the launcher's own dot does not hide the agent");

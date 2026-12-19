@@ -2,8 +2,9 @@
 //! toasts that say what the agent did.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use rain_comments::clock::{OFFLINE_AFTER_SECS, presence_status, seen_ago};
 use rain_comments::ops;
 use rain_core::command::Command;
 use rain_core::{Anchor, AnchorState, Disposition, Presence, PresenceState, Thread, ThreadKind, ThreadState};
@@ -12,8 +13,6 @@ use rune::Tx;
 
 use super::{App, ME, Overlay};
 
-/// With no heartbeat for this long the agent reads as offline.
-pub const OFFLINE_AFTER_SECS: u64 = 60;
 /// Toasts kept at once; the oldest goes first.
 pub const MAX_TOASTS: usize = 3;
 /// How long a toast stays after it shows or the pointer leaves it.
@@ -189,43 +188,6 @@ pub struct ConversationState {
     w_wrapped: bool,
     /// The cursor a remote highlight left; moving it clears the spotlight.
     spot_cursor: Option<(usize, LineRef)>,
-}
-
-/// Seconds since `seen_at` (an ISO timestamp), at `now_ms`.
-pub fn seen_ago(p: &Presence, now_ms: i64) -> Option<u64> {
-    let then = millis_from_iso(p.seen_at.as_deref()?)?;
-    Some(u64::try_from((now_ms - then).max(0) / 1000).unwrap_or(0))
-}
-
-/// The state to show: the reported one, or offline once the heartbeat is stale.
-pub fn effective_state(p: &Presence, now_ms: i64) -> PresenceState {
-    match seen_ago(p, now_ms) {
-        Some(s) if s <= OFFLINE_AFTER_SECS => p.state,
-        _ => PresenceState::Offline,
-    }
-}
-
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
-}
-
-/// `YYYY-MM-DDTHH:MM:SS[.mmm]Z` → ms since the Unix epoch.
-fn millis_from_iso(s: &str) -> Option<i64> {
-    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
-    let (hh, mm, ss) = (n(11..13)?, n(14..16)?, n(17..19)?);
-    let ms = if s.as_bytes().get(19) == Some(&b'.') {
-        n(20..23).unwrap_or(0)
-    } else {
-        0
-    };
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + ms)
 }
 
 /// `F1` from the thread's prefix, else `VoucherService.cs:27` for a line, else the opening words in
@@ -497,7 +459,7 @@ impl App {
             self.conversation.presence = p;
             changed = true;
         }
-        if let Some(ago) = seen_ago(&self.conversation.presence, now_ms())
+        if let Some(ago) = seen_ago(&self.conversation.presence)
             && ago <= OFFLINE_AFTER_SECS
         {
             tx.wake_after(Duration::from_secs(OFFLINE_AFTER_SECS + 1 - ago));
@@ -623,27 +585,23 @@ impl App {
         self.conversation.spot_cursor = self.active().cursor();
     }
 
-    /// The presence line: `Claude working on F1 · 4 s ago`.
-    pub fn presence_text(&self) -> String {
+    /// The dot and its label, computed from the same heartbeat.
+    pub fn presence_line(&self) -> (PresenceState, String) {
         let p = &self.conversation.presence;
-        let now = now_ms();
-        let state = effective_state(p, now);
-        let on =
-            p.on.as_deref()
-                .map(|on| ops::thread(&self.mirror, on).map_or_else(|| "a comment".to_owned(), short_name));
-        let what = match (state, on, p.reason.as_deref()) {
-            (PresenceState::Working, Some(on), _) => format!("working on {on}"),
+        let (state, ago) = presence_status(p);
+        let what = match (state, p.on.as_deref(), p.reason.as_deref()) {
+            (PresenceState::Working, Some(on), _) => {
+                let name = ops::thread(&self.mirror, on).map_or_else(|| "a comment".to_owned(), short_name);
+                format!("working on {name}")
+            }
             (PresenceState::Blocked | PresenceState::Failed, _, Some(r)) => format!("{}: {r}", state.label()),
             (s, _, _) => s.label().to_owned(),
         };
-        match seen_ago(p, now) {
+        let label = match ago {
             Some(ago) => format!("Claude {what} · {}", ago_label(ago)),
             None => format!("Claude {what}"),
-        }
-    }
-
-    pub fn presence_state(&self) -> PresenceState {
-        effective_state(&self.conversation.presence, now_ms())
+        };
+        (state, label)
     }
 
     /// The agent's latest message on any thread, `claude: <first sentence>`; `None` before it
@@ -773,7 +731,7 @@ fn ago_label(s: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use rain_comments::clock::iso_from_millis;
+    use rain_comments::clock::{iso_from_millis, now_ms};
     use rain_core::{Answer, AnswerStatus, CodeSnapshot, Orphan, OrphanReason, Side, UiRequest};
 
     use super::*;
@@ -889,7 +847,7 @@ mod tests {
     #[test]
     fn presence_follows_the_route_within_one_poll_and_goes_offline() {
         let mut rt = runtime(app(story(), true));
-        assert_eq!(rt.state.presence_state(), PresenceState::Offline);
+        assert_eq!(rt.state.presence_line().0, PresenceState::Offline);
         let poll = |rt: &mut rune::Runtime<App>| {
             rt.update(|s, tx| {
                 s.poll(tx);
@@ -903,12 +861,9 @@ mod tests {
         });
         rt.state.shared.notify();
         poll(&mut rt);
-        assert_eq!(rt.state.presence_state(), PresenceState::Working);
-        assert!(
-            rt.state.presence_text().starts_with("Claude working on a comment"),
-            "{}",
-            rt.state.presence_text()
-        );
+        let (state, label) = rt.state.presence_line();
+        assert_eq!(state, PresenceState::Working);
+        assert!(label.starts_with("Claude working on a comment"), "{label}");
 
         rt.state.shared.set_presence(Presence {
             state: PresenceState::Blocked,
@@ -917,8 +872,9 @@ mod tests {
             ..Presence::default()
         });
         poll(&mut rt);
-        assert_eq!(rt.state.presence_state(), PresenceState::Offline);
-        assert!(rt.state.presence_text().starts_with("Claude offline"));
+        let (state, label) = rt.state.presence_line();
+        assert_eq!(state, PresenceState::Offline);
+        assert!(label.starts_with("Claude offline"));
 
         let p = Presence {
             state: PresenceState::Blocked,
@@ -926,14 +882,10 @@ mod tests {
             seen_at: Some(iso_from_millis(now_ms() - 5_000)),
             ..Presence::default()
         };
-        assert_eq!(effective_state(&p, now_ms()), PresenceState::Blocked);
         rt.state.shared.set_presence(p);
         poll(&mut rt);
-        assert!(
-            rt.state.presence_text().starts_with("Claude blocked: needs a migration · 5 s ago"),
-            "{}",
-            rt.state.presence_text()
-        );
+        let (_, label) = rt.state.presence_line();
+        assert!(label.starts_with("Claude blocked: needs a migration · 5 s ago"), "{label}");
     }
 
     #[test]
@@ -1070,7 +1022,8 @@ mod tests {
         rt.update(|s, tx| {
             s.poll(tx);
         });
-        assert!(!rt.state.presence_text().contains(&yours), "{}", rt.state.presence_text());
+        let (_, label) = rt.state.presence_line();
+        assert!(!label.contains(&yours), "{label}");
     }
 
     #[test]
@@ -1143,7 +1096,7 @@ mod tests {
                 let orphan = rt.state.conversation_section(Section::Orphaned)[0].id.clone();
                 assert!(rt.find(&format!("conv-snapshot-{orphan}")).is_some());
                 assert!(rt.find("presence-dot").is_some());
-                assert_eq!(rt.state.presence_state(), PresenceState::Working);
+                assert_eq!(rt.state.presence_line().0, PresenceState::Working);
 
                 let mut a = app(story(), true);
                 scene("presence")(&mut a);
@@ -1158,15 +1111,8 @@ mod tests {
                 settle(&mut rt);
                 assert!(rt.find("toast-orphans").is_some(), "toasts survive the scene's load");
                 assert!(rt.find("overlay-conversation").is_none());
-                assert_eq!(rt.state.presence_state(), PresenceState::Blocked);
+                assert_eq!(rt.state.presence_line().0, PresenceState::Blocked);
             }
-        }
-    }
-
-    #[test]
-    fn iso_round_trips() {
-        for ms in [0, 951_782_400_000, 1_793_959_200_123] {
-            assert_eq!(millis_from_iso(&iso_from_millis(ms)), Some(ms));
         }
     }
 }

@@ -36,8 +36,7 @@ fn dot(c: Color, size: f32) -> El {
 
 /// The toolbar's presence: a dot and the state; opens the Conversation.
 pub(super) fn presence_dot(s: &App, k: &Kit) -> El {
-    let state = s.presence_state();
-    let full = s.presence_text();
+    let (state, full) = s.presence_line();
     let short = match state {
         PresenceState::Working => s
             .conversation
@@ -746,7 +745,7 @@ fn body(s: &App, k: &Kit) -> El {
 /// presence, the filters, then every thread by section and the rounds.
 pub(super) fn conversation(s: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let (surf, _) = sr(k);
-    let state = s.presence_state();
+    let (state, presence) = s.presence_line();
     let f = &s.conversation.filter;
     let waiting = s.waiting_count();
     let mut header = row()
@@ -787,7 +786,7 @@ pub(super) fn conversation(s: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         .gap(6.0)
         .items_center()
         .child(dot(presence_color(state, k), 8.0))
-        .child(text(s.presence_text()).font(TYPE.small).color(k.c.text_muted).truncate().shrink());
+        .child(text(presence).font(TYPE.small).color(k.c.text_muted).truncate().shrink());
     let all = f.is_empty();
     let filters = row()
         .key("conv-filters")
