@@ -2932,11 +2932,7 @@ fn own_ids(f: &FileDiff) -> Vec<u64> {
     let mut repeats: HashMap<[u8; 32], u32> = HashMap::new();
     for h in &f.hunks {
         let changed = |i: &u32| f.lines[*i as usize].kind != LineKind::Context;
-        let first = h
-            .lines
-            .clone()
-            .find(changed)
-            .or(Some(h.lines.start).filter(|_| !h.lines.is_empty()));
+        let first = h.lines.clone().find(changed).or((!h.lines.is_empty()).then_some(h.lines.start));
         let last = h
             .lines
             .clone()
@@ -3813,11 +3809,7 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for h in &f.hunks {
             let changed = |i: &u32| f.lines[*i as usize].kind != LineKind::Context;
-            let first = h
-                .lines
-                .clone()
-                .find(changed)
-                .or(Some(h.lines.start).filter(|_| !h.lines.is_empty()));
+            let first = h.lines.clone().find(changed).or((!h.lines.is_empty()).then_some(h.lines.start));
             let last = h
                 .lines
                 .clone()

@@ -2090,11 +2090,11 @@ fn note(el: El, a: &Annotation) -> El {
 fn wrap_width(st: &DiffState, file: usize) -> Option<f32> {
     let (w, n) = (st.view_width(), number_w(st.digits(file)));
     let gutter = match st.draw(file) {
-        Draw::Split => return Some((w - 1.0) / 2.0 - MARKS - n - SIGN.1 - CODE_PAD.0 - CODE_PAD.1).filter(|_| w > 0.0),
+        Draw::Split => return (w > 0.0).then_some((w - 1.0) / 2.0 - MARKS - n - SIGN.1 - CODE_PAD.0 - CODE_PAD.1),
         Draw::One(_) => MARKS + n + SIGN.0,
         Draw::Unified => MARKS + 2.0 * n + SIGN.0,
     };
-    Some(w - gutter - CODE_PAD.0 - CODE_PAD.1).filter(|_| w > 0.0)
+    (w > 0.0).then_some(w - gutter - CODE_PAD.0 - CODE_PAD.1)
 }
 
 /// How far into a line `head` reaches, trailing spaces included.
