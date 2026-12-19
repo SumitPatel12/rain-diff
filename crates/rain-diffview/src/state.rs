@@ -1249,12 +1249,9 @@ impl DiffState {
         self.rev += 1;
     }
 
-    pub(crate) fn annotations_at(&self, file: usize, at: LineRef) -> impl Iterator<Item = &Annotation> {
-        self.by_line
-            .get(&(file as u32, at.side, at.line))
-            .into_iter()
-            .flatten()
-            .map(|&i| &self.annotations[i as usize])
+    /// Indices into `annotations` in the order the line displays them.
+    pub(crate) fn annotation_indices(&self, file: usize, at: LineRef) -> &[u32] {
+        self.by_line.get(&(file as u32, at.side, at.line)).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn covering(&self, file: usize, at: LineRef) -> impl Iterator<Item = &Annotation> {
@@ -3719,12 +3716,7 @@ mod tests {
             ["r"]
         );
         assert_eq!(s.covering(0, LineRef::new(Side::New, 4)).count(), 0);
-        assert_eq!(
-            s.annotations_at(0, LineRef::new(Side::New, 3))
-                .map(|a| a.id.as_str())
-                .collect::<Vec<_>>(),
-            ["s"]
-        );
+        assert_eq!(s.annotation_indices(0, LineRef::new(Side::New, 3)), [0]);
     }
 
     #[test]

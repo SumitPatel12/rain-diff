@@ -257,6 +257,7 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
     d.set_annotations(vec![
         Annotation::line(0, LineRef::new(Side::New, 10), "c1"),
         Annotation::line(0, LineRef::new(Side::New, 10), "c2"),
+        Annotation::line(0, LineRef::new(Side::New, 10), "c1"),
     ]);
     let mut rt = runtime(d, (900.0, 1200.0));
     let line = find(&rt, "df0.n10/line");
@@ -265,11 +266,11 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
     assert_eq!(find(&rt, "df0.c9").rect[2], 900.0, "short lines still fill the view's width");
     assert_eq!(c1.rect[1], bottom(&line), "the first note right under its line");
     assert_eq!(c2.rect[1], bottom(&c1), "the next under it");
-    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&c2), "the next line after both");
+    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&c2), "a repeated ID adds no height");
 
     // Opposite sides start together. The taller stack sets the next line's position.
     let mut annotations = rt.state.diff.annotations().to_vec();
-    annotations.push(Annotation::line(0, LineRef::new(Side::Old, 10), "left"));
+    annotations.extend([Side::New, Side::Old].map(|side| Annotation::line(0, LineRef::new(side, 10), "left")));
     rt.state.diff.set_annotations(annotations);
     rt.state.diff.set_mode(DiffMode::Split);
     rt.invalidate();
@@ -283,7 +284,11 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
         let pane = find(&rt, &format!("df0.o10/line/{side}"));
         assert_eq!((card.rect[0], card.rect[2]), (pane.rect[0], pane.rect[2]));
     }
-    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&find(&rt, "note-c2")));
+    assert_eq!(
+        find(&rt, "df0.c11").rect[1],
+        bottom(&find(&rt, "note-c2")),
+        "a shared ID stays on the old side"
+    );
 }
 
 #[test]

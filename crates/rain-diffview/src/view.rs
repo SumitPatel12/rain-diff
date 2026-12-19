@@ -312,16 +312,16 @@ impl<S: 'static> DiffView<S> {
         self
     }
 
-    /// Build each [`Annotation`] under its last line, in the same pane as its anchor.
-    /// On paired lines each side stacks independently. The next line starts below both
-    /// stacks. Widgets rebuild on every commit so they can read live state such as drafts.
+    /// Stack widgets under the last line of each anchor, in separate panes for paired lines.
+    /// A row displays each ID once, checking the old side first. The taller stack sets the row height.
+    /// Widgets rebuild every commit so they can read live state such as drafts.
     pub fn annotation(mut self, f: impl Fn(&S, &Annotation) -> El + 'static) -> Self {
         self.annotation = Some(Rc::new(f));
         self
     }
 
-    /// What the marks column shows by a line that carries annotations (a folded thread's badge),
-    /// given the annotations under that line; `None` leaves it to the hover's buttons.
+    /// Build a gutter badge from one side's annotations, for example a folded thread.
+    /// Return `None` to show the usual hover buttons instead.
     pub fn gutter_mark(mut self, f: impl Fn(&S, &[&Annotation]) -> Option<El> + 'static) -> Self {
         self.gutter_mark = Some(Rc::new(f));
         self
@@ -945,13 +945,24 @@ impl<S: 'static> View<S> {
                 (self.look.version, st.rows_rev(), self.view_w(st).map(f32::to_bits), dim),
                 || lit(self.gap(st, f as usize, gap as usize)),
             ),
-            _ if !st.annotations().is_empty() && self.d.annotation.is_some() && self.annotated(st, r) => lit(self.noted(s, st, i, r, dim)),
             _ => {
+                if !st.annotations().is_empty()
+                    && let Some(build) = self.d.annotation.as_deref()
+                {
+                    let indices = [Side::Old, Side::New].map(|side| {
+                        st.row_line(r, side)
+                            .map(|n| st.annotation_indices(r.file(), LineRef::new(side, n)))
+                            .unwrap_or_default()
+                    });
+                    if indices.iter().any(|side| !side.is_empty()) {
+                        return lit(self.noted(s, st, i, dim, indices, build));
+                    }
+                }
                 let mut key = self.row_key.take();
                 st.format_key(r, &mut key);
                 let version = self.line_version(st, i, r, &key, dim);
                 let row = memo(&key, version, || {
-                    let line = self.line(s, st, i, &key, false);
+                    let line = self.line(st, i, &key, [None, None]);
                     lit(line.children((self.cursor_row == Some(i as u32)).then(|| self.reveal_box(st))))
                 });
                 self.row_key.set(key);
@@ -1020,29 +1031,36 @@ impl<S: 'static> View<S> {
 
     /// A line with annotations under it. The annotations build every commit; the line is reused
     /// while the app marks nothing in its gutter.
-    fn noted(&self, s: &S, st: &DiffState, i: usize, r: Row, dim: bool) -> El {
+    fn noted(&self, s: &S, st: &DiffState, i: usize, dim: bool, indices: [&[u32]; 2], build: &dyn Fn(&S, &Annotation) -> El) -> El {
+        let r = st.rows[i];
         let f = r.file();
         let key = st.key_of(r);
-        let marked = [Side::Old, Side::New].into_iter().any(|side| {
-            st.row_line(r, side)
-                .is_some_and(|n| self.mark(s, f, Some(LineRef::new(side, n)), true).is_some())
+        let annotation = |&index: &u32| &st.annotations()[index as usize];
+        let gutter = indices.map(|side| {
+            let mark = self.d.gutter_mark.as_ref()?;
+            match side {
+                [] => None,
+                [one] => mark(s, &[annotation(one)]),
+                many => mark(s, &many.iter().map(annotation).collect::<Vec<_>>()),
+            }
         });
-        let line = if marked {
-            self.line(s, st, i, &key, true)
+        let line = if gutter.iter().any(Option::is_some) {
+            self.line(st, i, &key, gutter)
         } else {
-            // A memo's id is its key and must be the only one in the view; the row knows it as `line`.
             let id = format!("{key}.line");
-            memo(id, self.line_version(st, i, r, &key, dim), || self.line(s, st, i, &key, true))
+            memo(id, self.line_version(st, i, r, &key, dim), || self.line(st, i, &key, [None, None]))
         }
         .key("line");
-        let build = self.d.annotation.as_ref().expect("an annotated row has a builder");
-        let annotations = |side| {
-            st.row_line(r, side)
-                .into_iter()
-                .flat_map(move |n| st.annotations_at(f, LineRef::new(side, n)))
-        };
+        let single = indices[0].len() + indices[1].len() == 1;
         let mut seen = std::collections::HashSet::new();
-        let mut stack = |column: El, side| column.children(annotations(side).filter(|a| seen.insert(&a.id)).map(|a| note(build(s, a), a)));
+        let mut stack = |column: El, side: Side| {
+            let widgets = indices[side as usize]
+                .iter()
+                .map(annotation)
+                .filter(|a| single || seen.insert(&a.id))
+                .map(|a| note(build(s, a), a));
+            column.children(widgets)
+        };
         let mut notes = if matches!(st.draw(f), Draw::Split) {
             let half = |key: &'static str| col().key(key).w_frac(0.5).min_w(0.0);
             row()
@@ -1077,14 +1095,6 @@ impl<S: 'static> View<S> {
             .sticky_left(0.0)
             .inert()
             .a11y_hidden()
-    }
-
-    fn annotated(&self, st: &DiffState, r: Row) -> bool {
-        let f = r.file();
-        [Side::Old, Side::New].into_iter().any(|side| {
-            st.row_line(r, side)
-                .is_some_and(|n| st.annotations_at(f, LineRef::new(side, n)).next().is_some())
-        })
     }
 
     fn cells<'a>(&self, st: &'a DiffState, r: Row) -> (Option<Cell<'a>>, Option<Cell<'a>>) {
@@ -1153,33 +1163,16 @@ impl<S: 'static> View<S> {
         }
     }
 
-    /// A line's mark from the app, only for lines that carry annotations.
-    fn mark(&self, s: &S, f: usize, at: Option<LineRef>, annotated: bool) -> Option<El> {
-        let build = self.d.gutter_mark.as_ref().filter(|_| annotated)?;
-        let st = (self.d.get)(s);
-        let here: Vec<&Annotation> = st.annotations_at(f, at?).collect();
-        if here.is_empty() {
-            return None;
-        }
-        build(s, &here)
-    }
-
-    fn line(&self, s: &S, st: &DiffState, i: usize, key: &str, annotated: bool) -> El {
+    fn line(&self, st: &DiffState, i: usize, key: &str, mut gutter: [Option<El>; 2]) -> El {
         LINE_BUILDS.with(|n| n.set(n.get() + 1));
         let r = st.rows[i];
         let f = r.file();
         let (a, b) = self.cells(st, r);
         let Some(a) = a else { return col() };
         let marks = self.marks(st, i, r);
-        match st.draw(f) {
-            Draw::Unified => {
-                let mark = self.mark(s, f, a.anchor(), annotated);
-                self.unified(st, i, f, a, marks, key, None, mark)
-            }
-            Draw::One(side) => {
-                let mark = self.mark(s, f, a.anchor(), annotated);
-                self.unified(st, i, f, a, marks, key, Some(side), mark)
-            }
+        let one = match st.draw(f) {
+            Draw::Unified => None,
+            Draw::One(side) => Some(side),
             Draw::Split => {
                 let (old, new) = match (b, a.kind) {
                     (Some(b), _) => (Some(a), Some(b)),
@@ -1187,17 +1180,11 @@ impl<S: 'static> View<S> {
                     (None, LineKind::Added) => (None, Some(a)),
                     (None, LineKind::Context) => (Some(a.clone()), Some(a)),
                 };
-                let old_mark = old
-                    .as_ref()
-                    .and_then(|c| c.old)
-                    .and_then(|n| self.mark(s, f, Some(LineRef::new(Side::Old, n)), annotated));
-                let new_mark = new
-                    .as_ref()
-                    .and_then(|c| c.new)
-                    .and_then(|n| self.mark(s, f, Some(LineRef::new(Side::New, n)), annotated));
-                self.split(st, i, f, old, new, marks, key, [old_mark, new_mark])
+                return self.split(st, i, f, old, new, marks, key, gutter);
             }
-        }
+        };
+        let mark = a.anchor().and_then(|at| gutter[at.side as usize].take());
+        self.unified(st, i, f, a, marks, key, one, mark)
     }
 
     /// An invisible box around the cursor's line, three lines taller each way (and a sticky
