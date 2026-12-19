@@ -10,12 +10,7 @@ Reviewed b9afa8288..5d51dd88e, 26 files. Line numbers refer to the latter. Row-k
 4. **Web claim concern resolved.** qa-web.rs used RuntimeCore::web_wheel_event with both axes, unphased and precise Began, enabled and disabled. All eight claims returned (true,true). Enabled content moved by −24 on the requested axis, disabled content stayed still and callbacks remained zero. input/gesture/wheel.rs:221 claims active modals before normal target checks. This validates Rune dispatch, excluding browser bridge and DOM behavior.
 5. **Hit registration counts.** qa-hits.rs used 5,000 partially overlapping visible interactive leaves. Pointer/wheel counts were 5,000/5,001 normally, 1/1 behind an ordinary modal and 1/5,002 with scroll-through. Forcing rejection of every wheel candidate at (10,5) visited 92, 1 and 93 candidates respectively. Successful queries may stop earlier. Overlap and active retained poses can affect lookup costs.
 
-Run the probes from Rain with the following command, substituting the Rust file basename.
-
-```sh
-probe=qa-web
-rustc --edition=2024 "docs/review/design-mode/$probe.rs" -L dependency=target/debug/deps --extern rune=target/debug/deps/librune-dccefe27054d6153.rlib -o "/tmp/$probe" && "/tmp/$probe"
-```
+Each probe was a standalone program compiled against Rain's debug build of Rune and run once.
 
 ## File and hunk ledger
 

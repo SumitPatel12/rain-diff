@@ -1,6 +1,6 @@
 # Runtime update and distant selection
 
-Rain main at `a5a435c` uses Rune `abad227d9`. The pre-change feature branch at `dd11572` uses Rune `45cd49915`. The former is the user-visible comparison across two generations of Rune and their Rust toolchains. The latter isolates the effect of this patch.
+Rain main at `a5a435c` uses Rune `abad227d9`. The pre-change feature branch at `d43664b` uses Rune `45cd49915`. The former is the user-visible comparison across two generations of Rune and their Rust toolchains. The latter isolates the effect of this patch.
 
 ## Where time went
 

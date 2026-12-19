@@ -1,6 +1,6 @@
 # Rain and Rune follow-up measurements
 
-[Original review](../2026-12-design-mode.md) · [All Rain timings](after/timings.md) · Raw samples · [Harness and method](README.md)
+[Original review](../2026-12-design-mode.md) · [All Rain timings](after/timings.md) · [Method](README.md)
 
 ## Release results
 
@@ -49,7 +49,7 @@ At 10,000 rows the five-run append median increased 19 µs. This fixture favors 
 
 The selector probe now builds 60 visible rows for each malformed input, down from 20,000. A valid distant selector still builds 62 and returns the selected text. Unknown child-only selectors retain the bounded fallback for compatibility. The cold 200,000-row indexed control still makes 60 forward key calls against 200,023 eager. Inverse checks after 0, 10 and 100 jumps remain 60, 1,060 and 10,060. Arbitrary version changes can remap every visited key.
 
-Run rows.rs after 42bb97fa1, 78e506238 and 263a2c8af with the original procedure. The first selector checkpoint was collected during compilation of other targets. Five fresh lists per scale. Read requested allocation bytes as cumulative allocator traffic. A large sparse list may reserve up to 1,024 extra slots per dense buffer for appends. A major shrink, exhausted capacity or heavily visited list can still require a fresh allocation. Reuse does not eliminate the initial proportional storage or all per-row work.
+The row probe ran after 42bb97fa1, 78e506238 and 263a2c8af with the original method. The first selector checkpoint was collected during compilation of other targets. Five fresh lists per scale. Read requested allocation bytes as cumulative allocator traffic. A large sparse list may reserve up to 1,024 extra slots per dense buffer for appends. A major shrink, exhausted capacity or heavily visited list can still require a fresh allocation. Reuse does not eliminate the initial proportional storage or all per-row work.
 
 ## Inspection correctness and memory
 
@@ -61,12 +61,12 @@ Virtual-list padding stays zero before and after revealing row 1,000. The app's 
 
 Input cap · Buffer reuse · Original syntax
 
-Run syntax.rs with Rain 20a0a05 then 7934a87. At 8 MiB the C# and SCSS helpers respectively requested 8,388,611 and 8,388,613 bytes initially, 2 and 4 after bounding input, and zero after eliminating unnecessary copies. The capped public path on warm 32 KiB input fell from 32,857 to 40 bytes. This fixture is one long ASCII line. Continued syntax chunks still need context and reuse per-thread scratch capacity.
+The syntax probe ran with Rain 20a0a05 then 7934a87. At 8 MiB the C# and SCSS helpers respectively requested 8,388,611 and 8,388,613 bytes initially, 2 and 4 after bounding input, and zero after eliminating unnecessary copies. The capped public path on warm 32 KiB input fell from 32,857 to 40 bytes. This fixture is one long ASCII line. Continued syntax chunks still need context and reuse per-thread scratch capacity.
 
 Pointer baseline · Memo key reuse · Probe
 
 The isolated debug comparison uses the original app and Rune with diff-view and syntax from 7934a87 vs 61280ff. Append the probe to the app design tests. After warm-up, six pointer crossings required six view commits and twelve line builds with either implementation. The controls still mount on the hovered line. Allocation calls with the disabled observer fell from 7,541 to 6,929 on movement and 25,645 to 24,905 on wheel. Removing the observer yielded the same savings. These are debug counts, separate from release timings.
 
-Run tabs.py at Rain's root to compare the actual tab expansion functions at 20a0a05 and 432d9c6. It checks equal flags and measures the subsequent tab decision on fixture lines, plain 32 KiB lines and late tabs with empty styling and wrapping off. Median elapsed times were 5,106 → 4,392 µs for 112,160 fixture lines, 22,542 → 16,502 µs for 10,000 plain lines, and 2,423 → 2,375 µs for 100 late-tab lines. The minimal Span declaration provides the two offsets used by these functions. Timings include text construction, exclude fonts and rendering, and use alternating order.
+A script compared the actual tab expansion functions at 20a0a05 and 432d9c6. It checks equal flags and measures the subsequent tab decision on fixture lines, plain 32 KiB lines and late tabs with empty styling and wrapping off. Median elapsed times were 5,106 → 4,392 µs for 112,160 fixture lines, 22,542 → 16,502 µs for 10,000 plain lines, and 2,423 → 2,375 µs for 100 late-tab lines. The minimal Span declaration provides the two offsets used by these functions. Timings include text construction, exclude fonts and rendering, and use alternating order.
 
 Kit before · Kit after. The resolved feature set removes studio and its eleven component features. Core Rune backends, input, accessibility, media and font defaults remain enabled. A feature count does not predict shipping binary size, startup or resident memory.

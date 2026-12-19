@@ -6,7 +6,7 @@ For the follow-up on the remaining selection gap, see the [runtime profile and r
 
 ## Disabled Design Mode
 
-Median of nine per-process summaries on the Apple M3 Pro. Each process contributes 60 measured steps per workload after five warm-ups. Times are µs, p50 / p95. The final release is Rain 9414d46 with Rune 45cd49915. The control is Rain 7887a99 with Rune 3b5104333. Each build ran three times in each position. See the summary for the CPU, Metal span and input-to-GPU columns in that order.
+Median of nine per-process summaries on the Apple M3 Pro. Each process contributes 60 measured steps per workload after five warm-ups. Times are µs, p50 / p95. The final release is Rain e5c3995 with Rune 45cd49915. The control is Rain de8a9c8 with Rune 3b5104333. Each build ran three times in each position. See the summary for the CPU, Metal span and input-to-GPU columns in that order.
 
 | Work | Previous | Rain changes only | With Rune changes |
 |---|---:|---:|---:|

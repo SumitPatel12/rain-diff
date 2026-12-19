@@ -1,6 +1,6 @@
 # Rain and Rune latency follow-up
 
-[All CPU stages](cpu.md) · Raw CPU · [Metal method](gpu/README.md) · Metal summary · [Row probes](rows/README.md)
+[All CPU stages](cpu.md) · [Metal method](gpu/README.md) · [Row probes](rows/README.md)
 
 The previous feature build had a slower pointer tail than main. Revealing comment and ask controls by changing their opacity removed the need to rebuild the view at each row crossing. The default accessibility path continues to mount the hovered and cursor controls on demand. With inspection active the shield takes pointer input, so Rain skips preloading invisible buttons until the shield goes away.
 
@@ -11,11 +11,11 @@ Microseconds per step, p50 / p95. For each stage the observer made zero allocati
 | Stage | Rain | Rune | Disabled movement | Disabled wheel | Compact wheel |
 |---|---|---|---:|---:|---:|
 | baseline, main | a5a435c | abad227d9 | 581 / 1278 | 812 / 3023 | — |
-| current, previous feature | 270d530 | 263a2c8af | 277 / 2179 | 795 / 2116 | 2064 / 3008 |
-| smaller, less overscan | afb9479 | 263a2c8af | 196 / 1639 | 538 / 1772 | 1315 / 1827 |
-| optimized, recycle inspector strings | 4ea3af6 | 3b5104333 | 193 / 1522 | 529 / 1560 | 1324 / 1858 |
-| eager, paint gutter controls | fb6ed45 | 3b5104333 | 212 / 259 | 724 / 2379 | 1778 / 2364 |
-| shield, final | 80fe355 | 3b5104333 | 213 / 261 | 701 / 2321 | 1307 / 1697 |
+| current, previous feature | 6c9e96d | 263a2c8af | 277 / 2179 | 795 / 2116 | 2064 / 3008 |
+| smaller, less overscan | c7821b9 | 263a2c8af | 196 / 1639 | 538 / 1772 | 1315 / 1827 |
+| optimized, recycle inspector strings | 632698a | 3b5104333 | 193 / 1522 | 529 / 1560 | 1324 / 1858 |
+| eager, paint gutter controls | 0d75d73 | 3b5104333 | 212 / 259 | 724 / 2379 | 1778 / 2364 |
+| shield, final | bcaef70 | 3b5104333 | 213 / 261 | 701 / 2321 | 1307 / 1697 |
 
 The smaller window keeps the original quarter viewport between remounts. The long-diff test scrolls to the offscreen annotation before checking its layout. Expanding 40 files held the real cursor at y = 124 pt. Estimates moved from 336 to 264 pt because unmounted headers can still have estimated heights.
 
@@ -36,18 +36,8 @@ The stationary GPU span p95 was higher than main in the three-process sweep. In 
 
 Peak resident memory uses three fresh processes per stage and the same audit_observer_cost filter with one test thread under /usr/bin/time -l. The median was 83,968,000 bytes for the previous feature build and 78,004,224 for the final build. Main exercises only disabled mode in this filter, so its memory figure is not comparable to the three-mode feature runs.
 
-## Reproduction
+## Method
 
-Apple M3 Pro, 1600 × 1000 at 1×. Each stage uses the [same fixture and ranks](../README.md) as the original review. The final CPU sweep runs all six builds serially in rotating order after compilation. Five warm-up steps, 60 measured, three processes per build. Every wheel trial covers 3,900 points. Use each revision's pinned toolchain with dependencies cached. The isolated release archives omit subsequent test-only corrections at the intermediate stages. The current and smaller builds share a Cargo target directory, as do optimized, eager and shield. Fresh directories in the script allow independent rebuilds.
-
-```sh
-set -eu
-d="$PWD/docs/review/design-mode/latency"
-work=$(mktemp -d)
-sh "$d/build.sh" "$work"
-cd "$work"
-sh "$d/measure.sh" > cpu.txt
-python3 "$d/cpu.py" > cpu.md
-```
+Apple M3 Pro, 1600 × 1000 at 1×. Each stage uses the [same fixture and ranks](../README.md) as the original review. The final CPU sweep runs all six builds serially in rotating order after compilation. Five warm-up steps, 60 measured, three processes per build. Every wheel trial covers 3,900 points. Each revision used its pinned toolchain with dependencies cached. The isolated release archives omit subsequent test-only corrections at the intermediate stages. The current and smaller builds share a Cargo target directory, as do optimized, eager and shield.
 
 See [Metal](gpu/README.md) for the separate meter and main GPU executable. The CPU baseline has no GPU probe. Feature binaries contain both probes. The [row benchmarks](rows/README.md) compare each Rune version separately. Indexed forward lookups remain 60 against 200,023 eager. Distant selection still trails Rain main by 7.5–12.5 µs, while requesting about 89% fewer bytes.

@@ -8,9 +8,7 @@ In the combined 20-run comparison, median distant selection at 10k, 200k and one
 
 ## Controls
 
-Control samples · Scope samples · Summary
-
-controls.rs runs 100 cycles of four cases at 10,000 rows in a single process. The columns are case number, update ns, total ns including the update and frame, requested bytes, and whether the result equals the distant string. The latter is expected to be false for the empty update and the mounted target. Each case gets a fresh runtime.
+The control probe ran 100 cycles of four cases at 10,000 rows in a single process. The columns are case number, update ns, total ns including the update and frame, requested bytes, and whether the result equals the distant string. The latter is expected to be false for the empty update and the mounted target. Each case gets a fresh runtime.
 
 | Case | Change | Median µs |
 |---|---|---:|
@@ -23,16 +21,11 @@ The empty update accounts for most of the ordinary frame cost. A caller that kno
 
 The diagnostic build times individual sections separately. The mounted node scan took 333 ns and handling the unmounted request took 2,250 ns in case 0. That includes 416 ns pinning. These durations include timer overhead. Each scope line reports ns for list and candidate lookup, row construction, matching, pinning, endpoint resolution and selection, then the overall unmounted request. Each following scan line reports ns for the initial name lookup. Cases 0 and 2 alternate. Logging occurs after the internal timestamps and changes overall frame timing. We use the uninstrumented build for whole-step measurements.
 
-For the two control runs use a disposable archive of Rune 3b5104333. Build controls.rs as in the [row benchmark procedure](../../README.md) with the Rain release dependencies. For the internal scopes only, run the following from the archive with `d` pointing at this directory. Rebuild Rune with `cargo build --offline --release -p rune` in the Rain workspace using the local archive for the dependency. Recompile controls.rs and capture its stderr.
-
-```sh
-p=crates/rune-runtime/src/runtime/virtual_list/selection_collect/request.rs
-python3 "$d/instrument.py" "$p" > "$p.new" && mv "$p.new" "$p"
-```
+The two control runs used a disposable archive of Rune 3b5104333, with the control probe built as in the [row benchmark method](../../README.md) against the Rain release dependencies. For the internal scopes only, timers were added to that archive's selection request code, Rune was rebuilt in release mode through a local path dependency, and the probe's stderr was captured.
 
 ## Release comparisons
 
-Use the [earlier procedure](../../latency/rows/README.md) and keep the same main and latest executables. For each experimental variant, use a separate archive of 3b5104333 and apply the indicated production files from the final Rune revision. Build the Rain app library against it with the release profile, then compile rows.rs against that build. Both intermediate builds isolate a single change.
+These follow the [earlier method](../../latency/rows/README.md) with the same main and latest executables. Each experimental variant used a separate archive of 3b5104333 with the indicated production files from the final Rune revision applied. The Rain app library was built against it with the release profile, and the row probe compiled against that build. Both intermediate builds isolate a single change.
 
 | Name | Rune source |
 |---|---|
@@ -42,11 +35,5 @@ Use the [earlier procedure](../../latency/rows/README.md) and keep the same main
 | tx | Only the 45cd49915 diff for el/tx/cold.rs and input/action/queue.rs |
 | combined | 45cd49915 with both changes |
 
-Place executables with the names above in one directory. Run the commands there. Each test includes each executable once per rotation, reversing alternate sets of rotations. Runs are serial. No warm-up samples are discarded. Main uses its own toolchain and older runtime. Release numbers capture CPU work only. Run count and metrics are in summary.txt. Each row lists the median of the within-process medians from five fresh lists per size. The raw columns are rotation, build name, list length, append µs, append requested bytes, selection µs, selection requested bytes.
+The executables ran from one directory in three tests: pin alone, tx alone, and pin, tx and combined together. Each test includes each executable once per rotation, reversing alternate sets of rotations. Runs are serial. No warm-up samples are discarded. Main uses its own toolchain and older runtime. Release numbers capture CPU work only. Each summary row lists the median of the within-process medians from five fresh lists per size. The raw columns are rotation, build name, list length, append µs, append requested bytes, selection µs, selection requested bytes.
 
-```sh
-python3 "$d/run.py" pin > "$d/pin.txt"
-python3 "$d/run.py" tx > "$d/tx.txt"
-python3 "$d/run.py" pin tx combined > "$d/combined.txt"
-python3 "$d/summarize.py" > "$d/summary.txt"
-```

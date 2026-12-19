@@ -4,53 +4,18 @@ Use the [previous benchmark method](../latency/README.md), including the same m.
 
 | Executable | Rain commit | Rune commit | Change |
 |---|---|---|---|
-| shield | 7887a99 | 3b5104333 | Previous release probe binary from 80fe355, before the documentation commit |
-| edge | 945bb57 | 3b5104333 | Reduce mounted rows and remount at the viewport boundary |
-| icons | 5c01211 | 3b5104333 | One less element per hover button |
-| borrowed | 53796f7 | 3b5104333 | Borrow the short key and labels |
-| integrated | 9414d46 | 45cd49915 | Pin both Rune changes |
+| shield | de8a9c8 | 3b5104333 | Previous release probe binary from bcaef70, before the documentation commit |
+| edge | 0f201c1 | 3b5104333 | Reduce mounted rows and remount at the viewport boundary |
+| icons | 5b46781 | 3b5104333 | One less element per hover button |
+| borrowed | ff0defe | 3b5104333 | Borrow the short key and labels |
+| integrated | e5c3995 | 45cd49915 | Pin both Rune changes |
 
 The button has the original 20 pt press width and full line height. Its 18 × 16 pt background and centered 12 pt glyph now share an element. The pixel probe renders the old and new pairs at both scales. Both RGBA buffers matched byte for byte, 3,200 bytes at 1× and 12,800 bytes at 2×. The coverage test checks the frame immediately after each move and reversal, including distances greater than a viewport.
 
-## Rebuild
+## Builds and runs
 
-From Rain's root on the benchmark Mac, with the pinned toolchains and dependencies cached, run the following. Use only a trusted locally compiled Metal meter. These are serial offscreen GPU timings. Frame completion includes CPU preparation and queue delay but excludes WindowServer and the physical display.
+Each executable in the table was built on the benchmark Mac from a clean archive of its commit, with the pinned toolchain, locked and offline, and with the timing tests appended to the app tests. A locally compiled Metal meter library supplied the GPU timestamps. The builds ran in three groups, each serially in rotation: stages (icons, edge, shield), keys (borrowed, icons, shield) and final (integrated, borrowed, shield, nine runs). These are serial offscreen GPU timings. Frame completion includes CPU preparation and queue delay but excludes WindowServer and the physical display.
 
-```sh
-set -eu
-d="$PWD/docs/review/design-mode"
-tmp=$(mktemp -d)
-export RAIN_METAL_METER="$tmp/libmeter.dylib"
-clang -fobjc-arc -O2 -dynamiclib -framework Metal -framework Foundation \
-  -framework QuartzCore -o "$RAIN_METAL_METER" "$d/latency/gpu/meter.m"
-for pair in shield:7887a99 edge:945bb57 icons:5c01211 borrowed:53796f7 integrated:9414d46; do
-    name=${pair%:*}
-    mkdir "$tmp/$name-src"
-    git archive "${pair#*:}" | tar -xf - -C "$tmp/$name-src"
-    (
-        cd "$tmp/$name-src"
-        app=crates/rain-app/src
-        cat "$d/feature.rs.txt" >> "$app/tests/design.rs"
-        sed s/audit_observer_cost/audit_secondary_cost/ "$d/extra.rs.txt" >> "$app/tests/design.rs"
-        cat "$d/pin.rs.txt" >> "$app/design/mod.rs"
-        cat "$d/latency/gpu/feat.rs" >> "$app/tests/design.rs"
-        cargo test --release --offline --locked -p rain-app --lib --no-run
-        cp target/release/deps/rain_app-???????????????? "$tmp/$name"
-    )
-done
-run_group() {
-    mkdir "$tmp/$1"
-    cd "$tmp/$1"
-    shift
-    for b in "$@"; do ln -s "../$b" "$b"; done
-    sh "$d/scroll/repeat.sh" "$@"
-    python3 "$d/scroll/tails.py" "$@"
-}
-run_group stages icons edge shield
-run_group keys borrowed icons shield
-RUNS=9 run_group final integrated borrowed shield
-```
+The CPU rows are medians computed from the serial CPU output, and the GPU summaries were computed per group over its three builds. The original runs reused a release dependency cache between builds and retained separate executables. Results exclude exploratory runs that overlapped compiler activity.
 
-Use summarize.py with cpu.txt to generate all CPU rows. For the two three-process groups run the GPU summary script inside the raw results directory with the three build names. The original runs reused a release dependency cache between builds and retained separate executables. Results exclude exploratory runs that overlapped compiler activity.
-
-The [selection controls](selection/README.md) measure each Rune optimization independently, including the transaction-only variant. Row lookup and append counters use counts.rs built against the combined Rune library.
+The [selection controls](selection/README.md) measure each Rune optimization independently, including the transaction-only variant. Row lookup and append counters came from a count probe built against the combined Rune library.
