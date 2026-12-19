@@ -277,9 +277,11 @@ impl<'l, S: 'static> Diagram<'l, S> {
                 .size(l.width * k, l.height * k)
                 .key(format!("{}-routes", self.key)),
         );
-        for r in l.routes.iter().filter(|r| r.id.interactive()) {
-            for (i, s) in hit_segments(&r.points).into_iter().enumerate() {
-                kids.push(self.wire_as(p.at(s), &r.id, format!("{}#{i}", r.id.key())));
+        if self.on_event.is_some() {
+            for r in l.routes.iter().filter(|r| r.id.interactive()) {
+                for (i, s) in hit_segments(&r.points).into_iter().enumerate() {
+                    kids.push(self.wire_as(p.at(s), &r.id, format!("{}#{i}", r.id.key())));
+                }
             }
         }
         for it in l

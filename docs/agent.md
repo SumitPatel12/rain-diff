@@ -165,7 +165,10 @@ and explain the mechanism in **Core logic** (about 30–60 words). Include an es
 in the paragraph it qualifies. Each section should make sense on its own. Use names and facts
 the reviewer can understand without a ticket or findings list. **Detailed** also shows the
 implementation steps, invariants, unchanged behavior, verification and sources. Older Briefs
-can still use their existing sections. See the [checkout example](../fixtures/brief/checkout.md).
+can still use their existing sections. The Overview embeds a readable graph view when one fits.
+A compact graph scope works well for this preview. Expand it into its Map tab, and use Back to
+Overview to return to the same reading position. Detailed links to other Map diagrams.
+See the [checkout example](../fixtures/brief/checkout.md).
 
 `tour` is optional (default: one step per `how[]` cite). Backticked `File.cs:27-31` in prose links
 to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved":0}`; 400

@@ -176,7 +176,7 @@ pub struct App {
     pub palette: PaletteState,
     pub find: Find,
     pub diagram: DiagramPage,
-    pub layouts: Vec<Option<Layout>>,
+    diagram_layouts: Vec<std::cell::OnceCell<Option<Layout>>>,
     /// The list pane; closed it draws as a rail.
     pub sidebar: PaneState,
     pub layout: LayoutState,
@@ -356,7 +356,7 @@ impl App {
             palette: PaletteState::default(),
             find: Find::default(),
             diagram: DiagramPage::default(),
-            layouts: Vec::new(),
+            diagram_layouts: Vec::new(),
             diff_width: f32::MAX,
             window_width: 0.0,
             window_height: 0.0,
@@ -496,10 +496,10 @@ impl App {
         }));
     }
 
-    /// Tags, notes' `why`, chapters and diagram layouts from the overview.
+    /// Rebuilds reading order metadata and resets cached graph layouts after an overview update.
     pub(crate) fn rebuild_overview_views(&mut self) {
         self.why.clear();
-        self.layouts.clear();
+        self.diagram_layouts.clear();
         if let Some(l) = &self.overview {
             for o in &l.document.reading_order {
                 for e in &o.review {
@@ -507,7 +507,7 @@ impl App {
                 }
             }
             self.chapters = rain_overview::chapters(&l.document, &self.keys, &self.tags);
-            self.layouts = l.targets.iter().map(|t| rain_diagram::render(&l.document.graph, t)).collect();
+            self.diagram_layouts.resize_with(l.targets.len(), Default::default);
             if let Some(d) = rain_overview::default_target(&l.document.graph, &l.targets)
                 && let Some(i) = l.targets.iter().position(|t| t == d)
             {
@@ -516,7 +516,12 @@ impl App {
         } else {
             self.chapters = Chapters::default();
         }
-        self.diagram.target = self.diagram.target.min(self.layouts.len().saturating_sub(1));
+        self.diagram.primary = self.diagram.target.min(self.diagram_layouts.len().saturating_sub(1));
+        self.diagram.target = if self.has_graph_target(self.diagram.primary) {
+            self.diagram.primary
+        } else {
+            (0..self.diagram_layouts.len()).find(|&i| self.has_graph_target(i)).unwrap_or(0)
+        };
         self.rebuild_map_lab();
     }
 
@@ -611,6 +616,12 @@ impl App {
                     self.brief.tab = t;
                 }
                 changed = true;
+            }
+            if !self.layout.is_open(Overlay::Map)
+                && let Some(y) = self.brief.map_return_scroll.take()
+                && self.reader_tab() == ReaderTab::Overview
+            {
+                tx.scroll_to_y("overview", y);
             }
             changed |= self.peek_tick(Instant::now());
             changed |= self.selection_poll(tx);

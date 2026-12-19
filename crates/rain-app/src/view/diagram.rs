@@ -13,7 +13,7 @@ use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, thread_card};
 use super::ui::{Activate, Ghost, outline, sr};
-use crate::app::{App, ComposeMode, MapTab, Overlay};
+use crate::app::{App, ComposeMode, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
 pub(super) const PANE_WIDTH: f32 = 300.0;
@@ -70,6 +70,101 @@ fn segments(
     seg
 }
 
+/// One readable, still graph in the Overview. Other diagrams open directly in their Map tabs.
+pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
+    let overview = s.overview.as_ref()?;
+    let tabs = s.map_tabs();
+    let width = super::overview::reading_width(s);
+    let primary = std::iter::once(MapTab::View(s.diagram.primary))
+        .chain(tabs.iter().copied().filter(|t| *t != MapTab::View(s.diagram.primary)))
+        .find_map(|tab| {
+            let MapTab::View(i) = tab else { return None };
+            let l = s.map_layout(i)?;
+            let scale = (width / l.width).min(420.0 / l.height).min(1.0);
+            let content = l.items.iter().any(|item| {
+                matches!(
+                    item.kind,
+                    rain_diagram::PlacedKind::Card | rain_diagram::PlacedKind::Participant | rain_diagram::PlacedKind::Table
+                )
+            });
+            (content && scale >= Zoom::READABLE).then_some((tab, l, scale))
+        });
+    let mut c = col().key("overview-diagrams").w_full().gap(10.0);
+    if let Some((tab, l, scale)) = primary {
+        let ink = s.seen_scheme.get().diagram();
+        c = c.child(
+            col()
+                .key("overview-primary-diagram")
+                .w_full()
+                .gap(6.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .items_center()
+                        .flex_wrap()
+                        .child(text(l.title.clone()).font(TYPE.h2).wrap().grow(1.0))
+                        .child(
+                            outline("expand-overview-diagram", "Expand in Map", None, 24.0, k)
+                                .on_activate(move |s: &mut App| s.expand_overview_diagram(tab)),
+                        ),
+                )
+                .child(
+                    col()
+                        .key("overview-diagram-preview")
+                        .w_full()
+                        .h(l.height * scale)
+                        .fill(ink.background)
+                        .cursor(Cursor::Pointer)
+                        .help("Expand in Map")
+                        .on_press(move |s: &mut App| s.expand_overview_diagram(tab))
+                        .child(
+                            Diagram::<App>::new(l)
+                                .style(ink)
+                                .key("overview-diagram")
+                                .zoom(Zoom::Custom(scale))
+                                .build(k),
+                        ),
+                ),
+        );
+    }
+    let mut shown = primary.is_some();
+    if s.brief.depth == OverviewDepth::Detailed {
+        let names = rain_overview::tab_names(&overview.targets);
+        let mut links = row().key("overview-more-diagrams").w_full().gap(6.0).flex_wrap();
+        let mut any = false;
+        for (i, tab) in tabs.into_iter().enumerate() {
+            if primary.is_some_and(|(preview, ..)| tab == preview) {
+                continue;
+            }
+            let title = match tab {
+                MapTab::Lab(i) => rain_lab::registry()[i].name(),
+                MapTab::View(i) => &names[i],
+            };
+            links = links.child(
+                outline(&format!("overview-map-tab-{i}"), title, None, 24.0, k)
+                    .help("Open in Map")
+                    .on_activate(move |s: &mut App| s.expand_overview_diagram(tab)),
+            );
+            any = true;
+        }
+        if any {
+            c = c.child(muted(if shown { "More diagrams" } else { "Diagrams" }, k)).child(links);
+            shown = true;
+        }
+    }
+    shown.then_some(c)
+}
+
+/// Return to the Overview when the Map was opened from an inline diagram or link.
+fn overview_return(s: &App, k: &Kit) -> Option<El> {
+    s.brief.map_return_scroll.map(|_| {
+        outline("map-overview-return", "Back to Overview", None, 24.0, k).on_activate(|s: &mut App| {
+            s.close_overlay(Overlay::Map);
+        })
+    })
+}
+
 /// The Map in the reader: its toolbar, the canvas with the node pane beside it, the legend.
 pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     let (surf, roles) = sr(k);
@@ -94,7 +189,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     if s.diagram.lab_on
         && let Some(stage) = lab::stage(s, Slot::Map, cx.is_reduced_motion(), &style, k, &surf, &roles)
     {
-        let header = row()
+        let mut header = row()
             .key("diagram-header")
             .w_full()
             .h(space::READER_TOOL)
@@ -117,6 +212,9 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
                     .fill(surf.hairline)
                     .a11y_hidden(),
             );
+        if let Some(back) = overview_return(s, k) {
+            header = header.child(back);
+        }
         return col()
             .key("overlay-map")
             .role("region")
@@ -143,7 +241,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
         })
     });
     let (w, h) = cx.layout("diagram-body").map_or((1100.0, 700.0), |r| (r[2], r[3]));
-    let base = s.layouts.get(s.diagram.target).and_then(Option::as_ref);
+    let base = s.map_layout(s.diagram.target);
     let stacked = base.filter(|_| w < STACK_WIDTH).and_then(|l| l.stacked());
     let mut header = row()
         .key("diagram-header")
@@ -164,6 +262,9 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
                 .scroll_edge_fade(24.0)
                 .child(tabs),
         );
+    if let Some(back) = overview_return(s, k) {
+        header = header.child(back);
+    }
     if let Some((_, hidden)) = &stacked {
         header = header.child(muted(format!("Lanes stacked · {hidden} link(s) hidden"), k).key("map-stacked"));
     }

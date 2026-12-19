@@ -86,6 +86,7 @@ pub struct BriefState {
     focus_at: Option<ReaderSpot>,
     pub show_not_covered: bool,
     pub depth: OverviewDepth,
+    pub map_return_scroll: Option<f32>,
     pub composer: Option<ArtifactDraft>,
     pub edit: TextEdit,
     pub facts: Facts,

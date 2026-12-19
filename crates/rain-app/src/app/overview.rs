@@ -79,7 +79,7 @@ pub struct PeekState {
 }
 
 impl PeekState {
-    fn scroll(&self) -> Option<f32> {
+    pub(super) fn scroll(&self) -> Option<f32> {
         Some(self.page_top? - self.body_top?)
     }
 
@@ -116,6 +116,7 @@ impl App {
 
     pub fn set_reader_tab(&mut self, tab: ReaderTab) {
         if self.reader_tab() != tab {
+            self.brief.map_return_scroll = None;
             self.close_peek();
         }
         // The Map takes the reader, so showing a tab or a file leaves it.

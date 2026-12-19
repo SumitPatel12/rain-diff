@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use rain_core::command::Command;
 use rain_core::keymap::{Chord, ChordKey};
-use rain_core::overview::{GraphFileRef, OverviewDiagrams};
-use rain_diagram::{DiagramEvent, ItemId, NodeMark, Zoom};
+use rain_core::overview::{GraphFileRef, GraphLens, OverviewDiagrams};
+use rain_diagram::{DiagramEvent, ItemId, Layout, NodeMark, Zoom};
 use rain_diffview::LineRef;
 use rain_lab::{Lab, Tick, motion::FRAME};
 use rune::Tx;
@@ -17,6 +17,7 @@ use super::layout::Overlay;
 
 pub struct DiagramPage {
     pub target: usize,
+    pub primary: usize,
     pub zoom: Zoom,
     pub hover: Option<ItemId>,
     /// The node the side pane shows and `c`/`?` comment on: set only by pressing a node.
@@ -40,6 +41,7 @@ impl Default for DiagramPage {
     fn default() -> DiagramPage {
         DiagramPage {
             target: 0,
+            primary: 0,
             zoom: Zoom::Fit,
             hover: None,
             selected: None,
@@ -62,14 +64,50 @@ pub enum MapTab {
 
 impl App {
     pub fn has_map(&self) -> bool {
-        !self.diagram.lab_styles.is_empty() || self.layouts.iter().any(Option::is_some)
+        !self.diagram.lab_styles.is_empty() || (0..self.diagram_layouts.len()).any(|i| self.has_graph_target(i))
+    }
+
+    /// Architecture and data-model targets always render. Data flow needs its named flow
+    /// or, for a view without one, at least one flow in the graph.
+    pub(super) fn has_graph_target(&self, i: usize) -> bool {
+        let Some(overview) = &self.overview else { return false };
+        let Some(target) = overview.targets.get(i) else { return false };
+        if target.lens != GraphLens::DataFlow {
+            return true;
+        }
+        let flows = &overview.document.graph.flows;
+        match target.flow.as_deref() {
+            Some(id) => flows.iter().any(|f| f.id == id),
+            None => !flows.is_empty(),
+        }
+    }
+
+    /// Graph layout, cached once per target and shared by the Overview and Map.
+    pub fn map_layout(&self, i: usize) -> Option<&Layout> {
+        let overview = self.overview.as_ref()?;
+        let target = overview.targets.get(i)?;
+        self.diagram_layouts
+            .get(i)?
+            .get_or_init(|| rain_diagram::render(&overview.document.graph, target))
+            .as_ref()
     }
 
     /// The Map's tabs in order: the animated diagrams, then the graph's views that draw.
     pub fn map_tabs(&self) -> Vec<MapTab> {
         let labs = self.diagram.lab_styles.iter().map(|&i| MapTab::Lab(i));
-        let views = (0..self.layouts.len()).filter(|&i| self.layouts[i].is_some()).map(MapTab::View);
+        let views = (0..self.diagram_layouts.len())
+            .filter(|&i| self.has_graph_target(i))
+            .map(MapTab::View);
         labs.chain(views).collect()
+    }
+
+    /// Opens a preview's own tab without losing the Overview scroll position.
+    pub fn expand_overview_diagram(&mut self, tab: MapTab) {
+        self.brief.map_return_scroll = self.brief.peek.scroll();
+        self.close_peek();
+        self.close_map_pane();
+        self.pick_map_tab(tab);
+        self.open_overlay(Overlay::Map);
     }
 
     pub fn map_tab(&self) -> MapTab {

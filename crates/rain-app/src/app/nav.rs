@@ -145,6 +145,7 @@ impl App {
             self.set_overview_depth(OverviewDepth::Detailed);
         }
         self.close_overlay(Overlay::Conversation);
+        self.brief.map_return_scroll = None;
         self.set_reader_tab(ReaderTab::Overview);
         self.focus_section(section);
         self.focused_thread = Some(t.id.clone());

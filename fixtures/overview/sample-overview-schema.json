@@ -291,6 +291,15 @@
         }
       },
       {
+        "id": "save-voucher",
+        "title": "Saving a voucher",
+        "lens": "architecture",
+        "scope": {
+          "kind": "selection",
+          "nodes": ["vouchers-controller", "voucher-service"]
+        }
+      },
+      {
         "id": "add-voucher-flow",
         "title": "Adding a voucher",
         "lens": "data-flow",

@@ -338,7 +338,15 @@ fn braces_step_through_the_map_views_and_the_tabs_take_the_keyboard() {
     typed(&mut rt, "}");
     assert!(rt.state.status.contains("m opens the Map"), "{}", rt.state.status);
     typed(&mut rt, "m");
-    let shown: Vec<usize> = (0..rt.state.layouts.len()).filter(|&i| rt.state.layouts[i].is_some()).collect();
+    let shown: Vec<_> = rt
+        .state
+        .map_tabs()
+        .into_iter()
+        .filter_map(|tab| match tab {
+            crate::app::MapTab::View(i) => Some(i),
+            crate::app::MapTab::Lab(_) => None,
+        })
+        .collect();
     assert!(shown.len() > 1, "the overview fixture has several views");
     assert_eq!(rt.state.diagram.target, shown[0]);
     typed(&mut rt, "}");
@@ -361,7 +369,7 @@ fn the_map_never_fits_its_titles_under_eleven_points() {
     let mut rt = sized_runtime(app(story(), true), (1440.0, 900.0));
     rt.update(|s, _| s.toggle_map());
     settle(&mut rt);
-    let l = rt.state.layouts[rt.state.diagram.target].clone().unwrap();
+    let l = rt.state.map_layout(rt.state.diagram.target).unwrap();
     let canvas = rt
         .elements()
         .into_iter()

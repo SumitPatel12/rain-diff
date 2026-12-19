@@ -1,6 +1,6 @@
 //! The Overview reader shows an opening Brief and a Detailed narrative from the same document.
-//! Sections keep their discussion anchors, cites open Peek or the diff.
-//! Story notes stand in when there is no Brief.
+//! Sections keep their discussion anchors, cites open Peek or the diff, and a graph preview
+//! opens its matching Map tab. Story notes stand in when there is no Brief.
 
 use rain_comments::{Composer, ThreadCard};
 use rain_core::brief::{BriefDoc, Cite};
@@ -19,7 +19,13 @@ pub(crate) const CITE_SCHEME: &str = "rain-cite:";
 /// Windows at least this wide put Facts and Map in a column beside the text.
 const SIDE_COLUMN_MIN: f32 = 1400.0;
 const READING_MAX: f32 = 680.0;
+const PAGE_PADDING: f32 = 64.0;
 const SIDE_W: f32 = 300.0;
+
+pub(super) fn reading_width(s: &App) -> f32 {
+    let side = if s.window_width >= SIDE_COLUMN_MIN { SIDE_W + 28.0 } else { 0.0 };
+    (s.diff_width - PAGE_PADDING - side).min(READING_MAX)
+}
 
 fn heading(t: impl Into<String>, style: TextStyle, k: &Kit) -> El {
     text(t.into()).font(style).color(k.c.text_base).wrap().role("heading")
@@ -80,6 +86,11 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
         Some(d) => sections(s, d, k),
         None => fallback(s, k),
     });
+    if doc.is_none()
+        && let Some(previews) = super::diagram::previews(s, k)
+    {
+        reading = reading.child(previews);
+    }
     if !wide {
         let mut cards = row()
             .key("overview-cards")
@@ -339,6 +350,9 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
                 .child(section(s, k, &sec.id, Some((title, true)), title, &sec.text, &sec.cites, None));
         }
     }
+    if detailed && let Some(previews) = super::diagram::previews(s, k) {
+        c = c.child(previews);
+    }
     if d.how.iter().any(|how| shown(&how.id)) {
         c = c.child(h("h2-how", Some("How it works")));
         for (i, how) in d.how.iter().enumerate().filter(|(_, how)| shown(&how.id)) {
@@ -394,6 +408,9 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
             &sec.cites,
             None,
         ));
+    }
+    if !detailed && let Some(previews) = super::diagram::previews(s, k) {
+        c = c.child(previews);
     }
     c
 }

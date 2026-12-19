@@ -102,6 +102,60 @@ fn legacy_brief_shows_existing_prose_and_reveals_a_hidden_discussion() {
 }
 
 #[test]
+fn the_shipped_review_has_an_inline_diagram_in_brief() {
+    let mut a = app(story(), true);
+    a.mutate(|session| {
+        session.brief = Some(story_brief());
+        session.bump_brief();
+    });
+    a.set_reader_tab(ReaderTab::Overview);
+    let mut rt = sized_runtime(a, (1920.0, 1080.0));
+    assert!(live(&rt, "overview-diagram-canvas"));
+    assert!(!live(&rt, "overview-more-diagrams"));
+    assert_eq!(super::counts::idle_counts(&mut rt, 10).commits, 0);
+    tap(&mut rt, "overview-diagram-preview");
+    assert!(live(&rt, "diagram-canvas"));
+    assert_eq!(rt.state.map_layout(rt.state.diagram.target).unwrap().title, "Saving a voucher");
+    press(&mut rt, rune::Key::Escape, Mods::default());
+    assert!(live(&rt, "overview-diagram-canvas"));
+}
+
+#[test]
+fn expanding_a_readable_overview_diagram_reuses_the_map_layout_and_restores_scroll() {
+    let mut a = app(story(), true);
+    a.mutate(|session| {
+        session.brief = Some(story_brief());
+        session.bump_brief();
+    });
+    let view = &mut a.overview.as_mut().unwrap().document.graph.views[0];
+    view.scope = rain_core::overview::GraphViewScope::Selection {
+        lanes: vec![],
+        nodes: vec!["voucher-service".into()],
+        edges: vec![],
+        flows: vec![],
+        tables: vec![],
+    };
+    a.rebuild_overview_views();
+    a.set_reader_tab(ReaderTab::Overview);
+    a.set_overview_depth(OverviewDepth::Detailed);
+    let mut rt = sized_runtime(a, (1600.0, 760.0));
+    let primary = rt.state.diagram.primary;
+    let l = rt.state.map_layout(primary).unwrap();
+    assert!(rect(&rt, "overview-diagram-canvas")[2] / l.width >= rain_diagram::Zoom::READABLE);
+    let layout = std::ptr::from_ref(l);
+    rt.update(|_, tx| tx.scroll_to_y("overview", 130.0));
+    settle(&mut rt);
+    let before = rect(&rt, "overview-body")[1];
+    tap(&mut rt, "expand-overview-diagram");
+    assert_eq!(rt.state.map_tab(), crate::app::MapTab::View(primary));
+    assert_eq!(layout, std::ptr::from_ref(rt.state.map_layout(primary).unwrap()));
+    assert!(live(&rt, "diagram-canvas"));
+    tap(&mut rt, "map-overview-return");
+    assert!(live(&rt, "overview-diagram-canvas"));
+    assert!((rect(&rt, "overview-body")[1] - before).abs() < 1.0);
+}
+
+#[test]
 fn story_notes_alone_open_the_overview_and_a_reload_keeps_the_tab() {
     let launch = Launch {
         session: "t".into(),
