@@ -97,13 +97,13 @@ pub struct TreeState {
     by_key: HashMap<String, u32>,
     matches: Vec<bool>,
     /// Per tag: files that pass every filter but the tag one (what the chip would show).
-    tag_counts: BTreeMap<FileTag, u32>,
+    tag_counts: [u32; FileTag::ALL.len()],
     /// Per repo index: files that pass every filter but the repo one.
     repo_counts: BTreeMap<u16, u32>,
     /// The repo roots in tree order: (repo index, shown name).
     repos: Vec<(u16, String)>,
     /// Per tag over all files: (viewed, total).
-    tag_progress: BTreeMap<FileTag, (u32, u32)>,
+    tag_progress: [(u32, u32); FileTag::ALL.len()],
     /// Per folder or repo node: (viewed, total) over the files the filter shows under it.
     folder_counts: HashMap<String, (u32, u32)>,
     progress: Progress,
@@ -176,8 +176,8 @@ impl TreeState {
             filter: TreeFilter::default(),
             filter_edit: TextEdit::default(),
             by_key,
-            tag_counts: BTreeMap::new(),
-            tag_progress: BTreeMap::new(),
+            tag_counts: Default::default(),
+            tag_progress: Default::default(),
             folder_counts: HashMap::new(),
             progress: Progress::default(),
             filtered: 0,
@@ -210,22 +210,20 @@ impl TreeState {
     fn refilter(&mut self) {
         let terms: Vec<String> = self.filter.text.split_whitespace().map(str::to_lowercase).collect();
         let f = &self.filter;
-        let mut counts: BTreeMap<FileTag, u32> = FileTag::ALL.iter().map(|&t| (t, 0)).collect();
-        let mut repo_counts: BTreeMap<u16, u32> = self.repos.iter().map(|&(r, _)| (r, 0)).collect();
+        self.tag_counts.fill(0);
+        self.repo_counts.values_mut().for_each(|count| *count = 0);
         for (i, e) in self.files.iter().enumerate() {
             let rest = (!f.unviewed_only || !e.viewed) && (!f.commented_only || e.comments > 0) && text_matches(e, &terms);
             let repo_ok = f.repos.is_empty() || f.repos.contains(&e.repo);
             let tag_ok = f.tags.is_empty() || f.tags.contains(&e.tag);
             if rest && repo_ok {
-                *counts.entry(e.tag).or_default() += 1;
+                self.tag_counts[e.tag as usize] += 1;
             }
             if rest && tag_ok {
-                *repo_counts.entry(e.repo).or_default() += 1;
+                *self.repo_counts.entry(e.repo).or_default() += 1;
             }
             self.matches[i] = rest && repo_ok && tag_ok;
         }
-        self.tag_counts = counts;
-        self.repo_counts = repo_counts;
         self.filtered += 1;
         if self.filter.is_empty() {
             self.model.clear_filter();
@@ -239,19 +237,15 @@ impl TreeState {
     /// Recounts progress, tag progress and folder checkbox counts from scratch.
     fn recount(&mut self) {
         let mut p = Progress::default();
-        let mut tags: BTreeMap<FileTag, (u32, u32)> = FileTag::ALL.iter().map(|&t| (t, (0, 0))).collect();
-        // Reused across recounts so a folder's id is allocated once; a zero reads as absent.
-        let mut folders = std::mem::take(&mut self.folder_counts);
+        self.tag_progress.fill((0, 0));
+        // Keep folder keys across recounts so each id is allocated only once.
+        let folders = &mut self.folder_counts;
         folders.values_mut().for_each(|c| *c = (0, 0));
         for (i, e) in self.files.iter().enumerate() {
             let v = u32::from(e.viewed);
             p.total += 1;
             p.viewed += v;
-            if e.tag == FileTag::MustReview {
-                p.must_total += 1;
-                p.must_viewed += v;
-            }
-            let t = tags.entry(e.tag).or_default();
+            let t = &mut self.tag_progress[e.tag as usize];
             t.0 += v;
             t.1 += 1;
             if self.matches[i] {
@@ -267,9 +261,8 @@ impl TreeState {
                 }
             }
         }
+        (p.must_viewed, p.must_total) = self.tag_progress(FileTag::MustReview);
         self.progress = p;
-        self.tag_progress = tags;
-        self.folder_counts = folders;
     }
 
     pub fn progress(&self) -> Progress {
@@ -278,7 +271,7 @@ impl TreeState {
 
     /// Files carrying `tag` that pass the rest of the filter: the chip's count.
     pub fn tag_count(&self, tag: FileTag) -> u32 {
-        self.tag_counts.get(&tag).copied().unwrap_or(0)
+        self.tag_counts[tag as usize]
     }
 
     /// Files of repo `repo` that pass the rest of the filter: the repo chip's count.
@@ -293,7 +286,7 @@ impl TreeState {
 
     /// (viewed, total) of every file carrying `tag`, whatever the filter.
     pub fn tag_progress(&self, tag: FileTag) -> (u32, u32) {
-        self.tag_progress.get(&tag).copied().unwrap_or((0, 0))
+        self.tag_progress[tag as usize]
     }
 
     /// (viewed, total) of the shown files under a folder or repo node.

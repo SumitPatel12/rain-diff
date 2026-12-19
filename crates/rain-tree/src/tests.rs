@@ -318,6 +318,9 @@ fn retagging_reapplies_the_filter() {
         ..TreeFilter::default()
     });
     t.set_tags(&tags(&[("server/README.md", FileTag::MustReview)]));
+    assert_eq!(t.tag_progress(FileTag::MustReview), (1, 1));
+    assert_eq!(t.tag_progress(FileTag::Skim), (0, 0));
+    assert_eq!(t.repo_count(1), 0);
     assert_eq!(t.shown_keys(), ["server/README.md"]);
     assert_eq!(
         t.file("server/src/Data/Migrations/20261101_AddVoucher.cs").unwrap().tag,
