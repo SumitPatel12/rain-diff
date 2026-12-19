@@ -87,23 +87,20 @@ pub fn budget_warnings(diagrams: &Value) -> Vec<String> {
     out
 }
 
-fn ids<'a>(v: &'a Value, list: &str, key: &str) -> Vec<(usize, &'a str)> {
-    v.get(list)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter_map(|(i, x)| Some((i, x.get(key)?.as_str()?)))
-        .collect()
-}
-
-fn unique<'a>(found: &[(String, &'a str)], what: &str, out: &mut Vec<Issue>) -> BTreeSet<&'a str> {
+fn unique_ids<'a, P>(
+    entries: impl IntoIterator<Item = (P, &'a Value)>,
+    what: &str,
+    path: impl Fn(P) -> String,
+    out: &mut Vec<Issue>,
+) -> BTreeSet<&'a str> {
     let mut seen = BTreeSet::new();
-    for (path, id) in found {
-        if !seen.insert(*id) {
+    for (position, entry) in entries {
+        if let Some(id) = entry.get("id").and_then(Value::as_str)
+            && !seen.insert(id)
+        {
             out.push(issue(
                 "DUPLICATE_ID",
-                path.clone(),
+                path(position),
                 format!("{what} id '{id}' is used more than once"),
             ));
         }
@@ -152,18 +149,14 @@ fn frames(doc: &Value) -> Vec<(String, &Value)> {
 /// Ids that must be unique and references that must land, per kind; the shape already passed.
 fn references(kind: &str, doc: &Value, at: &str, out: &mut Vec<Issue>) {
     let p = |rest: String| format!("{at}.{rest}");
+    let list_ids = |list: &str, what: &str, out: &mut Vec<Issue>| {
+        let entries = doc[list].as_array().into_iter().flatten().enumerate();
+        unique_ids(entries, what, |i| format!("{at}.{list}[{i}].id"), out)
+    };
     match kind {
         "tour" => {
-            let ents: Vec<(String, &str)> = ids(doc, "entities", "id")
-                .into_iter()
-                .map(|(i, id)| (p(format!("entities[{i}].id")), id))
-                .collect();
-            let ents = unique(&ents, "entity", out);
-            let paths: Vec<(String, &str)> = ids(doc, "paths", "id")
-                .into_iter()
-                .map(|(i, id)| (p(format!("paths[{i}].id")), id))
-                .collect();
-            unique(&paths, "path", out);
+            let ents = list_ids("entities", "entity", out);
+            list_ids("paths", "path", out);
             for (i, e) in doc["entities"].as_array().into_iter().flatten().enumerate() {
                 if let Some(parent) = e.get("parent").and_then(Value::as_str) {
                     known(&ents, parent, p(format!("entities[{i}].parent")), "entity", out);
@@ -195,11 +188,7 @@ fn references(kind: &str, doc: &Value, at: &str, out: &mut Vec<Issue>) {
             }
         }
         "flowchart" => {
-            let shapes: Vec<(String, &str)> = ids(doc, "shapes", "id")
-                .into_iter()
-                .map(|(i, id)| (p(format!("shapes[{i}].id")), id))
-                .collect();
-            let shapes = unique(&shapes, "shape", out);
+            let shapes = list_ids("shapes", "shape", out);
             for (i, b) in doc["beats"].as_array().into_iter().flatten().enumerate() {
                 for (j, a) in b["actions"].as_array().into_iter().flatten().enumerate() {
                     let target = a.get("target").and_then(Value::as_str).unwrap_or_default();
@@ -211,11 +200,7 @@ fn references(kind: &str, doc: &Value, at: &str, out: &mut Vec<Issue>) {
             }
         }
         "lineage" => {
-            let fields: Vec<(String, &str)> = ids(doc, "fields", "id")
-                .into_iter()
-                .map(|(i, id)| (p(format!("fields[{i}].id")), id))
-                .collect();
-            let fields = unique(&fields, "field", out);
+            let fields = list_ids("fields", "field", out);
             for (i, f) in doc.get("fields").and_then(Value::as_array).into_iter().flatten().enumerate() {
                 if let Some(r) = f.get("references").and_then(Value::as_str) {
                     known(&fields, r, p(format!("fields[{i}].references")), "field", out);
@@ -241,11 +226,7 @@ fn references(kind: &str, doc: &Value, at: &str, out: &mut Vec<Issue>) {
                     "an icicle needs calls or at least one profile",
                 ));
             }
-            let found: Vec<(String, &str)> = all
-                .iter()
-                .filter_map(|(path, f)| Some((p(format!("{path}.id")), f.get("id")?.as_str()?)))
-                .collect();
-            unique(&found, "frame", out);
+            unique_ids(all, "frame", |path| format!("{at}.{path}.id"), out);
         }
         _ => {}
     }
@@ -287,6 +268,31 @@ mod tests {
         ] {
             assert!(got.iter().any(|(c, p)| c == want.0 && p == want.1), "{want:?} in {got:?}");
         }
+    }
+
+    #[test]
+    fn duplicate_ids_name_the_later_entry_in_validation_order() {
+        let mut d = samples();
+        for (kind, list) in [
+            ("tour", "entities"),
+            ("tour", "paths"),
+            ("flowchart", "shapes"),
+            ("lineage", "fields"),
+        ] {
+            let entries = d[kind][list].as_array_mut().unwrap();
+            entries.insert(1, entries[0].clone());
+        }
+        let issues = check(&d);
+        assert!(issues.iter().all(|i| i.code == "DUPLICATE_ID"));
+        assert_eq!(
+            issues.iter().map(|i| i.path.as_str()).collect::<Vec<_>>(),
+            [
+                "diagrams.tour.entities[1].id",
+                "diagrams.tour.paths[1].id",
+                "diagrams.flowchart.shapes[1].id",
+                "diagrams.lineage.fields[1].id",
+            ]
+        );
     }
 
     #[test]
