@@ -97,15 +97,19 @@ fn entry(mut v: Value) -> Result<CommentImport, String> {
         }
     }
     let mut imp: CommentImport = serde_json::from_value(v).map_err(|e| format!("Invalid comment import: {e}"))?;
-    let b = body_mut(&mut imp);
-    b.body = b.body.trim().to_owned();
+    trimmed_body(&mut imp);
     Ok(imp)
 }
 
-fn body_mut(i: &mut CommentImport) -> &mut ImportBody {
-    match i {
+fn trimmed_body(import: &mut CommentImport) -> &mut ImportBody {
+    let fields = match import {
         CommentImport::Thread(b) | CommentImport::Reply(b) => b,
+    };
+    let trimmed = fields.body.trim();
+    if trimmed.len() != fields.body.len() {
+        fields.body = trimmed.to_owned();
     }
+    fields
 }
 
 /// The thread dedupe key difit launch scripts use:`file|side|line-or-start-end|body`,
@@ -132,13 +136,9 @@ fn position_key(a: &Anchor) -> String {
     }
 }
 
-fn same_position(a: &Anchor, b: &Anchor) -> bool {
-    position_key(a) == position_key(b)
-}
-
 /// The thread sits at `path`/`anchor` now, or was posted there before its code moved.
 fn at_position(t: &Thread, path: &str, anchor: &Anchor) -> bool {
-    t.file_path == path && (same_position(&t.anchor, anchor) || t.original.as_ref().is_some_and(|o| same_position(o, anchor)))
+    t.file_path == path && (&t.anchor == anchor || t.original.as_ref() == Some(anchor))
 }
 
 fn author_of(a: Option<&str>) -> &str {
@@ -157,17 +157,17 @@ fn message_matches(m: &Message, b: &ImportBody) -> bool {
 }
 
 /// Appends `b` to `t` unless `t` already holds it; whether it did.
-fn append_reply(t: &mut Thread, b: &ImportBody, created: String, updated: String) -> bool {
+fn append_reply(t: &mut Thread, b: &mut ImportBody, created: String, updated: String) -> bool {
     if t.messages.iter().any(|m| message_matches(m, b)) {
         return false;
     }
     t.updated_at = max_ts(&t.updated_at, &updated);
-    let id = b.id.clone().unwrap_or_else(new_id);
+    let id = b.id.take().unwrap_or_else(new_id);
     record_answer(t, &id, b.author.as_deref(), &created);
     t.messages.push(Message {
         id,
-        body: b.body.clone(),
-        author: b.author.clone(),
+        body: std::mem::take(&mut b.body),
+        author: b.author.take(),
         created_at: created,
         updated_at: updated,
     });
@@ -225,15 +225,11 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
     let mut changed = false;
     let sole = sole_repo(s).map(str::to_owned);
     for mut imp in imports {
-        let now = now_iso();
         let is_thread = matches!(imp, CommentImport::Thread(_));
-        let b = body_mut(&mut imp);
-        b.body = b.body.trim().to_owned();
-        let named = Some(b.repo.as_deref().unwrap_or(repo)).filter(|r| !r.is_empty());
-        let (places, fallback) = places(s, named, &b.file_path);
-        let created = b.created_at.clone().unwrap_or(now);
-        let updated = b.updated_at.clone().unwrap_or_else(|| created.clone());
-        if !is_thread && let Some(id) = b.thread_id.clone() {
+        let b = trimmed_body(&mut imp);
+        let created = b.created_at.clone().unwrap_or_else(now_iso);
+        let updated = b.updated_at.take().unwrap_or_else(|| created.clone());
+        if !is_thread && let Some(id) = b.thread_id.as_deref() {
             let Some(t) = s.threads.iter_mut().find(|t| t.id == id) else {
                 warnings.push(format!("No thread with id {id}."));
                 continue;
@@ -241,6 +237,8 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
             changed |= append_reply(t, b, created, updated);
             continue;
         }
+        let named = Some(b.repo.as_deref().unwrap_or(repo)).filter(|r| !r.is_empty());
+        let (mut places, fallback) = places(s, named, &b.file_path);
         let Some(anchor) = b.anchor else {
             warnings.push(format!(
                 "Skipped comment import for {} because it has no position.",
@@ -270,11 +268,10 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
                     })
                 })
                 .unwrap_or(fallback);
-            let (repo, file_path) = places[place].clone();
-            b.file_path = file_path;
-            let id = b.id.clone().unwrap_or_else(new_id);
-            let target = b.target.clone().or_else(|| target_from_path(&b.file_path));
-            let mut snapshot = b.code_snapshot.clone();
+            let (repo, file_path) = places.swap_remove(place);
+            let id = b.id.take().unwrap_or_else(new_id);
+            let target = b.target.take().or_else(|| target_from_path(&file_path));
+            let mut snapshot = b.code_snapshot.take();
             if let Some(t) = &target
                 && snapshot.is_none()
             {
@@ -284,24 +281,20 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
                 && snapshot.is_none()
                 && target.as_ref().is_none_or(|t| t.kind == TargetKind::Line)
             {
-                snapshot = if probe.is_some() {
-                    probed
-                } else {
-                    get(&repo, &b.file_path, &anchor)
-                };
+                snapshot = if probe.is_some() { probed } else { get(&repo, &file_path, &anchor) };
             }
             let asks = b.kind == Some(ThreadKind::Question) && b.author.as_deref().is_none_or(|a| a.trim().is_empty());
             s.threads.push(Thread {
                 id: id.clone(),
-                file_path: b.file_path.clone(),
+                file_path,
                 created_at: created.clone(),
                 updated_at: updated.clone(),
                 anchor,
                 code_snapshot: snapshot,
                 messages: vec![Message {
                     id,
-                    body: b.body.clone(),
-                    author: b.author.clone(),
+                    body: std::mem::take(&mut b.body),
+                    author: b.author.take(),
                     created_at: created,
                     updated_at: updated,
                 }],
@@ -310,7 +303,7 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
                 blocking: b.blocking,
                 state: b.state.unwrap_or_default(),
                 target,
-                answer: b.answer.clone().or_else(|| asks.then(Answer::default)),
+                answer: b.answer.take().or_else(|| asks.then(Answer::default)),
                 ..Thread::default()
             });
             changed = true;
@@ -366,7 +359,7 @@ fn threads_match(a: &Thread, b: &Thread) -> bool {
     if a.id == b.id {
         return true;
     }
-    if a.repo != b.repo || a.file_path != b.file_path || !same_position(&a.anchor, &b.anchor) {
+    if a.repo != b.repo || a.file_path != b.file_path || a.anchor != b.anchor {
         return false;
     }
     match (a.messages.first(), b.messages.first()) {
