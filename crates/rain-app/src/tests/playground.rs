@@ -3,10 +3,6 @@ use rune::{Key, Mods};
 
 use super::*;
 
-fn lineage() -> usize {
-    style("lineage")
-}
-
 #[test]
 fn the_command_opens_the_page_and_escape_closes_it() {
     let mut rt = runtime(app(story(), true));
@@ -109,7 +105,7 @@ fn picking_a_style_switches_the_canvas() {
 fn playing_moves_values_without_new_views_and_a_paused_page_does_no_work() {
     let mut a = app(story(), true);
     a.open_playground();
-    a.pick_style(lineage());
+    a.pick_style(style("lineage"));
     let mut rt = runtime(a);
     let rig = rt.state.playground.lab.rig().expect("built by the view");
     let published = rig.publishes();
@@ -205,7 +201,7 @@ fn the_step_buttons_and_reduced_motion_land_on_steps() {
     let mut rt = runtime(app(story(), true));
     rt.update(|s, _| {
         s.open_playground();
-        s.pick_style(lineage());
+        s.pick_style(style("lineage"));
     });
     settle(&mut rt);
     rt.set_system_reduced_motion(true);
@@ -230,10 +226,6 @@ fn the_step_buttons_and_reduced_motion_land_on_steps() {
     click(&mut rt, "playground-back");
     assert_eq!(rt.state.playground.lab.step().map(|(i, _)| i), Some(last - 1));
     assert!(rt.find("playground-step").is_some());
-}
-
-fn style(id: &str) -> usize {
-    rain_lab::registry().iter().position(|s| s.id() == id).unwrap()
 }
 
 #[test]
@@ -382,16 +374,6 @@ fn a_whole_play_rebuilds_only_at_the_end_and_a_paused_page_asks_for_no_frames() 
     }
 }
 
-fn ms(t: std::time::Instant) -> f64 {
-    t.elapsed().as_secs_f64() * 1e3
-}
-
-/// The `p` quantile (0 to 1) of `v`.
-fn quantile(v: &mut [f64], p: f64) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v.get(((v.len().max(1) - 1) as f64 * p).round() as usize).copied().unwrap_or(0.0)
-}
-
 /// Per style at 1440 × 900: the frames that open it and that lay it out again for a new size,
 /// a frame while it plays and while it is paused, its allocations and its elements.
 /// `cargo test -p rain-app --release playground_timings -- --ignored --nocapture`.
@@ -479,13 +461,11 @@ fn playground_timings() {
         }
         assert_eq!(rig.publishes(), published, "{name}: paused, nothing published");
         assert_eq!(rt.stats.commits, commits, "{name}: paused, nothing rebuilt");
+        let (play_median, play_p95) = quantiles(&mut play);
+        let (idle_median, idle_p95) = quantiles(&mut idle);
         println!(
-            "| {name} | {open:.1} | {:.1} | {:.2} / {:.2} | {:.3} / {:.3} | {:.0} / {:.0} | {rebuilds} in {frames} frames | {elements} | {to_rest} frames, then {wanted} of 240 | {:?} |",
-            quantile(&mut resize, 0.5),
-            quantile(&mut play.clone(), 0.5),
-            quantile(&mut play, 0.95),
-            quantile(&mut idle.clone(), 0.5),
-            quantile(&mut idle, 0.95),
+            "| {name} | {open:.1} | {:.1} | {play_median:.2} / {play_p95:.2} | {idle_median:.3} / {idle_p95:.3} | {:.0} / {:.0} | {rebuilds} in {frames} frames | {elements} | {to_rest} frames, then {wanted} of 240 | {:?} |",
+            quantiles(&mut resize).0,
             play_allocs as f64 / frames as f64,
             idle_allocs as f64 / 240.0,
             rt.wake_deadline(),
@@ -499,9 +479,6 @@ fn playground_timings() {
         rt.frame(1.0 / 60.0);
         idle.push(ms(t));
     }
-    println!(
-        "| (diff screen, no playground) | | | | {:.3} / {:.3} | | | | |",
-        quantile(&mut idle.clone(), 0.5),
-        quantile(&mut idle, 0.95)
-    );
+    let (median, p95) = quantiles(&mut idle);
+    println!("| (diff screen, no playground) | | | | {median:.3} / {p95:.3} | | | | |");
 }

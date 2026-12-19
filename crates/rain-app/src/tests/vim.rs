@@ -438,11 +438,6 @@ fn long_lines_scroll_sideways_only_as_far_as_the_block_needs() {
     assert_eq!(rt.state.active().scroll_offset_x(), 0.0, "0 goes back to the start");
 }
 
-fn pct(v: &mut [f64], p: f64) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v[((v.len() as f64 - 1.0) * p).round() as usize]
-}
-
 fn hold(rt: &mut Runtime<App>, key: &str, n: usize) -> (f64, f64, u64) {
     let commits = rune::commit_generation();
     let mut times = Vec::with_capacity(n);
@@ -453,10 +448,11 @@ fn hold(rt: &mut Runtime<App>, key: &str, n: usize) -> (f64, f64, u64) {
             mods: Mods::default(),
         });
         rt.frame(1.0 / 60.0);
-        times.push(t.elapsed().as_secs_f64() * 1e3);
+        times.push(ms(t));
     }
     let commits = rune::commit_generation() - commits;
-    (pct(&mut times.clone(), 0.5), pct(&mut times, 0.95), commits)
+    let (median, p95) = quantiles(&mut times);
+    (median, p95, commits)
 }
 
 /// A patch adding one `n`-line file whose lines are 40 to 120 columns of code.

@@ -87,6 +87,22 @@ pub(crate) fn allocations() -> u64 {
     ALLOCS.with(Cell::get)
 }
 
+fn ms(start: std::time::Instant) -> f64 {
+    start.elapsed().as_secs_f64() * 1e3
+}
+
+/// The median and 95th percentile of a timing sample.
+fn quantiles(times: &mut [f64]) -> (f64, f64) {
+    times.sort_by(f64::total_cmp);
+    let last = times.len().saturating_sub(1) as f64;
+    let at = |p: f64| times.get((last * p).round() as usize).copied().unwrap_or(0.0);
+    (at(0.5), at(0.95))
+}
+
+fn style(id: &str) -> usize {
+    rain_lab::registry().iter().position(|s| s.id() == id).unwrap()
+}
+
 pub(crate) fn workspace(p: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(p)
 }

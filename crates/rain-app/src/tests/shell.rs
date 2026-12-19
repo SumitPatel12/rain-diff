@@ -722,34 +722,34 @@ fn xl_launch_to_first_frame() {
     a.settings.layout = ViewLayout::Unified;
     let data = load::load(&launch, &a.shared, &|_| {}).expect("xl loads");
     let lines: u64 = data.files.iter().map(|f| f.lines.len() as u64).sum();
-    let load_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let load_ms = ms(t0);
     let t1 = Instant::now();
     a.install(data);
-    let install_ms = t1.elapsed().as_secs_f64() * 1e3;
+    let install_ms = ms(t1);
     let mut rt = Runtime::new(a, view, (1920.0, 1080.0), Env::new(true, 1.0));
     rt.on_key = Some(on_key);
     rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
     rt.frame(0.0);
-    let data_to_frame = t1.elapsed().as_secs_f64() * 1e3;
-    let launch_to_frame = t0.elapsed().as_secs_f64() * 1e3;
+    let data_to_frame = ms(t1);
+    let launch_to_frame = ms(t0);
     let t2 = Instant::now();
     rt.state.settings.layout = ViewLayout::Split;
     rt.state.apply_split();
     rt.frame(1.0 / 60.0);
-    let split_ms = t2.elapsed().as_secs_f64() * 1e3;
+    let split_ms = ms(t2);
     let t3 = Instant::now();
     let last = rt.state.keys.len() - 1;
     rt.update(|s, tx| s.goto_file(last, tx));
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
-    let jump_ms = t3.elapsed().as_secs_f64() * 1e3;
+    let jump_ms = ms(t3);
     let t4 = Instant::now();
     rt.key(KeyEvent {
         key: Key::Text(" ".into()),
         mods: Mods::default(),
     });
     rt.frame(1.0 / 60.0);
-    let space_ms = t4.elapsed().as_secs_f64() * 1e3;
+    let space_ms = ms(t4);
     let landed = rt.state.current().unwrap_or(0);
     println!(
         "Space landed on {} ({} lines, collapsed {}), rows {}",
