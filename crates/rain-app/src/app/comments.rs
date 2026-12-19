@@ -3,7 +3,6 @@
 
 use rain_comments::ui::mentions_claude;
 use rain_comments::{CardAction, ComposerMode, ops};
-use rain_core::diff::Side;
 use rain_core::{Anchor, AnchorState, Disposition, EventKind, TargetKind, Thread, ThreadKind};
 use rain_diffview::{Annotation, LineRange, LineRef, SCROLL_KEY};
 use rune::{TextEdit, Tx};
@@ -24,7 +23,7 @@ impl App {
         }
         for t in &self.mirror.threads {
             let Some(f) = self.file_of_thread(t) else { continue };
-            if self.tour_hides(&t.id) {
+            if self.tour.hidden.contains(&t.id) {
                 continue;
             }
             let shown = self.diff.files().get(f).is_some_and(|file| {
@@ -737,13 +736,4 @@ impl App {
 /// A line thread still on its own line: neither outdated nor orphaned, nor about the whole file.
 fn on_its_line(t: &Thread) -> bool {
     matches!(t.placement(), AnchorState::Placed | AnchorState::Moved) && t.target_kind() == TargetKind::Line
-}
-
-/// The side an overview reference's `revision` points at.
-pub(crate) fn revision_side(r: Option<rain_core::overview::GraphRevision>) -> Side {
-    if r == Some(rain_core::overview::GraphRevision::Base) {
-        Side::Old
-    } else {
-        Side::New
-    }
 }

@@ -349,7 +349,12 @@ fn narrow_windows_read_split_as_unified() {
 
 #[test]
 fn m_opens_the_map_overlay_and_a_node_press_jumps_to_its_file() {
-    let mut rt = runtime(app(story(), true));
+    let mut a = app(story(), true);
+    let nodes = &mut a.overview.as_mut().unwrap().document.graph.nodes;
+    let service = nodes.iter_mut().find(|n| n.id == "voucher-service").unwrap();
+    service.files[0].revision = Some(rain_core::overview::GraphRevision::Base);
+    service.files[0].start_line = Some(26);
+    let mut rt = runtime(a);
     rt.update(|s, _| s.menus.more = true);
     settle(&mut rt);
     let map = rt
@@ -374,6 +379,7 @@ fn m_opens_the_map_overlay_and_a_node_press_jumps_to_its_file() {
     settle(&mut rt);
     assert!(!rt.state.layout.is_open(Overlay::Map));
     assert_eq!(rt.state.current_key().as_deref(), Some("server/src/Services/VoucherService.cs"));
+    assert_eq!(rt.state.active().cursor().unwrap().1, LineRef::new(Side::Old, 26));
 }
 #[test]
 fn threads_imported_elsewhere_show_up_without_losing_the_place() {

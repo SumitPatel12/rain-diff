@@ -367,11 +367,6 @@ impl App {
         self.tour.my_pass_first && !self.tour.revealed.contains(&i)
     }
 
-    /// Whether the reader leaves thread `id` out: its tour step's findings are hidden.
-    pub(crate) fn tour_hides(&self, id: &str) -> bool {
-        self.tour.hidden.contains(id)
-    }
-
     fn refresh_hidden(&mut self) {
         let hidden: BTreeSet<String> =
             if self.tour_open() && self.tour.stage == TourStage::Step && self.tour_findings_hidden(self.tour.step) {
