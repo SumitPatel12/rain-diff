@@ -42,7 +42,8 @@ section{padding:46px 0;border-bottom:1px solid var(--line)}.kicker,small,code,pr
 <p>Merge syntax and word highlights in order and skip empty gutter elements. Both saved allocations. The visible gap at p95 stayed at <strong>25 ms</strong> across all six windowed scroll builds.</p>
 <p>Keep the <a href="#long">25% row margin</a> and default Metal buffering. Drawing more rows reduced rebuilds but increased CPU time. Two drawables raised request latency at p95.</p></article>
 </div>
-<p class="hint"><strong>Read each result against its own baseline.</strong> The parser study compared <code>cf52adf</code> with <code>ca422e8</code>. The offscreen study compared <code>130c51f</code> with <code>f2a12f9</code>. The desktop study compared <code>ab949b2</code> with <code>b3d90d3</code>. Each later baseline includes the earlier work. The studies measure different workloads and endpoints, so their gains cannot be added.</p>
+<p class="hint"><strong>Read each result against its own baseline.</strong> The parser study compared <code>2499f22</code> with <code>6f125a2</code>. The offscreen study compared <code>9728169</code> with <code>a7f388d</code>. The desktop study compared <code>a441ccc</code> with <code>ab92946</code>. Each later baseline includes the earlier work. The studies measure different workloads and endpoints, so their gains cannot be added.</p>
+<p class="hint"><strong>The commit ids were refreshed after a rebase.</strong> The measurements were taken before this branch was rebased onto the current Design Mode history and Rune <code>341dce2</code>. The ids on this page and in the lab scripts name the rebased equivalents. The parser study is unaffected: both commits hold the same <code>rain-git</code> sources as the ones measured. The offscreen and desktop studies were measured with Rune <code>6fa6274</code>, so rerunning their scripts now builds a newer Rune and can give different numbers.</p>
 <details><summary>What remains unproven?</summary>
 <p>The desktop trials used warm caches, one Mac and scripted wheel input. Cold starts, physical trackpad gestures and other platforms remain unmeasured. The next useful traces would isolate the largest file’s patch generation and compare row commits with display refresh during short bursts. The <a href="index.html#verify">verification guide</a> lists the regression checks for each subsystem.</p>
 </details>
@@ -83,7 +84,7 @@ section{padding:46px 0;border-bottom:1px solid var(--line)}.kicker,small,code,pr
 <article class="card"><h3>Next bottleneck</h3><p>The visible patch now finishes last on XL. Profile the largest file separately before changing the eight-way split. For scrolling, the next test should align input with display refresh and measure sustained bursts. The current driver caps its rate and waits for each input to be consumed.</p></article>
 </div>
 <details><summary>Window test method, checks and reproduction</summary>
-<ol><li>We built eight optimized <code>quick</code> executables from <code>ab949b2</code> and selected experiment files from <code>b3d90d3</code>. Each binary ran once to warm the caches before the measured blocks. Each timed launch started a fresh process with an isolated data directory, default settings and a clean session, using the generated Git repositories at <code>HEAD^</code> and <code>HEAD</code>. Disk caches stayed warm.</li>
+<ol><li>We built eight optimized <code>quick</code> executables from <code>a441ccc</code> and selected experiment files from <code>ab92946</code>. Each binary ran once to warm the caches before the measured blocks. Each timed launch started a fresh process with an isolated data directory, default settings and a clean session, using the generated Git repositories at <code>HEAD^</code> and <code>HEAD</code>. Disk caches stayed warm.</li>
 <li>Five shuffled blocks covered eight XL builds and five L builds, for 65 measured launches. We compared ordered file keys, content hashes, tag fingerprints, file and line counts, window dimensions and largest file index within each size. The analysis checks these signatures before reporting results.</li>
 <li>Thirty XL launches expanded the largest file. Each drove 130 wheel steps through Rune, moving 7,800 points. We excluded the first ten steps of each run. The driver requests one step at a time and waits for consumption before posting the next. This exercises the real window and renderer with scripted input. It excludes hardware and macOS input delivery, and cannot model every trackpad gesture or sustained overload.</li>
 <li>Each Metal drawable gets a sequence number and the current review or scroll marker at submission. We match the earliest positive <code>presentedTime</code> for each marker. Zero and absent presentations do not count as displayed. GPU times refer to the presenting command buffer. The interval from GPU completion to display includes scheduling and refresh waits. These timestamps cannot measure physical pixel response or verify every displayed pixel.</li>
@@ -107,7 +108,7 @@ python3 scripts/window-lab/summary.py docs/architecture/window.json.gz</pre>
 <div><small>Peak process memory</small><b>205.8 MiB</b><span class="quiet">from 223.0 MiB · 7.7% less</span></div>
 <div><small>Find “e” through submission</small><b>5.23 ms</b><span class="quiet">from 6.06 ms · 13.8% less</span></div>
 </div>
-<small>XL review · all five changes together · compared with 130c51f, which already includes the optimized parser.</small>
+<small>XL review · all five changes together · compared with 9728169, which already includes the optimized parser.</small>
 <p id="caveat"><strong>Scrolling was the exception.</strong> The typical frame stayed near 1.25 ms. In the 100-step test the slower frames took 3.12 ms instead of 2.95 ms, even though Rain made fewer allocations. <a href="#long">See the longer scroll test.</a></p>
 </section>
 <section id="compare">
@@ -216,7 +217,7 @@ for bin in target/review-lab/*.long
 do
   "$bin" tests::counts::wheel_frames tests::ruler::wheel --test-threads=1 --nocapture
 done</pre>
-<p>The build script exports 130c51f and applies selected source files from cebf3e6 and f2a12f9. Only the early-fold hunks are applied for the folds-only run. All variants use the same probe. Each JSON summary entry holds median, minimum, maximum and number of paired wins. A fresh measurement is independent of this report’s frozen data.</p>
+<p>The build script exports 9728169 and applies selected source files from ad2de06 and a7f388d. Only the early-fold hunks are applied for the folds-only run. All variants use the same probe. Each JSON summary entry holds median, minimum, maximum and number of paired wins. A fresh measurement is independent of this report’s frozen data.</p>
 <p><a href="reviews.jsonl">Raw measurements</a> · <a href="../../scripts/review-lab/probe.rs">Rust probe</a> · <a href="../../scripts/review-lab/build.py">Build matrix</a> · <a href="../../scripts/review-lab/measure.py">Runner</a> · <a href="../../scripts/review-lab/summarize.py">Summary code</a></p>
 </details>
 </section>

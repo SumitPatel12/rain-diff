@@ -5,7 +5,7 @@ root = Path.cwd()
 lab = root / "target/window-lab"
 src = lab / "src"
 rune = lab / "rune"
-base = 'ab949b2'
+base = 'a441ccc'
 def export(repo, rev, dest):
     dest.mkdir(parents=True, exist_ok=True)
     with subprocess.Popen(['git','-C',repo,'archive',rev], stdout=subprocess.PIPE) as p:
@@ -13,15 +13,15 @@ def export(repo, rev, dest):
         assert p.wait()==0
 
 if not rune.exists():
-    dep = next((Path.home()/'.cargo/git/checkouts').glob('rune-*/6fa6274'))
-    export(dep,'6fa6274',rune)
+    dep = next((Path.home()/'.cargo/git/checkouts').glob('rune-*/341dce2'))
+    export(dep,'341dce2',rune)
 if not src.exists():
     export(root,base,src)
     cargo = src/'Cargo.toml'
     data = cargo.read_text()
     for name in ['rune','rune-kit','rune-mermaid']:
         prefix = name+' = { '
-        data = data.replace(prefix+'git = "https://github.com/SumitPatel12/rune", rev = "6fa6274a7d34e6381cbcfd89df485c6bb685bf68"',prefix+f'path = "{rune}/crates/{name}"')
+        data = data.replace(prefix+'git = "https://github.com/SumitPatel12/rune", rev = "341dce2b792e7a64b9d7cda644ce64ca1907a8a9"',prefix+f'path = "{rune}/crates/{name}"')
     cargo.write_text(data)
 def build(name):
     target = lab/'cargo'

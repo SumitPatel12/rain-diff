@@ -9,7 +9,7 @@
 <script defer src="guide.js"></script>
 </head>
 <body>
-<header><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 2 2 12M13 2 6 20M20 2 13 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg><b>Rain</b> / Engineering guide <small>0.1.3 · cf52adf → e0d8864</small></header>
+<header><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 2 2 12M13 2 6 20M20 2 13 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg><b>Rain</b> / Engineering guide <small>0.1.3 · aa568c8 → 38ee6e8</small></header>
 <div class="shell">
 <nav aria-label="Chapters">
 <small>System</small>
@@ -41,7 +41,7 @@
 <h3>Where changes belong</h3>
 <p>The executable delegates to <code>rain-cli</code>. That crate wires the server and desktop together. Neither depends on the other. Their common contracts sit in <code>rain-core</code>. The table shows normal internal Cargo dependencies, with the rain- prefix omitted except for the executable.</p>
 <div class="scroll"><table><thead><tr><th>Package</th><th>Responsibility</th><th>Uses</th></tr></thead><tbody id="crates"></tbody></table></div>
-<p>Rune and rune-kit come from the pinned fork at <code>6fa6274</code>. The diff view descends from rune-kit’s diff component and now uses Rain’s compact model. A change to Rune can change allocation counts, selection reuse or Metal submission time without touching Rain. Keep the pin fixed when comparing application changes.</p>
+<p>Rune and rune-kit come from the pinned fork at <code>341dce2</code>. The diff view descends from rune-kit’s diff component and now uses Rain’s compact model. A change to Rune can change allocation counts, selection reuse or Metal submission time without touching Rain. Keep the pin fixed when comparing application changes.</p>
 <p class="sources"><a href="../../Cargo.toml">Workspace manifest</a><a href="../../crates/rain-diffview/VENDORED.md">Diff provenance</a><a href="../review/2026-12-design-mode.md">Runtime measurements</a></p>
 </section>
 <section id="load">
@@ -78,7 +78,7 @@
 <tr><td>Whole text</td><td>The default load folds files above 20,000 lines, generated files above 2,000, or files wider than 10,000 display columns. Context expansion can fetch old and new blobs on demand, using the old path for a rename. Expand-all uses up to four readers and batches starting at four and doubling, amortizing relayout. Binary or hunkless files cannot reveal context.</td></tr>
 </tbody></table></div>
 <h3>Window-local state</h3>
-<p>Main, Peek and Intent windows carry independent Design Mode state. The inspector consumes Rune element geometry and identity to pin elements, compare gaps and draw guides. Pausing restores ordinary clicks. The rest timer and weather effects live in app/rest.rs. Verify card dragging uses a live position. These paths can wake or redraw a window independently of session edits.</p>
+<p>Design Mode is compiled only with the <code>design-mode</code> feature; ordinary builds leave it out. With it on, Main, Peek and Intent windows carry independent Design Mode state. The inspector consumes Rune element geometry and identity to pin elements, compare gaps and draw guides. Pausing restores ordinary clicks. The rest timer and weather effects live in app/rest.rs. Verify card dragging uses a live position. These paths can wake or redraw a window independently of session edits.</p>
 <p>The Dark theme uses the neutral Rune kit and GitHub Dark syntax. This guide fixes that scheme even when the app setting follows the OS. Its ground, panel, reader, card header, well and three strokes come from <code>surface_hexes</code>. Text and accent follow Rune’s neutral dark tokens.</p>
 <p class="sources"><a href="../../crates/rain-diffview/src/state.rs">DiffState</a><a href="../../crates/rain-diffview/src/view.rs">DiffView</a><a href="../../crates/rain-diffview/src/lex.rs">ChunkCache</a><a href="../../crates/rain-app/src/app/find.rs">Find</a><a href="../../crates/rain-app/src/theme.rs">Theme</a><a href="../design-mode.md">Design Mode</a><a href="../keys.md">Keymap</a></p>
 </section>
@@ -221,7 +221,7 @@
 <p class="lead">On a patch from 40 commits of Rain history, median parse time fell from 4.205 to 3.983 ms. On a million added lines it fell from 43.93 to 38.28 ms. Both versions retained the same buffer capacity.</p>
 <figure><div class="flow"><div>BufRead<small>256 KiB input</small></div><i>→</i><div>Find LF<small>fill_buf + memchr</small></div><i>→</i><div>Borrow or spill<small>join split lines</small></div><i>→</i><div>Parser::line<small>own file bytes</small></div></div><figcaption>The baseline reused a Vec and read_until for every line. The branch consumes complete slices directly. It still validates UTF-8, removes CR, retries interruptions and copies retained text into each FileDiff.</figcaption></figure>
 <h3>Three changes, tested independently</h3>
-<p><b>Borrow</b> changes line acquisition only. <b>Reserve</b> uses a one-sided hunk count up to 65,536 when the file has no lines yet. <b>Loose</b> removes the existing line and text shrink_to_fit calls. Each variant starts from cf52adf. The branch keeps only Borrow in commit ca422e8.</p>
+<p><b>Borrow</b> changes line acquisition only. <b>Reserve</b> uses a one-sided hunk count up to 65,536 when the file has no lines yet. <b>Loose</b> removes the existing line and text shrink_to_fit calls. Each variant starts from 2499f22. The branch keeps only Borrow in commit 6f125a2.</p>
 <p>Median microseconds per parse and drop across 11 rounds. The percentage compares the two medians. Wins count faster Borrow samples against the same round’s base. Expand the memory table for all four variants.</p>
 <!-- results -->
 <div class="scroll"><table><thead><tr>
@@ -272,7 +272,7 @@
 <h3>Protocol and reproduction</h3>
 <ul>
 <li>Rust 1.99.1, release profile, arm64 macOS. The harness exports the baseline into a temporary directory, builds four separate executables offline and completes tests before measurement. Each variant passed 47 rain-git tests, with two ignored performance tests. The added regression test varies buffer sizes and injects an interruption.</li>
-<li>History is <code>git diff --no-ext-diff --no-textconv cf52adf~40 cf52adf -- crates</code>. Small and medium use fixtures/s.patch and m.patch. Added and huge repeat an ASCII source line. Mixed combines 20,000 tabbed Unicode CRLF additions with an invalid byte and a 300,000-byte unterminated line.</li>
+<li>History is <code>git diff --no-ext-diff --no-textconv 2499f22~40 2499f22 -- crates</code>. Small and medium use fixtures/s.patch and m.patch. Added and huge repeat an ASCII source line. Mixed combines 20,000 tabbed Unicode CRLF additions with an invalid byte and a 300,000-byte unterminated line.</li>
 <li>Fixed case order, randomized variant order within each case using seed 42. Every timing process reads input into memory, hashes a parsed result, performs a warm-up parse and then times repeated construction, parsing and destruction. Batch sizes for history, small, medium, added, huge and mixed are 5, 500, 30, 4, 1 and 8. Medians summarize process batch averages. These are not individual-operation percentiles.</li>
 <li>SHA-256 over debug representations of files, metadata and formatting-only paths agreed within each case. This checks these inputs, without proving equivalence for all readers. Capacity sums the text, LineRec and Hunk allocations by capacity × element size, excluding paths and metadata. A separate macOS <code>/usr/bin/time -l</code> process measures peak RSS for one parse including input, runtime and buffers, without the debug hash.</li>
 <li>One host, warm in-memory input, no Git subprocess in the timer, no rendering, GPU, startup or interaction measurement. Results do not establish a cross-platform or end-to-end speedup. Keep both revisions, the preceding 40 commits, toolchain and offline Cargo dependencies available. Use macOS for the RSS columns and allow local Git file watching during tests.</li>

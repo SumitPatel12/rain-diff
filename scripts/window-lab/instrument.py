@@ -13,7 +13,7 @@ if not dest.is_relative_to(Path("target").resolve()) or dest == Path("target").r
     raise ValueError("expected temporary Rune copy under target/")
 if not dest.exists():
     cargo = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
-    source, = (cargo / "git/checkouts").glob("rune-*/6fa6274")
+    source, = (cargo / "git/checkouts").glob("rune-*/341dce2")
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns(".git", "target"))
 
 metal = dest / "crates/rune-gpu/src/metal"

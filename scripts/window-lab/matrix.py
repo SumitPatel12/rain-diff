@@ -8,7 +8,7 @@ for variant in sys.argv[1:] or ['base','double','early','git','early+git','gutte
     for change, paths in changes.items():
         for rel in paths:
             name='crates/'+rel
-            revision = 'b3d90d3' if change in variant.split('+') else base
+            revision = 'ab92946' if change in variant.split('+') else base
             data = subprocess.check_output(['git', 'show', revision + ':' + name])
             path=src/name
             if path.read_bytes()!=data:

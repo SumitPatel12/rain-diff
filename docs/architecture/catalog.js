@@ -1193,59 +1193,59 @@ const catalog = {
     ],
     [
      "RowsOut",
-     2888,
+     2897,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
    "view.rs": [
     [
      "DiffColors",
-     134,
+     133,
      "/// A theme's colours for the diff, in place of tints derived from the kit.\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct DiffColors {\n    pub add_line: Color,\n    pub del_line: Color,\n    pub add_word: Color,\n    pub del_word: Color,\n    /// The empty side of a split row.\n    pub filler: Color,\n    pub gap: Color,\n    pub header: Color,\n    pub between: Color,\n    pub hairline: Color,\n    pub cursor: Color,\n    /// An unchanged line under the cursor.\n    pub cursor_line: Color,\n    pub selection: Color,\n    /// The hover's `+` (comment) and `?` (ask) buttons, and the text on them.\n    pub comment: Color,\n    pub ask: Color,\n    pub on_button: Color,\n    /// Find's matches, and the current one.\n    pub find_hit: Color,\n    pub find_current: Color,\n    /// A moved block's label: its text and arrow, its pill and the pill's ring.\n    pub moved_text: Color,\n    pub moved_chip: Color,\n    pub moved_border: Color,\n}"
     ],
     [
      "ChangeFills",
-     164,
+     163,
      "/// Fills a theme gives added and removed lines in place of the kit-derived tints.\n#[derive(Clone, Copy, Debug, PartialEq)]\nstruct ChangeFills {\n    add: Color,\n    del: Color,\n}"
     ],
     [
      "DiffView",
-     186,
+     185,
      "/// Draws the [`DiffState`] an app keeps in its state: give it the state's accessors and build it\n/// in the view. It fills the height it's given and scrolls; Cmd-C, `j`/`k`, `n`/`p` and `]`/`[`\n/// work once the app routes keys to [`DiffState::key`].\n///\n/// ```ignore\n/// DiffView::new(|s: &App| &s.diff, |s: &mut App| &mut s.diff)\n///     .annotation(|s: &App, a: &Annotation| comment(s, &a.id))\n///     .on_comment(|s: &mut App, lines, _| s.compose(lines))\n///     .on_span_select(|s: &mut App, span, _| s.offer_comment(span))\n///     .on_visible_file(|s: &mut App, f| s.tree.reveal(f))\n///     .build(s, &k)\n/// ```\n#[allow(clippy::type_complexity)]\npub struct DiffView<S> {\n    get: Get<S>,\n    get_mut: GetMut<S>,\n    key: String,\n    calm: bool,\n    fills: Option<ChangeFills>,\n    selection: Option<Color>,\n    colors: Option<DiffColors>,\n    annotation: Option<Rc<dyn Fn(&S, &Annotation) -> El>>,\n    gutter_mark: Option<Rc<dyn Fn(&S, &[&Annotation]) -> Option<El>>>,\n    header: Option<Rc<dyn Fn(&S, usize) -> El>>,\n    header_lead: Option<Rc<dyn Fn(&S, usize) -> Option<El>>>,\n    header_version: Option<Rc<dyn Fn(&S, usize) -> u64>>,\n    header_annotation: Option<Rc<dyn Fn(&S, usize) -> Option<El>>>,\n    on_select: Option<Rc<dyn Fn(&mut S, Option<LineRange>, &mut Tx)>>,\n    on_comment: Option<LinesFn<S>>,\n    on_ask: Option<LinesFn<S>>,\n    on_span_select: Option<Rc<dyn Fn(&mut S, Option<SpanSelection>, &mut Tx)>>,\n    on_visible_file: Option<Rc<dyn Fn(&mut S, usize)>>,\n    on_need_texts: Option<Rc<dyn Fn(&mut S, usize)>>,\n    on_moved: Option<Rc<dyn Fn(&mut S, usize, LineRef, &mut Tx)>>,\n    scroll_live: Option<Live<[f32; 4]>>,\n    on_scroll: Option<Rc<dyn Fn(ScrollPos)>>,\n    block: bool,\n    eager_actions: bool,\n}"
     ],
     [
      "Look",
-     536,
+     538,
      "/// Colours and type, from the kit's palette (or a theme's [`DiffColors`]) so themes restyle them.\nstruct Look {\n    m: Metrics,\n    font: TextStyle,\n    number: TextStyle,\n    label: TextStyle,\n    strong: TextStyle,\n    small: TextStyle,\n    small_sans: TextStyle,\n    chip: TextStyle,\n    adv: f32,\n    bg: Color,\n    text: Color,\n    muted: Color,\n    faint: Color,\n    border: Color,\n    header_bg: Color,\n    between_bg: Color,\n    hover: Color,\n    add: Tints,\n    del: Tints,\n    gap_bg: Color,\n    /// The wash of a line that moved as it was: neither the add's nor the remove's.\n    moved: Color,\n    /// A moved block's label: its text and arrow, its pill, the pill's ring and its hover.\n    chip_text: Color,\n    chip_bg: Color,\n    chip_border: Color,\n    chip_hover: Color,\n    empty_bg: Color,\n    cursor_line: Color,\n    selected: Color,\n    selection: Color,\n    accent: Color,\n    on_accent: Color,\n    comment: Color,\n    ask: Color,\n    range_bar: Color,\n    span_mark: Color,\n    find_hit: Color,\n    find_current: Color,\n    syntax: SyntaxTheme,\n    /// Changes when anything above does, for memoised rows.\n    version: u64,\n}"
     ],
     [
      "Tints",
-     582,
+     584,
      "#[derive(Clone, Copy)]\nstruct Tints {\n    line: Color,\n    word: Color,\n    sign: Color,\n    count: Color,\n}"
     ],
     [
      "Cell",
-     743,
+     745,
      "/// One side's line in a row: what a cell draws.\n#[derive(Clone)]\nstruct Cell<'a> {\n    /// Its index in the file's lines (none for unchanged lines between hunks).\n    idx: Option<u32>,\n    kind: LineKind,\n    old: Option<u32>,\n    new: Option<u32>,\n    /// The drawn part of the line, and the bytes after it that aren't drawn.\n    text: &'a str,\n    more: usize,\n    changes: Vec<Range<usize>>,\n    no_newline: bool,\n    /// A line of a formatting-only block: drawn without the change's wash.\n    quiet: bool,\n    moved: Option<Moved<'a>>,\n}"
     ],
     [
      "Marks",
-     832,
+     834,
      "/// What a row draws beyond its lines, for the memo version: the cursor, comment ranges over\n/// its lines and span marks.\n#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]\nstruct Marks {\n    cursor: bool,\n    /// The block's side and bytes, on the cursor's row.\n    block: Option<(Side, u32, u32)>,\n    /// Visual mode's side and bytes on this row (charwise).\n    vis: Option<(Side, u32, u32)>,\n    /// The viewport's height on the cursor's row, which sizes its margin box.\n    room: u32,\n    /// The viewport's width on the cursor's row while lines wrap, which places its block.\n    wide: u32,\n    range: [bool; 2],\n    spans: u64,\n}"
     ],
     [
      "View",
-     861,
+     863,
      "struct View<S> {\n    d: DiffView<S>,\n    look: Look,\n    /// Visual mode's extent, worked out once a build.\n    vis: Option<VisualSpan>,\n    /// The cursor's row and the selection's rows, worked out once a build.\n    cursor_row: Option<u32>,\n    selected: Option<(u32, u32)>,\n    row_key: std::cell::Cell<String>,\n}"
     ],
     [
      "MarkPaint",
-     2211,
+     2212,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2220,
+     2221,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -3179,7 +3179,7 @@ const catalog = {
    "design/geometry.rs": [
     [
      "Identity",
-     57,
+     66,
      "#[derive(Clone, Debug, PartialEq)]\npub(super) struct Identity {\n    pub(super) path: String,\n    role: &'static str,\n    label: Option<String>,\n    text: Option<String>,\n}"
     ]
    ],
@@ -3193,15 +3193,27 @@ const catalog = {
     [
      "Snapshot",
      64,
-     "#[derive(Default, Clone, Debug)]\nstruct Snapshot {\n    size: [f32; 2],\n    nodes: Vec<ElementInfo>,\n    spare: Vec<ElementInfo>,\n    motion: Vec<MotionElement>,\n    previous: Vec<MotionElement>,\n    quiet: Option<(u64, u64)>,\n    hover: Option<usize>,\n    point: Option<[f32; 2]>,\n    ids: Vec<rune::NodeId>,\n}"
+     "#[derive(Default, Clone, Debug)]\nstruct Snapshot {\n    size: [f32; 2],\n    nodes: Vec<ElementInfo>,\n    spare: Vec<ElementInfo>,\n    motion: Vec<MotionElement>,\n    previous: Vec<MotionElement>,\n    quiet: Option<(u64, u64)>,\n    hover: Option<usize>,\n    point: Option<[f32; 2]>,\n    ids: Vec<rune::NodeId>,\n    at: Vec<u32>,\n    scale: f32,\n    backdrop: Option<rune::Color>,\n    backed: (bool, Option<rune::NodeId>),\n}"
     ]
    ],
    "design/overlay/panel.rs": [],
    "design/overlay.rs": [
     [
+     "Context",
+     38,
+     "#[derive(Clone, Copy)]\npub(super) struct Context {\n    pub(super) backdrop: Option<Color>,\n    pub(super) scale: f32,\n}"
+    ],
+    [
      "Drawing",
-     83,
+     141,
      "struct Drawing {\n    size: [f32; 2],\n    px: f32,\n    lines: Shape,\n    reserved: Vec<Rect>,\n    labels: Vec<El>,\n}"
+    ]
+   ],
+   "design_off.rs": [
+    [
+     "Design",
+     23,
+     "#[derive(Clone, Debug, Default)]\npub(crate) struct Design {\n    pub(crate) enabled: bool,\n    pub(crate) paused: bool,\n    #[allow(dead_code)]\n    pub(crate) alt: bool,\n}"
     ]
    ],
    "icon.rs": [],
@@ -3220,7 +3232,7 @@ const catalog = {
    "lib.rs": [
     [
      "PendingLoad",
-     153,
+     157,
      "/// A normal CLI launch has already restored its session by the time we enter Rune.\n/// Start Git while the OS creates the window. Tooling and scenes keep their own load paths.\nstruct PendingLoad {\n    tx: std::sync::mpsc::Sender<load::Msg>,\n    rx: std::sync::mpsc::Receiver<load::Msg>,\n    wake: Arc<OnceLock<rune::Waker>>,\n}"
     ]
    ],
@@ -3267,26 +3279,26 @@ const catalog = {
     [
      "Item",
      18,
-     "#[derive(Clone, Debug, PartialEq, Eq)]\npub enum Item {\n    Cmd(Command),\n    DesignMode,\n    File(usize),\n    Chapter(usize),\n    Thread(String),\n    /// Toggles a repo (by index) in the file filter.\n    FilterRepo(u16),\n    FilterTag(FileTag),\n    Note(String),\n    Layout(ViewLayout),\n    Theme(Theme),\n    Profile(Profile),\n    Ask(AskItem),\n    /// A row of [`VIM`].\n    Vim(usize),\n}"
+     "#[derive(Clone, Debug, PartialEq, Eq)]\npub enum Item {\n    Cmd(Command),\n    #[cfg(feature = \"design-mode\")]\n    DesignMode,\n    File(usize),\n    Chapter(usize),\n    Thread(String),\n    /// Toggles a repo (by index) in the file filter.\n    FilterRepo(u16),\n    FilterTag(FileTag),\n    Note(String),\n    Layout(ViewLayout),\n    Theme(Theme),\n    Profile(Profile),\n    Ask(AskItem),\n    /// A row of [`VIM`].\n    Vim(usize),\n}"
     ],
     [
      "Entry",
-     63,
+     64,
      "#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Entry {\n    pub item: Item,\n    pub label: String,\n    /// Chord, tag or location shown at the row's end.\n    pub hint: String,\n    pub kind: &'static str,\n}"
     ],
     [
      "Asked",
-     299,
+     301,
      "/// The last query, compiled; `loose` forgives a typo, when a term is long enough for one.\nstruct Asked {\n    text: String,\n    strict: Query,\n    loose: Option<Query>,\n}"
     ],
     [
      "Marked",
-     305,
+     307,
      "struct Marked {\n    query: String,\n    labels: Vec<String>,\n    marks: Marks,\n}"
     ],
     [
      "Cache",
-     315,
+     317,
      "/// [`entries`] with their labels lowercased, kept while what they show stands; and the last\n/// query's matches, which a query typed on from it only narrows, so a redraw or a move of the\n/// selection matches nothing again.\n#[derive(Default)]\npub struct Cache {\n    source: Option<Source>,\n    entries: Vec<Entry>,\n    lower: Vec<String>,\n    asked: Option<Asked>,\n    /// The last query's matches, and the entries holding all its letters.\n    hits: Vec<(i32, usize)>,\n    held: Vec<usize>,\n    /// Its matches forgiving a typo, once nothing fitted as typed.\n    loose_hits: Option<Vec<(i32, usize)>>,\n    matcher: Matcher,\n    loose_matcher: Matcher,\n    marked: Option<Marked>,\n    /// Passes over the entries so far, and times marks were worked out.\n    pub scans: u32,\n    pub marks_made: u32,\n}"
     ]
    ],

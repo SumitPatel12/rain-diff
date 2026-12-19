@@ -9,8 +9,8 @@ import subprocess
 import sys
 import tempfile
 
-baseline = "cf52adf5162a05d92480d4cff4be5a3a6e249435"
-candidate = "ca422e8778a18555e63abc247384876e107f5f46"
+baseline = "2499f222d326c83a3e3bdfd9883d160f3ba25f27"
+candidate = "6f125a2871c399ba7c3fa83191772ce51a9922f9"
 
 
 def candidate_file(path):

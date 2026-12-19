@@ -10,9 +10,9 @@ root = Path.cwd()
 lab = root / 'target/review-lab'
 src = lab / 'src'
 target = root / 'target/quick-lab'
-base = '130c51fc47f92b7e55c3748dc419eaed48beae40'
-trials = 'cebf3e684402542cb696c06568d20851211a4dd4'
-folds = 'f2a12f97e0ef401fa8715166a18beb03850e2d11'
+base = '9728169ce727005695921335580c8743602d9648'
+trials = 'ad2de06e365e1b53670f7609fe9f0a5fcee5dc1e'
+folds = 'a7f388da1e44f7816c6fc9cce66177c5c868563d'
 features = {
     'folds': ['crates/rain-app/src/app/mod.rs'],
     'layout': ['crates/rain-diffview/src/state.rs'],
