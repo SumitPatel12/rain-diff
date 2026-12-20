@@ -62,6 +62,10 @@ time, time from installing the diff to drawing it, and time from starting the UI
 frame. Loading and window creation overlap. For an unattended launch, omit `RAIN_TIMINGS=1`
 and add `--background`. Use `--overview <file>` to include a validated Map.
 
+For [startup comparisons](../../docs/perf.md#comparing-startup), match the saved window
+and sidebar sizes and check the layout and row count. Leave off Rune flags such as
+`--size` and `--theme` so Git starts while the window opens.
+
 In PowerShell set `$env:RAIN_EXE` to the built binary (`target/release/Rain.exe` on
 Windows) and `$env:RAIN_TIMINGS = '1'`, then run
 `& $env:RAIN_EXE open HEAD HEAD^1 --repo . --session review-local`.

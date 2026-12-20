@@ -97,7 +97,52 @@ By hand, before a release:
   `Rain.exe --fixture <patch> --session <fresh name> --clean --scene session --first-pixels --size 1600x1000 --scale 1`.
   Do the same with a scroll script (`--script <file> --frames 620 --fps 120`) for the figure
   after scrolling.
-- **Start.** Set `RAIN_TIMINGS=1` and open a real window: it prints the load time and the time
-  from data to the first frame.
+- **Start.** Use the [startup comparison](#comparing-startup) below to measure a fresh process.
 - **Key to screen.** Hold a key in a real window on the slowest machine at hand and watch for a
   frame that comes late. No tool measures this yet.
+
+## Comparing startup
+
+Set `RAIN_TIMINGS=1` and launch Rain in the foreground so you can read standard error.
+Use the same release features, launch method, repository and commit IDs for both builds.
+Give each launch a fresh copy of the same saved session and settings. An open session can
+reuse an existing process. Close only the window you opened for the measurement.
+
+Set the window size, sidebar width and layout in Rain before saving those settings.
+Passing Rune flags such as `--size` or `--theme` changes how Rain starts the loader.
+The [normal startup path](../crates/rain-cli/src/launch.rs) starts Git while the window opens.
+Check the actual layout and row count on every run. Rain switches to unified when a split
+pane would have fewer than 60 code columns.
+
+| Field | What it measures |
+|---|---|
+| `load` | The loader's work, including Git and parsing |
+| `data->frame` | From installing the loaded diff until the frame that draws it |
+| `run->frame` | From starting the UI after session restoration until that same frame |
+
+The intervals overlap. To include process creation and session restoration, start a separate
+clock just before launch and stop it when the timing line arrives. Neither clock measures when
+the display physically presents the frame.
+
+### File links on a saved review
+
+This check compared master at `d77221b` with `c3e5527` on the same 15 commits
+(`2df703e..d77221b`). Both opened the Brief with 27 files and the same diagrams. Each macOS
+release build included Design Mode. Both used a 1440 × 900 window at 2× scale, a 240-point
+sidebar, compact rows and the dark theme. Temporary instrumentation kept both windows
+transparent and inactive while allowing native drawing to continue. The harness checked
+the window bounds through macOS and the layout and row count through Rain.
+
+| Layout | Build | Median `run->frame` | 95th percentile | Median from process start |
+|---|---|---:|---:|---:|
+| Split, 1,064 rows | Master | 220 ms | 232 ms | 245.0 ms |
+| Split, 1,064 rows | File links | 222 ms | 233 ms | 246.4 ms |
+| Unified, 1,178 rows | Master | 221.5 ms | 225 ms | 245.3 ms |
+| Unified, 1,178 rows | File links | 220.5 ms | 230 ms | 245.5 ms |
+
+After four warm-up pairs, each build went first in half of the 40 pairs per layout.
+The median difference within a pair was +1 ms in split view and −0.5 ms in unified view.
+The 95% bootstrap intervals for those differences included zero, from −1 to +4.5 ms and
+−3 to +3.5 ms respectively. The [paired samples](architecture/startup.csv) show no clear
+startup regression on this Mac with warm caches. Small differences, cold starts and
+foreground activation remain outside what this test can establish.
