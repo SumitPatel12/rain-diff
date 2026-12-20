@@ -41,6 +41,39 @@ The full CLI and HTTP API is in [`docs/agent.md`](../../docs/agent.md).
    installs an existing build instead.
    Or skip it and set `RAIN_EXE` to a Rain binary you already have.
 
+## Test a checkout without installing it
+
+From the Rain checkout, build the release with the optional inspector. The installed
+release keeps its usual settings. This shell example opens the latest commit against
+its first parent. Set the two revisions to the endpoints you want to compare.
+
+```sh
+cargo build --locked --release -p rain --bin Rain --features design-mode
+export RAIN_EXE="$PWD/target/release/Rain"
+head=$(git rev-parse HEAD)
+base=$(git rev-parse HEAD^1)
+git rev-list --count "$base..$head"
+RAIN_TIMINGS=1 "$RAIN_EXE" open "$head" "$base" --repo . --session review-local
+```
+
+Choose a fresh session name for a new measurement. Reusing a running window skips startup.
+Leave the command in the foreground to see timings on standard error. Rain reports loader
+time, time from installing the diff to drawing it, and time from starting the UI to that
+frame. Loading and window creation overlap. For an unattended launch, omit `RAIN_TIMINGS=1`
+and add `--background`. Use `--overview <file>` to include a validated Map.
+
+In PowerShell set `$env:RAIN_EXE` to the built binary (`target/release/Rain.exe` on
+Windows) and `$env:RAIN_TIMINGS = '1'`, then run
+`& $env:RAIN_EXE open HEAD HEAD^1 --repo . --session review-local`.
+Press **Cmd+Option+I** on macOS or **Ctrl+Alt+I** elsewhere to toggle
+[Design Mode](../../docs/design-mode.md). For PNG previews see the
+[overview guide](references/overview-guide.md). The helper tests run without a window.
+
+```sh
+pwsh -NoProfile -File skills/rain/tests/rain-story.ps1
+pwsh -NoProfile -File skills/rain/tests/rain-watch.ps1
+```
+
 ## Configuration
 
 | Variable | Used by | Meaning |

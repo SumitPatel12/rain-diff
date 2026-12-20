@@ -1,11 +1,11 @@
 ---
 name: rain
-description: Open a change in Rain (a native desktop code-review app) — one window over every repo of a story or review — pre-loaded with comment drafts, a verify checklist and an overview, stay attached while the user reviews so their questions get answered live, then read their verdicts and replies back. Use when the user says "open the diff in Rain", "review in Rain", "open it in Rain", "load the comments", "read my Rain comments", "close Rain", and whenever a review or implement flow reaches its hand-off to a human reviewer.
+description: Open a change in Rain, a desktop code review app. Prepare the Brief, load drafts and a Map when appropriate, answer questions during review, then read verdicts and replies. Use when the user asks to review a diff in Rain, open or close Rain, load or read Rain comments, or hand a change to a human reviewer.
 ---
 
 # Rain
 
-Rain is a desktop diff reviewer. A flow hands it a diff plus comment drafts, the user reviews in the window (agree, dismiss, defer, reply, ask a question, Finish review), and the flow reads the result back. Full API, every CLI flag and HTTP route: the Rain repo's [`docs/agent.md`](../../docs/agent.md) — read the section you need instead of guessing a flag.
+One Rain window can show several repositories. The reviewer can agree, dismiss, defer, reply, ask a question or finish the review. See [the agent guide](../../docs/agent.md) for CLI flags and HTTP routes.
 
 ## Quickstart for agents
 
@@ -16,11 +16,9 @@ Rain is a desktop diff reviewer. A flow hands it a diff plus comment drafts, the
 
 ## Configuration
 
-- **`RAIN_EXE`** — path to the Rain binary. Default on Windows: `%LOCALAPPDATA%\Programs\Rain\Rain.exe` (where `install-rain.ps1` puts it). On macOS/Linux set `RAIN_EXE` (the installer's default there is `~/.local/bin/Rain`, which the scripts also try). Below, `$r` is that path.
-- **`RAIN_REPO`** — a Rain checkout, used only by `install-rain.ps1`.
-- **`RAIN_REPOS_ROOT`** — the folder whose child repos `rain-story.ps1 -Key` scans (or pass `-Root`).
-- **Update Rain** after its main branch moves: `pwsh <skill dir>/install-rain.ps1 -Repo <rain checkout>` (builds, installs; refuses while an installed window is open). Don't run it unasked; if `installed-from.txt` beside the binary is behind the Rain checkout's `git log -1`, mention it once.
-- Scripts need PowerShell 7+ (`pwsh`) and git.
+The helpers require PowerShell 7 and Git. Set `RAIN_EXE` to use a specific binary. Otherwise the helpers check the default install location, then `PATH`. In the examples, `$r` is the path to Rain. The [checkout instructions](README.md#test-a-checkout-without-installing-it) cover the native CLI, Design Mode and launch timings.
+
+Set `RAIN_REPOS_ROOT` to the parent directory scanned by `rain-story.ps1 -Key`. The installer accepts a checkout through `RAIN_REPO` or `-Repo`. If `installed-from.txt` shows an older revision, mention that once. Only update on request with `pwsh <skill dir>/install-rain.ps1 -Repo <rain checkout>`. The installer refuses to replace a running binary.
 
 ## Sessions
 
@@ -105,6 +103,12 @@ Read `rain-comments.json` (`{"version","threads":[…]}`). Per thread: `messages
 | Nothing | no disposition, `state` absent (open) | Keep as drafted. |
 
 Show the merged result as a short table and confirm before acting on it.
+
+## Retrying requests
+
+- After a CLI write times out, read back the thread, round or document before repeating the action. The CLI sends ordinary requests.
+- For [supported HTTP writes](../../docs/agent.md#retrying-http-writes), choose a fresh `Idempotency-Key` before the first attempt. Retry the identical request with that key after a timeout or a 503 reporting an in-memory change. Keep the window open for a failed save. A replay returns the original response, so read again for current state.
+- If a navigation request returns 503 because the queue is full, wait for it to drain before retrying. Window controls reject operation keys.
 
 ## After a fix (fix loops)
 

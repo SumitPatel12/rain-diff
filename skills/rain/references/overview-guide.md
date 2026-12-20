@@ -436,11 +436,22 @@ the best 8; `graph.dataModel.tables[i].indexes[j].columns[k] ('X') is not a colu
 column or drop it from the index. `valid:` ends with `n notes, m of k review files rated`, and m < k
 means some files are unrated.
 
-**Then look at the pictures.** `valid:` says nothing about layout. Run
-`& $r overview render <abs path> --out <abs dir>`. It draws every view headless with the same renderer
-the window's Map uses and prints one PNG path per view and theme (`NN-<view>-dark.png` / `-light.png`).
-Open the dark PNGs, fix anything §4a rules out, and render again until each picture is clean.
-`render` draws the graph's views only; the animated diagrams show in the window's Map.
+**Check the layout.** Open the Map with `m` and check each view against §4a.
+Inspect animated diagrams in the window. For PNGs of the graph views, use
+`& $r overview render <abs path> --out <abs dir>`. It writes one file per view
+and theme (`NN-<view>-dark.png` and `NN-<view>-light.png`).
+
+PNG export needs Rune’s developer tooling. The standard release can validate the
+document and show the Map, including when built with Design Mode. To export from
+a checkout, finish any running build, then use the default debug build.
+
+```sh
+cargo build --locked -p rain --bin Rain
+target/debug/Rain overview render overview.json --out previews
+```
+
+Inspect the dark previews for clipped labels or overlapping arrows. Adjust the
+affected views and render them again.
 
 `valid:` does not mean the paths are real. The validator checks the `<repoId>/` prefix, not that the
 file is in the diff — a placeholder like `api/src/.../placeholder.cs` passes. Before pushing, check

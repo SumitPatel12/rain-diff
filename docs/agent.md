@@ -708,7 +708,9 @@ what they have viewed (hunk-level).
 - `rain overview set <file> --session <id> [--self <repoId>] [--link <repoId>=<url>]` →
   `PUT /api/overview`; `rain overview get` → `GET /api/overview`; `rain overview validate <file>`
   checks a document offline; `rain overview render <file> --out <dir> [--size 1600x1000]` draws
-  every view to `<dir>\NN-<view title>-<theme>.png` without a window.
+  every graph view to `<dir>\NN-<view title>-<theme>.png` without a window. PNG export needs
+  Rune tooling, included in the default debug build. Both release and debug builds can
+  validate documents and show the Map. See [preview instructions](../skills/rain/references/overview-guide.md).
 - The overview feeds the Map overlay (`m`; Clean style) and upgrades triage risk and `why` for the
   files it rates.
 - **Animated diagrams.** An optional top-level `diagrams` object carries up to four documents, each
