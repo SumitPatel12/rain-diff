@@ -102,7 +102,7 @@ impl Avatars {
         });
     }
 
-    /// Takes in what the fetches found; whether anything did.
+    /// Collect finished requests and return whether the view needs to refresh.
     pub fn poll(&mut self) -> bool {
         self.frame += 1;
         let mut changed = false;
@@ -123,7 +123,7 @@ impl Avatars {
         changed
     }
 
-    /// `author`'s picture once it is here; the first ask starts its fetch.
+    /// Return the cached picture or start a fetch if capacity allows. Call again on each frame while the author is visible.
     pub fn picture(&self, author: Option<&str>) -> Option<Image> {
         if !self.on {
             return None;

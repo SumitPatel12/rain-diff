@@ -107,6 +107,7 @@ impl AskState {
             .map(|i| i + 1)
     }
 
+    /// Keep the latest follow-up for a running answer. Return false if the caller should queue a new answer.
     pub(super) fn follow_up(&mut self, id: &str, question: &str) -> bool {
         let Some(p) = self
             .pending

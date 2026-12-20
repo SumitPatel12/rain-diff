@@ -46,11 +46,13 @@ impl Cache {
         }
     }
 
+    /// Enforce the cache limits at startup. Only files owned by this cache are eligible for removal.
     pub fn sweep(&self, dir: &Path) {
         let mut writes = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         *writes = self.trim(dir, SystemTime::now());
     }
 
+    /// Account for one write. Skip the directory scan while even a maximum-size entry fits.
     pub fn after_write(&self, dir: &Path) {
         let mut writes = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         if *writes > 0 {

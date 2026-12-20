@@ -734,14 +734,14 @@ fn worktree_path(repo: &Path, path: &str) -> Result<PathBuf, GitError> {
     Ok(repo.join(rel))
 }
 
-/// Read the blob at a commit, the index or the working tree.
+/// Read `path` from a commit, the index or the working tree. See [`TargetKind`] for revision names.
 pub fn blob(repo: &Path, rev: &str, path: &str) -> Result<Vec<u8>, GitError> {
     let mut bytes = Vec::new();
     copy_blob(repo, rev, path, &mut bytes)?;
     Ok(bytes)
 }
 
-/// Stream a blob. A sink error stops the read and reaps any Git child.
+/// Stream [`blob`] into `sink`. Errors stop the read and reap any Git child. The sink may already contain part of the blob.
 pub fn copy_blob(repo: &Path, rev: &str, path: &str, sink: &mut impl std::io::Write) -> Result<(), GitError> {
     let file = worktree_path(repo, path)?;
     let source = match TargetKind::of(rev) {

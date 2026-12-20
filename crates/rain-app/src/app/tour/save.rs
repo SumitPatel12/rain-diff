@@ -48,6 +48,7 @@ pub(super) struct TourSaves {
 }
 
 impl TourSaves {
+    /// Keep only the newest unsaved step. Without a window to wake, save synchronously.
     pub(super) fn submit(&mut self, path: PathBuf, saved: Saved, wake: Option<rune::Waker>) {
         let snapshot = Snapshot { path, saved };
         if self.tx.is_none() {
@@ -117,6 +118,7 @@ impl TourSaves {
         self.state.lock().unwrap().notice.take()
     }
 
+    /// Wait for the last pending save before closing the window.
     pub(crate) fn finish(&mut self) {
         self.tx.take();
         if let Some(worker) = self.worker.take() {

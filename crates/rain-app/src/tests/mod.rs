@@ -141,7 +141,7 @@ pub(crate) fn temp_dir() -> PathBuf {
     ROOT.with(|root| root.0.join(new_id()))
 }
 
-/// A scene's setup by name.
+/// Write a test patch that lives until the test thread exits.
 pub(crate) fn patch_file(name: &str, text: impl AsRef<[u8]>) -> PathBuf {
     let dir = temp_dir();
     std::fs::create_dir_all(&dir).unwrap();
@@ -150,6 +150,7 @@ pub(crate) fn patch_file(name: &str, text: impl AsRef<[u8]>) -> PathBuf {
     path
 }
 
+/// Look up a scene by name.
 pub(crate) fn shell_scene(name: &str) -> fn(&mut App) {
     crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap()
 }

@@ -420,6 +420,7 @@ impl App {
         self.status = msg;
     }
 
+    /// Refresh the diff. Requests received during a load trigger one more load when it finishes.
     pub fn reload(&mut self) {
         if self.reloader.loading {
             self.reloader.requested = true;
@@ -432,6 +433,7 @@ impl App {
         }
     }
 
+    /// Replace the reader and publish its matching session data, excerpts and Brief checks together.
     pub fn install(&mut self, d: Data) {
         let before = self.before_install();
         let keep = self.current_key();

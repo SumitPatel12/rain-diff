@@ -116,6 +116,7 @@ impl App {
         self.comment_in(ComposerMode::Comment, tx);
     }
 
+    /// Return the full-list file index, anchor and selected text for a new comment. Line selections have no text preview.
     pub(super) fn comment_selection(&self) -> Option<(usize, Anchor, &str)> {
         let a = self.active();
         let (file, anchor, preview) = match a.span_selection() {
@@ -434,6 +435,7 @@ impl App {
         self.after_send(id, msg);
     }
 
+    /// Restore thread order and release focus once the cursor leaves the posted line. Return true if the view changed.
     pub(super) fn leave_posted_line(&mut self) -> bool {
         let Some(p) = &self.composer_ui.posted else { return false };
         let cursor = self.active().cursor().map(|(f, at)| (self.global(f), at));
