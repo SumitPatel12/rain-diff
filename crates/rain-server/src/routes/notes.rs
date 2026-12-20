@@ -5,7 +5,7 @@ use std::cell::OnceCell;
 use rain_comments::{add_notes, notes, ops, remove_note};
 use rain_core::notes::OVERVIEW_NOTE_PREFIX;
 use rain_core::{Anchor, AnchorState, Note, Session};
-use serde_json::{Value, json};
+use serde_json::json;
 use tiny_http::Method;
 
 use super::events::push;
@@ -17,7 +17,10 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
         (Method::Get, "/api/notes") => {
             let file = r.query.get("filePath").filter(|p| !p.is_empty()).map(|p| {
                 let p = rain_core::paths::normalize(p);
-                repo.map_or(p.clone(), |r| rain_core::paths::join(r, &p))
+                match repo {
+                    Some(r) => rain_core::paths::join(r, &p),
+                    None => p,
+                }
             });
             json_reply(200, rain_comments::notes_json_string(&ctx.shared.lock(), repo, file.as_deref()))
         }
