@@ -25,15 +25,15 @@ The full CLI and HTTP API is in [`docs/agent.md`](../../docs/agent.md).
 
 ## Install
 
-1. Copy the skill into your Claude Code skills folder:
+1. From the root of the Rain checkout, copy the skill into your Claude Code skills folder.
    ```powershell
-   Copy-Item -Recurse <rain checkout>/skills/rain ~/.claude/skills/rain
+   Copy-Item -Recurse ./skills/rain ~/.claude/skills/rain
    ```
    The `docs/agent.md` and `fixtures/` links in the copied files point back into the Rain repo; they
    resolve when you read the files here.
 2. Install Rain where the scripts look for it:
    ```powershell
-   pwsh ~/.claude/skills/rain/install-rain.ps1 -Repo <rain checkout>
+   pwsh ~/.claude/skills/rain/install-rain.ps1 -Repo .
    ```
    It builds `cargo build --release -p rain` into `<repo>/target` (or `-TargetDir`) and copies the binary to
    `%LOCALAPPDATA%\Programs\Rain\Rain.exe` on Windows or `~/.local/bin/Rain` elsewhere (or `-InstallDir`),

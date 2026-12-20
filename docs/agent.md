@@ -2,42 +2,46 @@
 
 ## Quickstart for agents
 
-A diff alone is half a review: send a **Brief** (and an **Overview** for a bigger change) so the
-user gets the intent, the how and a tour. In order:
+The examples use PowerShell. Set `$r` to the Rain binary and choose a session name for
+the review. For a branch, compare with the local default branch of the remote. Replace
+`origin/HEAD` if the checkout has no such ref. For an already merged change, use the
+two commit hashes you want to compare and omit `--merge-base`.
 
 ```powershell
-& $r open HEAD origin/main --merge-base --session <s> --background   # 1 open; while there is no brief, stderr says `next: send a brief …`
-& $r brief set 'C:\tmp\brief.md' --session <s>                     # 2 intent, how it works, a tour (§4)
-& $r brief check --session <s>                                     # 3 fix what it reports and set again, until it exits 0
-& $r overview validate 'C:\tmp\overview.json'                      # 4 until it exits 0, then `overview set` it (§10)
-& $r watch --for agent --kinds reply,ask,submitted,brief-missing --session <s> --timeout 60   # 5 stay attached (§6)
+$session = 'review-ACME-1'
+& $r open HEAD origin/HEAD --merge-base --session $session --background
 ```
 
-A `brief-missing` event means you have been attached about 2 minutes and no brief is set: do
-steps 2–3 now. Rain sends it once per window and never after a brief is set.
-
-Everything here works against an **open window**: each call changes the session, saves it and
-updates the window live. The CLI is a thin client of the HTTP routes; use whichever is easier.
-Examples are PowerShell; `$r` is the Rain binary
-(`$r = '<repo>\target\release\Rain.exe'` or wherever it was built).
-
-## 0. The round-3 loop
+Start the [watch loop](#6-waiting-and-answering-with-rain-watch) in the background immediately.
+It checks for pending work before waiting. Claim each question before reading the code (§6.1).
+Use `health` to confirm `diffLoaded: true`, then inspect the reading order and send a Brief
+with the outcome, core logic, details and tour (§4).
 
 ```powershell
-& $r open --repo C:\src\server HEAD origin/development --merge-base --session review-ACME-1 --background   # 1 open (or reuse)
-& $r triage --session review-ACME-1                         # 2 what changed, grouped, in reading order
-& $r brief set '@C:\tmp\brief.json' --session review-ACME-1 # 3 the narrative: intent, how, invariants, tour
-& $r brief check --session review-ACME-1                    #   fix phantom paths / uncited files, set again
-& $r comment add '@C:\tmp\findings.json' --session review-ACME-1   # 4 findings; ids from `comment get --format json`
-& $r watch --for agent --kinds reply,ask,state,disposition --session review-ACME-1 --timeout 60   # 5 wait for the user
-#   6 an `ask` event = the user asked a question: `comment claim --thread <id>` at once, then answer it with `comment reply --thread <id>`
-#   7 fix the code, commit, then:
-& $r comment set-state k3x9f2 addressed --sha d4e5f6a --session review-ACME-1
-& $r reload --session review-ACME-1                         # 8 the window reloads in place; threads re-anchor
-& $r review get --session review-ACME-1                     # 9 the user's Finish review: verdict, summary, outcomes
+& $r health --session $session
+& $r triage --session $session
+& $r brief set './brief.md' --session $session
+& $r brief check --session $session
 ```
 
-Repeat 5–8 until `review get` shows a round with the verdict you need.
+Fix reported issues and repeat the last two commands until the check succeeds. A
+`brief-missing` event is a reminder to send this document. For larger changes or a
+requested Map, run `& $r overview validate ./overview.json` before loading it with
+`& $r overview set ./overview.json --session $session` (§10).
+
+## 0. Review rounds
+
+Import any draft findings with `& $r comment add '@findings.json' --session $session`.
+After committing a fix, mark the relevant thread addressed and refresh the diff.
+Use the thread ID from `comment get --format json` and the actual fix commit.
+
+```powershell
+& $r comment set-state k3x9f2 addressed --sha d4e5f6a --session $session
+& $r reload --session $session
+```
+
+Keep listening between rounds. On `submitted`, run `& $r review get --session $session`
+to read the verdict, summary and thread outcomes.
 
 ## 1. Open and find the window
 
@@ -434,10 +438,10 @@ disappear: the user re-attaches them (`Attach here`) or closes them. Brief threa
 section id, then the quote (`moved(fuzzy)`), else `orphaned(section removed)` with the section text;
 Map threads follow the node id, then its label (`moved(label)`); note threads follow the note.
 
-## 6. Waiting and answering — `rain watch`
+## 6. Waiting and answering with `rain watch`
 
 ```powershell
-& $r watch --for agent --kinds reply,ask,state,disposition --session review-ACME-1 --timeout 60
+& $r watch --for agent --kinds ask,submitted,brief-missing --since 41 --session review-ACME-1 --timeout 60
 & $r watch --kinds ask --since 41 --session review-ACME-1 --format text
 & $r watch --session review-ACME-1 --author you          # every kind, leaving out the user's own events
 ```
@@ -460,10 +464,10 @@ Map threads follow the node id, then its label (`moved(label)`); note threads fo
 
 Start with a snapshot of pending work. Use its sequence number for the first wait so
 a question that arrives during setup is included. A timeout can advance the cursor,
-and a gap can occur even on an empty response. This example uses a single filter.
+and a gap can occur even on an empty response. Use the same `$session` as in the
+quickstart and keep a separate cursor for each filter.
 
 ```powershell
-$session = 'review-ACME-1'
 $kinds = 'ask,submitted,brief-missing'
 $batch = $null
 while ($true) {

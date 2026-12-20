@@ -22,7 +22,7 @@ Set `RAIN_REPOS_ROOT` to the parent directory scanned by `rain-story.ps1 -Key`. 
 
 ## Sessions
 
-**Session = `<flow>-<KEY>`** (`review-PROJ-123`, `implement-PROJ-123`). Every call takes `--session`; one session is one window, so two flows never read or close each other's. Reuse a session name only for the same repo set.
+Use a separate session for each review or implementation, such as `review-PROJ-123` or `implement-PROJ-123`. Pass the same `--session` to each command for that window. Reuse a name only for the same repositories.
 
 ## Open, read back and close with `rain-story.ps1`
 
@@ -36,18 +36,18 @@ Set `RAIN_REPOS_ROOT` to the parent directory scanned by `rain-story.ps1 -Key`. 
 | get | `-Mode get -Session <s> -OutDir <dir>` | Writes `<dir>/rain-comments.json`: every thread in **every** state, so you see what the user dropped. |
 | close | `-Mode close -Session <s>` | Saves and closes that session's window only. Never close a session you didn't open. |
 
-**Choose the range.** Each repository compares `-Target` (default `HEAD`) with its merge base with `-Base` (default the local `origin/HEAD`). Pass `-Base` explicitly if a checkout lacks that ref or tracks a different branch. After a merge, use `-Target <merge-sha> -Base <first-parent-sha>` to review the whole merge. For two exact endpoints use `& $r open <head> <base> --repo <dir> --session <s> --background`. Check the range with `git rev-list --count <base>..<head>` when the number of commits matters.
+**Choose the range.** The helper shows changes from the common ancestor of `-Base` and `-Target` to the target. The defaults are the local `origin/HEAD` and `HEAD` in each checkout. Pass `-Base` explicitly if a checkout lacks that ref or tracks a different branch. After a merge, use `-Target <merge-sha> -Base <first-parent-sha>` to review the whole merge. For two exact endpoints use `& $r open <head> <base> --repo <dir> --session <s> --background`. Check the range with `git rev-list --count <base>..<head>` when the number of commits matters.
 
 The helper reports whether it opened or reused a window, its process ID and the repository IDs. Reopening skips duplicate drafts. A `read-only` warning means another window owns the session. Continue using `--session` and close only the extra window with `& $r close --port <its port>`. Tell the user once when the review is ready.
 
-**Comment files** — `<CommentsDir>/<repo-folder>.json`, a JSON array:
+**Comment files.** Save a JSON array in `<CommentsDir>/<repo-folder>.json`. Each entry has this shape.
 `{"type":"thread","filePath":"<repo-relative>","position":{"side":"new","line":N | {"start":a,"end":b}},"body":"…"}`
 - `side:"old"` only for lines that exist only on the deleted side.
-- Start each body with the finding ID and label — `F3 issue (blocking): …`. Rain reads the label as the thread's kind and blocking flag, and the ID maps the readback to your finding.
+- Start each body with the finding ID and label, such as `F3 issue (blocking): …`. Rain reads the label as the thread's kind and blocking flag, and the ID maps the readback to your finding.
 - Optional: `"kind"` (`issue|suggestion|nit|question|praise|comment`), `"blocking"`; file-level or whole-change findings via `target` (docs §5.1).
 - Never put secrets or credentials in a body.
 
-**Overview prose.** Write each opening paragraph so it stands on its own. Use `## Plain language` to describe what changes for the reader or system in about 25–50 words. Use `## Core logic` to explain the mechanism in about 30–60 words. Include one essential caveat where it matters. Read the warnings even on success. Spell out the behavior behind labels like `AC1` and `F01`. Use code spans for real identifiers and file references such as `VoucherService.cs:27-31`. Keep the evidence, implementation steps and verification in the detailed sections.
+**Overview prose.** Write each opening paragraph so it stands on its own. Use `## Plain language` to describe what changes for the reader or system in about 25–50 words. Use `## Core logic` to explain the mechanism in about 30–60 words. Include one essential caveat where it matters. Read the warnings even on success. Spell out the behavior behind labels like `AC1` and `F01`. Use code spans for identifiers and filenames such as `VoucherService.cs:27-31`. Rain underlines file references it can resolve. Qualify ambiguous names with just enough of the path to identify the file. Keep the evidence, implementation steps and verification in the detailed sections.
 
 **Verify checklist.** When there are manual checks, add a Verify section to the same Brief. Sending a separate checklist with `brief set` replaces the rest of the document. Use one action and its expected result per item.
 
@@ -97,7 +97,7 @@ Read `rain-comments.json` (`{"version","threads":[…]}`). Per thread: `messages
 | Dismiss (`x`) | `disposition: "dismiss"` and/or `state: "dismissed"` (`dismissReason`) | Drop the finding; record the reason. |
 | Ask (`?` on a draft) | `disposition: "ask"`, a question reply | Answer it (live loop); then keep the draft unless the user says otherwise. |
 | Resolve | `state: "resolved"` | Drop the finding. |
-| Defer (`d`) | `disposition: "defer"` | Not decided — ask the user. |
+| Defer (`d`) | `disposition: "defer"` | Ask the reviewer how to handle it. |
 | Reply | extra `messages` by `author` other than `claude` | Instructions to apply (reword, fix, explain). |
 | New thread | a thread whose `messages[0].author` isn't `claude` | A new item. |
 | Nothing | no disposition, `state` absent (open) | Keep as drafted. |
