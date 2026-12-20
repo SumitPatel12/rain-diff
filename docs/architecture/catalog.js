@@ -738,53 +738,53 @@ const catalog = {
     ],
     [
      "MutationReceipt",
-     171,
-     "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct MutationReceipt {\n    pub key: String,\n    pub fingerprint: String,\n    pub response: String,\n    #[serde(skip)]\n    pub pending: bool,\n}"
+     172,
+     "/// Stores a successful request's fingerprint and JSON response so the same key can replay it.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct MutationReceipt {\n    pub key: String,\n    pub fingerprint: String,\n    pub response: String,\n    /// A retry must finish saving this receipt. A receipt read from disk is already saved.\n    #[serde(skip)]\n    pub pending: bool,\n}"
     ],
     [
      "Session",
-     181,
-     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    #[serde(skip_serializing_if = \"VecDeque::is_empty\")]\n    pub receipts: VecDeque<MutationReceipt>,\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark\n    /// between a client's read and write doesn't turn its replace into a merge.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
+     183,
+     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    #[serde(skip_serializing_if = \"VecDeque::is_empty\")]\n    pub receipts: VecDeque<MutationReceipt>,\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Comment routes use this version so marking a file viewed cannot make a thread edit stale.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
     ],
     [
      "Copied",
-     226,
+     227,
      "/// What [`Session::copy_from`] found different.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Copied {\n    pub threads: bool,\n    pub drafts: bool,\n    pub notes: bool,\n}"
     ],
     [
      "UiRequest",
-     336,
+     335,
      "/// Something another thread asks the open window to do.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum UiRequest {\n    /// Show `path` (`<repo>/<path>` in multi-repo sessions), at `line` of `side` when given.\n    Goto {\n        path: String,\n        line: Option<u32>,\n        side: Side,\n    },\n    GotoThread(String),\n    /// Reload the diff, keeping the reading place.\n    Reload,\n    /// Save and close the window, as WM_CLOSE does.\n    Close,\n    /// Spotlight `lines` of `path` in the reader; `step` is `(i, n)` when a tour drives it.\n    Highlight {\n        path: String,\n        lines: (u32, u32),\n        side: Side,\n        caption: Option<String>,\n        step: Option<(u32, u32)>,\n    },\n    Focus,\n}"
     ],
     [
      "EventKind",
-     361,
+     360,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum EventKind {\n    #[default]\n    Thread,\n    Reply,\n    Disposition,\n    State,\n    Viewed,\n    Ask,\n    Answer,\n    Submitted,\n    Reload,\n    Presence,\n    Brief,\n    Notes,\n    Overview,\n    /// An attached agent has had a while and set no brief.\n    #[serde(rename = \"brief-missing\")]\n    BriefMissing,\n}"
     ],
     [
      "Event",
-     384,
+     383,
      "/// One typed change, for `/api/events` readers that want deltas instead of a dump.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Event {\n    /// Assigned by [`Shared::push_event`]; strictly increasing from 1.\n    #[serde(default)]\n    pub seq: u64,\n    #[serde(default)]\n    pub at: String,\n    pub kind: EventKind,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thread: Option<String>,\n    #[serde(default, skip_serializing_if = \"serde_json::Value::is_null\")]\n    pub data: serde_json::Value,\n}"
     ],
     [
      "UiState",
-     405,
+     404,
      "/// What the window shows, published for `GET /api/state`.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct UiState {\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub file: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub line: Option<u32>,\n    pub side: Side,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub selection: Option<(u32, u32)>,\n    pub mode: LayoutMode,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub filter: Option<String>,\n    pub zoomed: bool,\n    pub reader: ReaderMode,\n}"
     ],
     [
      "AskCounts",
-     422,
+     421,
      "/// Questions the answering runtime is working on, for `health` and `/api/state`.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\npub struct AskCounts {\n    pub running: usize,\n    pub queued: usize,\n}"
     ],
     [
      "EventRing",
-     428,
+     427,
      "#[derive(Default)]\nstruct EventRing {\n    seq: u64,\n    buf: VecDeque<Event>,\n}"
     ],
     [
      "EventBatch",
-     434,
-     "/// One read of the ring. The head includes events excluded by the filter.\npub struct EventBatch {\n    pub head: u64,\n    pub gap: bool,\n    pub events: Vec<Event>,\n}"
+     433,
+     "/// The matching events and unfiltered head from a single read of the event ring.\npub struct EventBatch {\n    pub head: u64,\n    /// The ring has already discarded an event after the requested sequence.\n    pub gap: bool,\n    pub events: Vec<Event>,\n}"
     ],
     [
      "RepoFiles",
@@ -1206,11 +1206,11 @@ const catalog = {
     [
      "PreparedTexts",
      462,
-     "/// Immutable whole texts and their line indexes. Build these on the reader thread.\n#[derive(Clone, Debug, Default)]\npub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);"
+     "/// Whole-file text and line indexes shared across views. Cloning shares the underlying data.\n#[derive(Clone, Debug, Default)]\npub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);"
     ],
     [
      "Landed",
-     476,
+     477,
      "/// What a batch of whole texts changed: any file at all, and the file an expansion waits for.\n#[derive(Default)]\nstruct Landed {\n    first: Option<usize>,\n    expand: bool,\n}"
     ],
     [
@@ -1225,7 +1225,7 @@ const catalog = {
     ],
     [
      "RowsOut",
-     3015,
+     3016,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -2524,12 +2524,12 @@ const catalog = {
    "routes/compat.rs": [
     [
      "ImportReply",
-     107,
+     99,
      "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]\nstruct ImportReply {\n    success: bool,\n    changed: bool,\n    count: usize,\n    import_id: String,\n    warnings: Vec<String>,\n}"
     ],
     [
      "PostReply",
-     157,
+     144,
      "#[derive(Serialize)]\nstruct PostReply<'a> {\n    success: bool,\n    merged: bool,\n    version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    threads: Option<&'a [Thread]>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    conflicts: Vec<String>,\n}"
     ]
    ],
@@ -2769,7 +2769,7 @@ const catalog = {
     ],
     [
      "AskItem",
-     1070,
+     1071,
      "/// Palette rows for the ask settings; `query` lets `ask command: …` set the command.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum AskItem {\n    Allow,\n    Toggle,\n    Prefer,\n    Timeout(u64),\n    EditCommand,\n    SetCommand(String),\n}"
     ]
    ],
@@ -2831,7 +2831,12 @@ const catalog = {
     [
      "BriefState",
      77,
-     "#[derive(Default)]\npub struct BriefState {\n    /// The section `c` and `?` act on, while the reader's cursor and selection stay where they\n    /// were when it was focused.\n    pub focus: Option<String>,\n    focus_at: Option<ReaderSpot>,\n    pub show_not_covered: bool,\n    pub depth: OverviewDepth,\n    /// Vertical offset in points to restore after expanding a diagram.\n    pub map_return_scroll: Option<f32>,\n    pub composer: Option<ArtifactDraft>,\n    pub edit: TextEdit,\n    pub facts: Facts,\n    pub groups: Vec<GroupCount>,\n    /// Files a brief need not cite: moves, formatting-only, generated, lockfiles, huge, binary.\n    pub noise: BTreeSet<String>,\n    /// `None` until the first load picks one.\n    pub tab: Option<ReaderTab>,\n    pub peek: PeekState,\n    /// `(section id, selected text)` of the last text selection in an Overview section body.\n    pub selection: Option<(String, String)>,\n    /// The section a right-click opened its menu on, and where, in window points.\n    pub menu: Option<(String, (f32, f32))>,\n    /// The section under the pointer, which shows its Comment / Ask.\n    pub hover_section: Option<String>,\n    /// The next pending jump puts the reader back after a reload: it keeps the tab.\n    pub(crate) restore_tab: bool,\n    /// The attached agent was asked for a brief that has not arrived yet.\n    pub asked: bool,\n    /// When the `brief-missing` nudge's clock started: an agent first seen attached, or the\n    /// last ask for a brief, which the nudge never follows sooner than its full wait.\n    nudge_from: Option<Instant>,\n    /// The nudge went out, or a brief arrived: it never goes out (again).\n    nudged: bool,\n    /// Lines each file shows, from the last load.\n    shown: Arc<Shown>,\n    /// [`App::brief_check`] at one Brief revision. A new diff also clears the cache.\n    check: RefCell<Option<(u64, Rc<BriefCheck>)>>,\n}"
+     "#[derive(Default)]\npub struct BriefState {\n    /// The section `c` and `?` act on, while the reader's cursor and selection stay where they\n    /// were when it was focused.\n    pub focus: Option<String>,\n    focus_at: Option<ReaderSpot>,\n    pub show_not_covered: bool,\n    pub depth: OverviewDepth,\n    /// Vertical offset in points to restore after expanding a diagram.\n    pub map_return_scroll: Option<f32>,\n    pub composer: Option<ArtifactDraft>,\n    pub edit: TextEdit,\n    pub facts: Facts,\n    pub groups: Vec<GroupCount>,\n    /// Files a brief need not cite: moves, formatting-only, generated, lockfiles, huge, binary.\n    pub noise: BTreeSet<String>,\n    /// `None` until the first load picks one.\n    pub tab: Option<ReaderTab>,\n    pub peek: PeekState,\n    /// `(section id, selected text)` of the last text selection in an Overview section body.\n    pub selection: Option<(String, String)>,\n    /// The section a right-click opened its menu on, and where, in window points.\n    pub menu: Option<(String, (f32, f32))>,\n    /// The section under the pointer, which shows its Comment / Ask.\n    pub hover_section: Option<String>,\n    /// The next pending jump puts the reader back after a reload: it keeps the tab.\n    pub(crate) restore_tab: bool,\n    /// The attached agent was asked for a brief that has not arrived yet.\n    pub asked: bool,\n    /// When the `brief-missing` nudge's clock started: an agent first seen attached, or the\n    /// last ask for a brief, which the nudge never follows sooner than its full wait.\n    nudge_from: Option<Instant>,\n    /// The nudge went out, or a brief arrived: it never goes out (again).\n    nudged: bool,\n    /// Lines each file shows, from the last load.\n    index: Arc<BriefIndex>,\n    /// [`App::brief_check`] at one Brief revision. A new diff also clears the cache.\n    check: RefCell<Option<(u64, Rc<BriefCheck>)>>,\n}"
+    ],
+    [
+     "BriefIndex",
+     125,
+     "/// File keys and visible line numbers in reading order, shared by the reader and HTTP checks.\n#[derive(Default)]\nstruct BriefIndex {\n    keys: Vec<String>,\n    lines: Vec<(Vec<u32>, Vec<u32>)>,\n}"
     ]
    ],
    "app/chapters.rs": [
@@ -3372,7 +3377,7 @@ const catalog = {
     [
      "Publication",
      18,
-     "pub(crate) struct Publication {\n    pub(crate) repos: Vec<rain_core::SessionRepo>,\n    files: Vec<rain_core::RepoFiles>,\n    triage: serde_json::Value,\n    overview_version: Option<u64>,\n    anchors: Option<(u64, Vec<rain_core::Thread>, Vec<rain_core::Thread>)>,\n    notes: Option<(u64, Vec<rain_core::Note>)>,\n    imports: Vec<Vec<rain_core::CommentImport>>,\n}"
+     "pub(crate) struct Publication {\n    repos: Vec<rain_core::SessionRepo>,\n    files: Vec<rain_core::RepoFiles>,\n    triage: serde_json::Value,\n    overview_version: Option<u64>,\n    anchors: Option<(u64, Vec<rain_core::Thread>, Vec<rain_core::Thread>)>,\n    notes: Option<(u64, Vec<rain_core::Note>)>,\n    imports: Vec<Vec<rain_core::CommentImport>>,\n}"
     ],
     [
      "Data",
