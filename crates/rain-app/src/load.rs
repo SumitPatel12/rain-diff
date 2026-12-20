@@ -415,29 +415,19 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
     let mut triage_json = serde_json::to_value(&triage).map_err(|e| e.to_string())?;
     triage_json["diffLoaded"] = true.into();
 
-    let order: Vec<&str> = triage.items.iter().map(|i| i.key.as_str()).collect();
-    let pos: BTreeMap<&str, usize> = order.iter().enumerate().map(|(i, k)| (*k, i)).collect();
-    let rank = |i: usize| pos.get(keys[i].as_str()).copied().unwrap_or(order.len() + i);
-    let mut by_rank: Vec<usize> = (0..keys.len()).collect();
-    by_rank.sort_by_key(|&i| rank(i));
-    let mut placed = vec![0u32; keys.len()];
-    for (new, &old) in by_rank.iter().enumerate() {
+    let rank: BTreeMap<_, _> = triage.items.iter().enumerate().map(|(i, item)| (item.key.as_str(), i)).collect();
+    let mut rows: Vec<_> = keys.into_iter().zip(files.into_iter().zip(hashes)).enumerate().collect();
+    rows.sort_by_cached_key(|(_, (key, _))| rank.get(key.as_str()).copied().unwrap_or(usize::MAX));
+    let mut placed = vec![0u32; rows.len()];
+    for (new, &(old, _)) in rows.iter().enumerate() {
         placed[old] = new as u32;
     }
+    let (keys, (files, hashes)) = rows.into_iter().map(|(_, row)| row).unzip();
     let moves = moves.reordered(&placed);
     let hunk_hashes = hunk_hashes
         .into_iter()
         .map(|(file, h, hash)| ((placed[file] as usize, h), hash))
         .collect();
-    let mut paired: Vec<(usize, String, FileDiff, String)> = keys
-        .into_iter()
-        .zip(files)
-        .zip(hashes)
-        .enumerate()
-        .map(|(i, ((k, f), h))| (pos.get(k.as_str()).copied().unwrap_or(order.len() + i), k, f, h))
-        .collect();
-    paired.sort_by_key(|(p, _, _, _)| *p);
-    let ((keys, files), hashes): ((Vec<String>, Vec<FileDiff>), Vec<String>) = paired.into_iter().map(|(_, k, f, h)| ((k, f), h)).unzip();
 
     let mut set = DiffSet {
         repos,
