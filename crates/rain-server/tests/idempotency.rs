@@ -129,12 +129,31 @@ fn keyed_comments_omit_thread_history_and_bind_the_callers_trust() {
 }
 
 #[test]
+fn retrying_an_addressed_comment_preserves_a_later_reopen() {
+    let t = common::serve(Default::default(), Duration::from_secs(10));
+    let thread = r#"{"type":"thread","id":"a/b%20c","filePath":"a.rs","position":{"side":"new","line":1},"body":"why?"}"#;
+    assert_eq!(t.send("POST", "/api/comment-imports", thread).0, 200);
+    let path = "/api/comments/a%2Fb%2520c/state";
+    let address = || keyed(&t, path, "address", r#"{"state":"addressed","sha":" abc123 ","author":" Pat "}"#);
+    let first = address();
+    assert_eq!(first.0, 200);
+    assert_eq!(t.send("POST", path, r#"{"state":"open"}"#).0, 200);
+    assert_eq!(address(), first);
+    assert_eq!(t.shared.lock().threads[0].state, rain_core::ThreadState::Open);
+    let events = t.shared.events_since(0, &[EventKind::State]);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].author.as_deref(), Some("Pat"));
+    assert_eq!(events[0].data["sha"], "abc123");
+}
+
+#[test]
 fn overloaded_windows_reject_navigation_but_keep_controls() {
     let t = common::serve(Default::default(), Duration::from_secs(10));
     for _ in 0..64 {
         assert!(t.shared.push_request(rain_core::UiRequest::GotoThread("t".into())));
     }
     assert_eq!(t.send("POST", "/api/goto", r#"{"path":"a.rs"}"#).0, 503);
+    assert_eq!(t.send("POST", "/api/highlight", r#"{"path":"a.rs","lines":[1,2]}"#).0, 503);
     for _ in 0..4 {
         assert_eq!(t.send("POST", "/api/reload", "{}").0, 200);
     }

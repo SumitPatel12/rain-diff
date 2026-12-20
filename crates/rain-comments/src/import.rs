@@ -515,7 +515,7 @@ mod batch_tests {
 
     #[test]
     fn indexed_batches_match_single_imports_including_replay_and_moved_spans() {
-        for n in [16, 32, 64] {
+        for n in [1, 2, 64] {
             let mut batch = Vec::new();
             for i in 0..n {
                 let body = ImportBody {
@@ -539,6 +539,13 @@ mod batch_tests {
                     body: "reply".into(),
                     ..body
                 }));
+                batch.push(CommentImport::Reply(ImportBody {
+                    thread_id: Some(format!("t{i}")),
+                    body: "  by ID  ".into(),
+                    created_at: Some("2025-01-02".into()),
+                    id: Some(format!("direct{i}")),
+                    ..Default::default()
+                }));
             }
             let mut indexed = Session::default();
             indexed.repos.push(rain_core::SessionRepo {
@@ -561,6 +568,8 @@ mod batch_tests {
                 assert_eq!(result.warnings, warnings);
                 assert_eq!(indexed.threads, linear.threads);
                 assert_eq!(indexed.threads.len(), n as usize);
+                assert_eq!(indexed.threads[0].messages.len(), 3);
+                assert_eq!(indexed.threads[0].messages[2].body, "by ID");
                 assert_eq!(result.changed, round == 0);
             }
         }
