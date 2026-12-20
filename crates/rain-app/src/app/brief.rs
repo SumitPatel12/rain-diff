@@ -108,7 +108,7 @@ pub struct BriefState {
     /// The nudge went out, or a brief arrived: it never goes out (again).
     nudged: bool,
     /// Lines each file shows, from the last load.
-    shown: Arc<Shown>,
+    index: Arc<BriefIndex>,
     /// [`App::brief_check`] at one Brief revision. A new diff also clears the cache.
     check: RefCell<Option<(u64, Rc<BriefCheck>)>>,
 }
@@ -120,15 +120,36 @@ type ReaderSpot = (
     Option<rain_diffview::SpanSelection>,
 );
 
-/// Lines a file shows per side, sorted, for the cite check.
-type Shown = Vec<(String, Vec<u32>, Vec<u32>)>;
+/// File keys and visible line numbers in reading order, shared by the reader and HTTP checks.
+#[derive(Default)]
+struct BriefIndex {
+    keys: Vec<String>,
+    lines: Vec<(Vec<u32>, Vec<u32>)>,
+}
 
-fn shows(shown: &Shown, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
-    shown.iter().find(|(k, ..)| k == key).is_some_and(|(_, old, new)| {
+impl BriefIndex {
+    fn shows(&self, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
+        let Some(file) = self.keys.iter().position(|k| k == key) else {
+            return false;
+        };
+        let (old, new) = &self.lines[file];
         let v = if side == Side::Old { old } else { new };
         let i = v.partition_point(|&n| n < a);
         v.get(i).is_some_and(|&n| n <= b.max(a))
-    })
+    }
+
+    fn check(&self, doc: &BriefDoc, noise: &BTreeSet<String>, targets: &[(String, String)]) -> BriefCheck {
+        let shown = |key: &str, side, lines| self.shows(key, side, lines);
+        rain_overview::brief::check(
+            doc,
+            &CheckInput {
+                keys: &self.keys,
+                noise,
+                targets,
+                shown: Some(&shown),
+            },
+        )
+    }
 }
 
 impl App {
@@ -231,35 +252,22 @@ impl App {
             .filter(|i| !i.group.is_change() && i.group != rain_triage::Group::Tests)
             .map(|i| i.key.clone())
             .collect();
-        let shown: Arc<Shown> = Arc::new(self.shown_lines());
-        self.brief.shown = shown.clone();
+        let index = Arc::new(self.brief_index());
+        self.brief.index = index.clone();
         self.brief.check.replace(None);
-        let keys = self.keys.clone();
         let noise = self.brief.noise.clone();
         move |repos: &[rain_core::SessionRepo]| -> rain_core::session::BriefCheck {
             let targets = Self::brief_targets(repos);
-            Box::new(move |doc| {
-                let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
-                let c = rain_overview::brief::check(
-                    doc,
-                    &CheckInput {
-                        keys: &keys,
-                        noise: &noise,
-                        targets: &targets,
-                        shown: Some(&shown_fn),
-                    },
-                );
-                serde_json::to_value(c).unwrap_or_default()
-            })
+            Box::new(move |doc| serde_json::to_value(index.check(doc, &noise, &targets)).unwrap_or_default())
         }
     }
 
-    fn shown_lines(&self) -> Shown {
-        self.diff
+    fn brief_index(&self) -> BriefIndex {
+        let lines = self
+            .diff
             .files()
             .iter()
-            .zip(&self.keys)
-            .map(|(f, k)| {
+            .map(|f| {
                 let mut old: Vec<u32> = f.lines.iter().map(|l| l.old).filter(|&n| n > 0).collect();
                 let mut new: Vec<u32> = f.lines.iter().map(|l| l.new).filter(|&n| n > 0).collect();
                 // A parsed diff's numbers already ascend per side; sort only what doesn't.
@@ -268,9 +276,13 @@ impl App {
                         v.sort_unstable();
                     }
                 }
-                (k.clone(), old, new)
+                (old, new)
             })
-            .collect()
+            .collect();
+        BriefIndex {
+            keys: self.keys.clone(),
+            lines,
+        }
     }
 
     /// Pair each repository ID with the commit loaded for its review.
@@ -286,18 +298,8 @@ impl App {
         {
             return Some(Rc::clone(c));
         }
-        let shown = &self.brief.shown;
-        let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(shown, k, side, l);
         let targets = Self::brief_targets(&self.mirror.repos);
-        let check = Rc::new(rain_overview::brief::check(
-            doc,
-            &CheckInput {
-                keys: &self.keys,
-                noise: &self.brief.noise,
-                targets: &targets,
-                shown: Some(&shown_fn),
-            },
-        ));
+        let check = Rc::new(self.brief.index.check(doc, &self.brief.noise, &targets));
         self.brief.check.replace(Some((self.mirror.brief_version, Rc::clone(&check))));
         Some(check)
     }
@@ -676,11 +678,14 @@ mod tests {
 
     #[test]
     fn shown_lines_answer_by_range_and_side() {
-        let shown: Shown = vec![("a.cs".into(), vec![3, 4], vec![10, 11, 12])];
-        assert!(shows(&shown, "a.cs", Side::New, (12, 20)));
-        assert!(shows(&shown, "a.cs", Side::New, (1, 10)));
-        assert!(!shows(&shown, "a.cs", Side::New, (13, 20)));
-        assert!(shows(&shown, "a.cs", Side::Old, (4, 4)));
-        assert!(!shows(&shown, "b.cs", Side::New, (10, 10)));
+        let index = BriefIndex {
+            keys: vec!["a.cs".into()],
+            lines: vec![(vec![3, 4], vec![10, 11, 12])],
+        };
+        assert!(index.shows("a.cs", Side::New, (12, 20)));
+        assert!(index.shows("a.cs", Side::New, (1, 10)));
+        assert!(!index.shows("a.cs", Side::New, (13, 20)));
+        assert!(index.shows("a.cs", Side::Old, (4, 4)));
+        assert!(!index.shows("b.cs", Side::New, (10, 10)));
     }
 }
