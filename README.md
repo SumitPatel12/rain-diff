@@ -1,25 +1,21 @@
 # Rain
 
-[Architecture guide, schema explorer and benchmarks](docs/architecture/index.html) · [Performance findings and decisions](docs/architecture/comparison.html#findings) · [Interactive benchmarks](docs/architecture/comparison.html#window) · Open the HTML locally in a browser.
+[How Rain works](docs/overview.html) · [Architecture guide and schema explorer](docs/architecture/index.html) · [Performance findings and decisions](docs/architecture/comparison.html#findings) · [Interactive benchmarks](docs/architecture/comparison.html#window) · Open the HTML locally in a browser.
 
 [Long-running sessions, TigerStyle and Turso experiments](docs/architecture/long-running.md) · [Adversarial review and results](docs/architecture/adversarial-pass.md)
 
-Rain is a native desktop code-review app for git diffs, written in Rust on [Rune](https://github.com/anomalyco/rune).
-One `Rain.exe` runs `git diff` itself, draws million-line diffs smoothly, and keeps comment threads, viewed state and
-review rounds in a session file. It is built for reviewing alongside a coding agent:
+Rain is a native desktop app for reviewing Git diffs, written in Rust on [Rune](https://github.com/anomalyco/rune).
+It runs `git diff`, draws million-line diffs and saves your threads, viewed files and review rounds in a session.
 
-- **Brief and Overview**: the agent writes a Brief (facts, intent, how it works with cited lines, invariants, what is
-  not covered, how to verify) and an overview document; Rain checks every cited path against the diff.
-- **Comments**: line, range, span, file and PR-level threads with kinds (issue, suggestion, nit, question, praise),
-  states (open, addressed, resolved, dismissed) and replies; a Question is answered inline by the agent.
-- **Map**: native architecture, data-flow and data-model diagrams from the overview, shaded by what you have viewed,
-  plus animated diagrams of the change (a layered tour, a step-by-step flowchart, field lineage with an ER view, and a
-  before/after icicle for performance).
-- **Tour**: a guided walk through the change, a spotlight sliding between the cited ranges.
-- **Triage**: deterministic grouping (changes, tests, moves, formatting-only, generated, lockfiles, huge, binary) in
-  one reading order.
+- **Overview** lets you read the same review at two levels. Choose **Brief** for what changed and how it
+  works, or **Detailed** for the reasoning, cited code, gaps in coverage and checks to run.
+- **Changes** groups files in review order, separating tests, moves, formatting and generated files.
+  Comment on a selection, a file or the whole change. Ask a question to get an agent's answer in the thread.
+- **Map** shows architecture, data flow and data models when the agent supplies diagrams. Expand a preview
+  from Overview to explore the graph, see which files you've reviewed or play an animation.
+- **Tour** walks through the cited lines in the diff. At the end, it links to files the tour skipped.
 
-An agent drives a running window over HTTP or the CLI; see [docs/agent.md](docs/agent.md). Rain also serves
+An agent can drive a running window over [HTTP or the CLI](docs/agent.md). Rain also serves
 difit's comment routes, so tooling written for difit can read comments back unchanged
 ([docs/compat.md](docs/compat.md)). A ready-to-copy Claude Code skill that drives Rain lives in
 [skills/rain/](skills/rain/).
@@ -42,7 +38,7 @@ cargo run -p rain --features design-mode -- HEAD       # with Design Mode, the d
 cargo run -p rain -- <target> <base> --merge-base      # review <target> against its merge base with <base>
 cargo run -p rain -- HEAD                              # the last commit
 cargo run -p rain -- .                                 # all uncommitted changes (also: working, staged)
-cargo run -p rain -- HEAD main --repo <dir> --repo <dir2>   # one window over several repositories
+cargo run -p rain -- HEAD <base> --repo <dir> --repo <dir2>   # one window over several repositories
 cargo run -p rain -- --fixture fixtures/m.patch        # a .patch file instead of git
 cargo run -p rain -- https://github.com/<owner>/<repo>/pull/<n>   # a pull request, from inside a clone of it
 ```
@@ -60,18 +56,19 @@ shows the author's initial.
 `--context <n>`, `--goto <repo>/<path>:<line>`, `--clean`. `rain open --last` reopens the most recent session.
 `Rain.exe --help` lists every subcommand (`comment`, `brief`, `triage`, `note`, `overview`, `watch`, `review`, …).
 
-Headless snapshots use Rune's own flags, which pass through argv:
+Rune's headless tools are available in the default debug build. The first command saves a preview of
+the sample review without opening a window.
 
 ```powershell
-cargo run -p rain -- --snap out.png --scene light --scale 1.5   # headless snapshot
-cargo run -p rain -- --tree                                     # element tree dump
+cargo run -p rain -- --fixture crates/rain-app/fixtures/story.patch --scene overview --theme light --snap out.png
+cargo run -p rain -- --list-scenes
+cargo run -p rain -- --tree
 ```
 
-Scenes: `files split zoomed composer composer-question thread-states orphan palette ruler filter wholefile notes
-finish since-round reload-banner conversation presence brief brief-folded map board board-single picker error`
-(`wholefile` needs `--repo`). Scenes start from default settings, so they follow `--theme dark|light`;
-`--theme everforest|gruvbox-hard|gruvbox-medium` draws a scene in that theme. `RUNE_GPU_LOG=1` prints the adapter
-and backend.
+Try `peek`, `selection-composer`, `tour-step` or `tour-end` in place of `overview`. For the `map` scene, add
+`--overview fixtures/overview/sample-overview-schema.json`. The example scenes use default settings.
+Choose a theme with `--theme dark|light|everforest|gruvbox-hard|gruvbox-medium`. `RUNE_GPU_LOG=1` prints
+the adapter and backend.
 
 ## Settings
 
@@ -101,15 +98,17 @@ and backend.
 
 ## Using the window
 
-The window is the list on the left and the reader on the right.
+Use the file list on the left to filter the review. In the reader, switch between **Overview** and
+**Changes** with `o`. Click an underlined filename in the prose to preview the code, or use Ctrl+click
+(Cmd+click on macOS) to jump straight to it. For a citation below a section or Tour step, hover to
+preview and click to jump. In Map, select a node to see links to its files. Rain leaves references it
+cannot match to the diff as plain text.
 
-| Part | What |
-|---|---|
-| Toolbar | `repo · branch → base`, Must / Review progress, `N waiting` (`i`), the agent's presence dot, `Auto │ Split │ Unified`, `Map`, `Finish review…` |
-| List | sections, each folding on its header: Read me first (Brief, Map) · Changes (triage order) · Tests · Moves · Formatting-only · Generated · Lockfile · Huge · Binary · Ignored · Done · **Waiting on you**. Group headers carry `[Accept N]`. The filter box and chips narrow every section and the reader |
-| Reader | the Brief card on top (Facts, Intent, How with source links, Invariants, Not changed, Not covered, Verify, `▶ Tour`), then the files; `Shift+S` switches to one item at a time |
-| Overlays | Conversation (`C`), Map (`m`), Tour (`T`), picker (`Ctrl+P`), Finish review (`Shift+F`) |
-| Composer | `c` Comment / `?` Question tabs (`Ctrl+1/2`); the same composer opens on Brief sections, Map nodes and notes |
+In Changes, select code and press `c` to comment or `?` to ask a question. The editor opens below the
+selection, on the selected side in split view. Press Ctrl+Enter to send or Esc to keep a draft.
+You can also discuss Overview sections, Map nodes and notes.
+
+These are the default Vim shortcuts. See [Keys](docs/keys.md) for other profiles and keyboard navigation.
 
 | Key | Does |
 |---|---|
@@ -141,6 +140,7 @@ The window is the list on the left and the reader on the right.
 | `crates/rain-comments` | session store, import/export formats, thread UI |
 | `crates/rain-tree` | file tree, viewed checkboxes, tag filter, file icons (Material Icon Theme, MIT) |
 | `crates/rain-diagram` | the Map: architecture / data-flow / data-model diagrams |
+| `crates/rain-lab` | animated diagrams for tours, flowcharts, field lineage and performance comparisons |
 | `crates/rain-triage` | deterministic triage: groups with reasons, reading order, facts |
 | `crates/rain-overview` | overview validation, coverage, tags, chapters, Brief check and tour steps |
 | `crates/rain-ask` | runs the local command that answers questions |

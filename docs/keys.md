@@ -39,6 +39,28 @@ query and the arrows move. Escape switches to normal mode, keeping the query: `j
 arrows move, `gg` / `G` go to the top and bottom, Enter goes, `i` or `/` type again, and Escape
 closes. In the other profiles Escape closes the picker straight away.
 
+## Following source links
+
+Switch between Overview and Changes with `o` in Vim or Ctrl+Tab in VS Code and JetBrains.
+In Overview, choose **Brief** for the outcome and core logic or **Detailed** to read the full
+review. Underlined filenames lead to code. Unresolved references stay plain.
+
+| Where the link appears | Preview | Open in Changes |
+|---|---|---|
+| Within a paragraph in Overview or Tour | Click | Ctrl+click or Cmd+click |
+| Below a section or Tour step | Hover, or Tab to the link and press Space | Click or press Enter |
+| File list in Map, **Not covered** or the end of a Tour | No preview | Click or press Enter on the focused file |
+
+Escape closes the preview. Previewing code leaves the file's viewed status unchanged.
+
+## Taking a Tour
+
+Choose **Start tour** in Overview or press `T` in Vim. Press Enter or Space on the start card.
+Use **Next hunk** and **Previous hunk** to move between steps without marking them understood.
+On a step, Space reveals any hidden findings first. Otherwise it marks the step understood and
+advances. Rain marks the file viewed when no later step needs it. Escape pauses the tour during a
+step and Enter resumes it.
+
 ## Command keys by profile
 
 Bare letters are bound only in Vim; in VS Code and JetBrains every command key has a modifier or
@@ -110,13 +132,9 @@ Hide All Tool Windows (Ctrl+Shift+F12), Commit (Ctrl+K), Copy Reference (Ctrl+Al
 Reload from Disk (Ctrl+Alt+Y), Settings (Ctrl+Alt+S), Collapse All / Expand All
 (Ctrl+Shift+Minus / Ctrl+Shift+Equal).
 
-VS Code's Fold All and Unfold All are two-chord sequences (Ctrl+K Ctrl+0, Ctrl+K Ctrl+J), and Rain
-binds single chords only, so collapse and expand all files take Fold / Unfold's Ctrl+Shift+[ /
-Ctrl+Shift+] instead. Vim's `zM` / `zR` would make `z` wait for a second key, so Vim uses the
-JetBrains pair and keeps `z` for the whole file.
-
-The tour's next and previous step follow Next hunk and Previous hunk; Space and Enter on the tour
-card are the same in every profile.
+Rain's VS Code profile uses Ctrl+Shift+[ and Ctrl+Shift+] to collapse and expand all files.
+You can bind VS Code's two-key sequences in [Overrides](#two-keys-in-turn). Vim uses the
+JetBrains pair so `z` opens the whole file without waiting for a second key.
 
 ## Vim, and its equivalent in every profile
 
@@ -140,10 +158,13 @@ equivalent:
 
 ## Writing on code
 
-Comment and Ask open the editor below the selected code or the current line. You can also open it
-from the selection toolbar, the right-click menu, or the gutter. Expand the editor with the
-diagonal-arrow button to see a Markdown preview beside your draft. Ctrl+Enter sends and Escape
-keeps an unsent draft on its line.
+Comment and Ask open the same inline editor from the keyboard, selection toolbar, right-click
+menu or gutter. It sits below the last selected line or the current line. In split view, the
+editor and thread stay on the side you chose.
+
+Press Ctrl+1 for Comment or Ctrl+2 for Question. Expand the editor with the diagonal-arrow
+button to preview Markdown. Enter adds a line and Ctrl+Enter sends. Escape saves an unsent draft.
+To resume, select the same code and open the editor again.
 
 ## Overrides
 
