@@ -89,8 +89,7 @@ fn delete_note(ctx: &Ctx, id: &str) -> Reply {
     value(200, &json!({ "success": true, "id": id, "notesVersion": version }))
 }
 
-/// Check only the line notes being published. Warnings are advisory and never alter a
-/// note or its discussions. Run this at write time to keep comparisons off the UI thread.
+/// Advise on published line notes at write time, off the UI thread.
 pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) -> bool) -> Vec<String> {
     let mut warnings = Vec::new();
     let sole = ops::sole_repo(s);
@@ -112,13 +111,10 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
                 || (repo.is_empty() && path.strip_prefix(&note.repo).and_then(|s| s.strip_prefix('/')) == Some(&note.file_path));
             same_file && anchor.side() == other.side() && a <= end && start <= b
         };
-        if words_in(&note.body).take(6).count() < 6 {
+        if words_in(&note.body).take(MIN_WORDS).count() < MIN_WORDS {
             continue;
         }
-        let repeated = |text: &str| {
-            let mut source = words_in(text);
-            words_in(&note.body).all(|w| source.next().is_some_and(|s| s.eq_ignore_ascii_case(w))) && source.next().is_none()
-        };
+        let repeated = |text: &str| near_copy(&note.body, text);
         let reason = if let Some(other) = all
             .clone()
             .find(|n| n.id != note.id && n.anchor.is_some_and(|a| overlaps(&n.repo, &n.file_path, a)) && repeated(&n.body))
@@ -170,7 +166,38 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
     warnings
 }
 
+const MIN_WORDS: usize = 6;
+
+fn near_copy(note: &str, source: &str) -> bool {
+    let mut a = words_in(note).peekable();
+    let mut b = words_in(source).peekable();
+    let mut matched = 0;
+    while a.peek().zip(b.peek()).is_some_and(|(x, y)| x.eq_ignore_ascii_case(y)) {
+        a.next();
+        b.next();
+        matched += 1;
+    }
+    with_insertions(a.clone(), b.clone(), matched) || with_insertions(b, a, matched)
+}
+
+/// Match the rest in order, allowing two extra words at most and only one per four matches.
+fn with_insertions<'a>(longer: impl Iterator<Item = &'a str>, mut shorter: impl Iterator<Item = &'a str>, mut matched: usize) -> bool {
+    let mut next = shorter.next();
+    let mut extra = 0;
+    for word in longer {
+        if next.is_some_and(|w| w.eq_ignore_ascii_case(word)) {
+            matched += 1;
+            next = shorter.next();
+        } else if extra < 2 {
+            extra += 1;
+        } else {
+            return false;
+        }
+    }
+    next.is_none() && matched >= MIN_WORDS && matched >= 4 * extra
+}
+
 /// Split prose, Markdown and source comments into words for comparison.
-fn words_in(text: &str) -> impl Iterator<Item = &str> {
+fn words_in(text: &str) -> impl Iterator<Item = &str> + Clone {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty())
 }

@@ -564,9 +564,11 @@ why the order matters. Omit speculation and put findings in review threads.
 
 When you publish line notes with `rain note add` or `rain overview set`, read the response's
 `warnings` list. Rain compares notes with overlapping notes and discussions on the same side
-of the file. Where a code snapshot is available it also checks individual nearby lines. A match
-requires at least six words in the same order, ignoring punctuation and ASCII case. This catches
-copied text. Check paraphrases yourself. Warnings leave notes and their discussions intact.
+of the file. Where a code snapshot is available it also checks individual nearby lines. Rain
+warns when all the words of the shorter text appear in order in the longer one, ignoring
+punctuation and ASCII case. The shorter text must have at least six words. Rain allows one extra
+word for every four shared words, up to two extras in all. Check paraphrases yourself.
+Warnings leave notes and their discussions intact.
 
 Commands: `rain note add`, `rain note list`, `rain note remove`.
 

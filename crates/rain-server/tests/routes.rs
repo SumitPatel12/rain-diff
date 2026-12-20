@@ -774,5 +774,87 @@ fn intent_warnings_compare_the_posted_lines_without_hiding_notes() {
     let (status, _) = t.send("POST", "/api/comment-imports", &thread.to_string());
     assert_eq!(status, 200);
     assert!(post("old", "Never send a payment without a key").to_string().contains("thread"));
-    assert_eq!(t.shared.lock().notes.len(), 4);
+    t.shared.lock().notes.last_mut().unwrap().anchor_state = rain_core::AnchorState::Outdated;
+    assert!(
+        post("old", "Never send a payment without a fresh key")
+            .to_string()
+            .contains("thread")
+    );
+    assert_eq!(t.shared.lock().notes.len(), 5);
+}
+
+#[test]
+fn intent_warnings_distinguish_near_copies_from_quotes_and_short_phrases() {
+    let t = serve(ServerOptions::default());
+    let mut line = 0;
+    let mut check = |source: &str, body: &str, warn: bool| {
+        line += 1;
+        let note = json!({"kind":"line","filePath":"checkout.rs","position":{"side":"new","line":line},
+            "body":body, "codeSnapshot":{"content":source}});
+        let (status, result) = t.send("POST", "/api/notes", &note.to_string());
+        assert_eq!(status, 200, "{result}");
+        assert_eq!(result["warnings"].as_array().unwrap().len(), usize::from(warn), "{body}: {result}");
+    };
+    check("// Only retry on network errors.", "Only retry on network errors here.", false);
+    let source = "// Never retry after capturing a payment.";
+    check(source, "**NEVER** retry after capturing a payment!", true);
+    check(source, "Never retry here after capturing a payment.", true);
+    check(
+        "// A fourth retry charges the customer twice.",
+        "A fourth retry charges the customer twice under load.",
+        false,
+    );
+    check(
+        "return submit(payment, key); // A fourth retry could charge the customer twice.",
+        "Note: A fourth retry could also charge the customer twice.",
+        true,
+    );
+    check(
+        "// Every pending payment must be retried with the same unique transaction key.",
+        "Every pending payment must be retried with the same unique transaction key after a timeout.",
+        false,
+    );
+    check(
+        "// Save the receipt before sending the email.",
+        "Save the email before sending the receipt.",
+        false,
+    );
+    check(
+        "queue.publish(order.id, order.total, account.local_currency);",
+        "`queue.publish(order.id, order.total, account.local_currency)` avoids a second conversion.",
+        false,
+    );
+    check(&format!("a\nb\nc\nd\ne\n{source}"), "Never retry after capturing a payment.", false);
+}
+
+#[test]
+fn intent_warnings_require_overlapping_placed_lines_in_the_same_file() {
+    let t = serve(ServerOptions::default());
+    two_repos(&t);
+    let original = json!({"kind":"line","id":"retry","filePath":"server/a.rs","anchorState":"moved",
+        "position":{"side":"new","line":{"start":20,"end":22}}, "body":"Never send a payment without a fresh key."});
+    let (status, result) = t.send("POST", "/api/notes", &original.to_string());
+    assert_eq!(status, 200, "{result}");
+    let copy = |path, side, line, state| {
+        json!({"kind":"line","filePath":path,"anchorState":state,
+        "position":{"side":side,"line":line}, "body":"Never send a payment without a key."})
+    };
+    let batch = json!([
+        copy("server/a.rs", "new", 23, "placed"),
+        copy("server/a.rs", "old", 22, "placed"),
+        copy("app/a.rs", "new", 22, "placed"),
+        copy("server/b.rs", "new", 22, "placed"),
+        copy("server/a.rs", "new", 21, "orphaned"),
+        copy("server/a.rs", "new", 22, "placed")
+    ]);
+    let (status, result) = t.send("POST", "/api/notes", &batch.to_string());
+    assert_eq!(status, 200, "{result}");
+    let warnings = result["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1, "{result}");
+    let id = result["ids"][5].as_str().unwrap();
+    assert!(
+        warnings[0].as_str().unwrap().contains(&format!("{id} repeats note retry")),
+        "{result}"
+    );
+    assert_eq!(t.shared.lock().notes.len(), 7);
 }
