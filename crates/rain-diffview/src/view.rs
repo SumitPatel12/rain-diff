@@ -451,7 +451,8 @@ impl<S: 'static> DiffView<S> {
                 }
                 let st = sel_mut(s);
                 let span = change.selection().and_then(|sel| st.span_from_texts(sel.texts(), sel.text()));
-                if (keep_span_on_clear && span.is_none()) || st.span_selection() == span.as_ref() {
+                // Repeating the same drag reactivates a selection kept for copying.
+                if span.is_none() && (keep_span_on_clear || st.span_selection().is_none()) {
                     tx.live_only();
                     return;
                 }

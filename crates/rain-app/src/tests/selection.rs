@@ -168,6 +168,7 @@ fn review_diff(layout: ViewLayout) -> Runtime<App> {
     rt
 }
 
+#[track_caller]
 fn check_targets(rt: &mut Runtime<App>, anchor: Anchor, preview: &str) {
     for (key, mode) in [("c", ComposerMode::Comment), ("?", ComposerMode::Question)] {
         typed(rt, key);
