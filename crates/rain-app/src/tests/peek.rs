@@ -104,11 +104,7 @@ fn a_press_jumps_and_space_on_a_focused_chip_peeks_and_esc_closes() {
 #[test]
 fn a_cite_link_in_the_text_opens_a_pinned_peek_and_open_in_reader_jumps() {
     let mut rt = overview();
-    rt.update(|s, _| {
-        let t = crate::view::cite_target(s, "server/src/Services/VoucherService.cs".into(), Some((27, 31)), "md-intent");
-        s.open_peek(t, true);
-    });
-    settle(&mut rt);
+    click(&mut rt, "rain-cite:server/src/Services/VoucherService.cs#27-31");
     assert!(rt.find("peek").is_some());
     let at = Instant::now();
     rt.update(|s, _| {

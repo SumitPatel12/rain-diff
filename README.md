@@ -107,7 +107,7 @@ The window is the list on the left and the reader on the right.
 |---|---|
 | Toolbar | `repo · branch → base`, Must / Review progress, `N waiting` (`i`), the agent's presence dot, `Auto │ Split │ Unified`, `Map`, `Finish review…` |
 | List | sections, each folding on its header: Read me first (Brief, Map) · Changes (triage order) · Tests · Moves · Formatting-only · Generated · Lockfile · Huge · Binary · Ignored · Done · **Waiting on you**. Group headers carry `[Accept N]`. The filter box and chips narrow every section and the reader |
-| Reader | the Brief card on top (Facts, Intent, How with cite chips, Invariants, Not changed, Not covered, Verify, `▶ Tour`), then the files; `Shift+S` switches to one item at a time |
+| Reader | the Brief card on top (Facts, Intent, How with source links, Invariants, Not changed, Not covered, Verify, `▶ Tour`), then the files; `Shift+S` switches to one item at a time |
 | Overlays | Conversation (`C`), Map (`m`), Tour (`T`), picker (`Ctrl+P`), Finish review (`Shift+F`) |
 | Composer | `c` Comment / `?` Question tabs (`Ctrl+1/2`); the same composer opens on Brief sections, Map nodes and notes |
 

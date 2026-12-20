@@ -209,8 +209,13 @@ A compact graph scope works well for this preview. Expand it into its Map tab, a
 Overview to return to the same reading position. Detailed links to other Map diagrams.
 See the [checkout example](../fixtures/brief/checkout.md).
 
-`tour` is optional (default: one step per `how[]` cite). Backticked `File.cs:27-31` in prose links
-to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved":0}`; 400
+The tour defaults to one step per `how[]` citation. Put a reference such as `File.cs:27-31`
+in backticks to link it in the text. Rain underlines names it can match to a file in the diff.
+Click an inline link to preview the lines or hold Ctrl or Command while clicking to jump there.
+For a source listed below a section or tour step, hover or press Space to preview it.
+Click or press Enter to jump. An unresolved name stays plain text.
+
+`PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved":0}`; 400
 `Invalid brief: …` (not an object, or another `format`). `GET` →
 `{"brief","version","stale","check":{"phantomPaths":[],"citesOutsideDiff":[{"section","path","lines"}],
 "filesNotCited":[],"stale":[{"repo","written","loaded"}],"opaqueLabels":[{"section","label"}],

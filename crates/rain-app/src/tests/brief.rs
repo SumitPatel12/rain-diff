@@ -135,8 +135,14 @@ fn a_fixture_uses_the_latest_session_targets_for_both_brief_checks() {
 }
 
 #[test]
-fn a_cite_chip_moves_the_cursor_to_its_lines() {
+fn only_resolved_citations_link_to_their_lines() {
     let mut rt = with_brief(false);
+    let linked = live_el(&rt, "cite-how.2-0").unwrap();
+    assert_eq!(linked.role, "link");
+    assert_eq!(linked.label.as_deref(), Some("VoucherService.cs:27-31"));
+    let missing = live_el(&rt, "cite-how.3-1").unwrap();
+    assert_ne!(missing.role, "link");
+    assert!(!missing.focusable);
     click(&mut rt, "cite-how.2-0");
     assert_eq!(rt.state.reader_tab(), ReaderTab::Changes, "a cite opens the Changes tab");
     assert_eq!(rt.state.current_key().as_deref(), Some("server/src/Services/VoucherService.cs"));

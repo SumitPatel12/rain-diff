@@ -8,7 +8,7 @@ use rune_kit::{Checkbox, Kit};
 use super::icons;
 use super::ui::{Activate, outline, sentence, sr};
 use super::{STATUS_HEIGHT, TOOLBAR_HEIGHT, muted};
-use crate::app::{App, FoundBy, TourStage};
+use crate::app::{App, FoundBy, PeekTarget, TourStage};
 use crate::theme::{TYPE, radius};
 
 const CARD_W: f32 = 440.0;
@@ -182,22 +182,23 @@ fn step(s: &App, k: &Kit) -> Option<El> {
                 .child(super::overview::md_body(s, "tour", sentences(&v.text, 3), k)),
         );
     }
-    let chip = match v.at {
+    let citation = match v.at {
         Some(a) => {
             let label = rain_overview::brief::cite_label(&a.key, Some(a.lines), &s.keys);
-            let cite = rain_core::brief::Cite {
-                path: a.key.clone(),
+            let target = PeekTarget {
+                key: a.key,
                 lines: Some(a.lines),
-                side: Some(a.side),
-                ..Default::default()
+                side: a.side,
+                anchor: "tour-cite".into(),
+                label,
             };
-            super::overview::cite_chip(label, a.key.clone(), Some(a.key), &cite, "tour-cite".into(), k)
+            super::overview::cite_link(target, k)
         }
         None => muted(format!("{} is not in this diff", v.cite.path), k)
             .wrap()
             .key("tour-cite-missing"),
     };
-    c = c.child(row().w_full().gap(6.0).flex_wrap().child(chip));
+    c = c.child(row().w_full().gap(6.0).flex_wrap().child(citation));
     c = c.child(findings(s, i, k));
     let action = sentence(s.tour_space_does());
     let help = format!("{action}  Space");

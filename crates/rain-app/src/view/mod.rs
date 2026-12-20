@@ -51,7 +51,7 @@ pub(crate) fn toolbar_title(s: &App) -> String {
 #[cfg(test)]
 pub(crate) use board::file_row_builds;
 #[cfg(test)]
-pub(crate) use overview::{cite_target, demote_headings, inline_cites, link_cites, parse_cite};
+pub(crate) use overview::{demote_headings, inline_cites, link_cites, parse_cite};
 pub(crate) use peek::code as peek_code;
 #[cfg(test)]
 pub(crate) use status::hint_pairs;

@@ -7,8 +7,8 @@ use rain_comments::{Composer, ThreadCard};
 use rain_core::brief::{BriefDoc, Cite};
 use rain_core::command::Command;
 use rain_core::{Side, Thread, short_sha};
-use rune::{El, ScrollSpec, TextStyle, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, SegmentedControl, Spinner};
+use rune::{El, LinkPaint, ScrollSpec, Span, TextStyle, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Link, LinkUnderline, Markdown, SegmentedControl, Spinner};
 
 use super::ui::{Activate, outline, sr};
 use super::{icons, messages, muted, notes};
@@ -366,10 +366,10 @@ fn sections(s: &App, d: &BriefDoc, k: &Kit) -> El {
         for (i, v) in d.invariants.iter().enumerate().filter(|(_, v)| shown(&v.id)) {
             let mut extra = col().gap(2.0);
             if !v.enforced.is_empty() {
-                extra = extra.child(labelled_chips(s, k, &format!("{}-enforced", v.id), "Enforced", &v.enforced));
+                extra = extra.child(labelled_citations(s, k, &format!("{}-enforced", v.id), "Enforced", &v.enforced));
             }
             if !v.tested.is_empty() {
-                extra = extra.child(labelled_chips(s, k, &format!("{}-tested", v.id), "Tested", &v.tested));
+                extra = extra.child(labelled_citations(s, k, &format!("{}-tested", v.id), "Tested", &v.tested));
             }
             c = c.child(invariant(s, k, i + 1, &v.id, &v.text, extra));
         }
@@ -420,19 +420,20 @@ fn not_covered_files(s: &App, k: &Kit) -> El {
         return toggle;
     }
     let mut list = col().key("not-covered-files").gap(1.0);
-    for f in files.iter().take(60) {
-        let key = f.clone();
+    let count = files.len();
+    for key in files.into_iter().take(60) {
         list = list.child(
-            text(rain_overview::brief::cite_label(f, None, &s.keys))
-                .help(f.clone())
+            Link::new(rain_overview::brief::cite_label(&key, None, &s.keys))
+                .underline(LinkUnderline::Always)
+                .help(&key)
                 .font(k.ty.mono)
-                .color(k.c.text_muted)
-                .cursor(rune::Cursor::Pointer)
-                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx)),
+                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx))
+                .build(k)
+                .hover(k.c.hover),
         );
     }
-    if files.len() > 60 {
-        list = list.child(muted(format!("… {} more", files.len() - 60), k));
+    if count > 60 {
+        list = list.child(muted(format!("… {} more", count - 60), k));
     }
     col().gap(4.0).child(toggle).child(list)
 }
@@ -527,7 +528,7 @@ fn section(s: &App, k: &Kit, id: &str, title: (&str, bool), body: &str, cites: &
         c = c.child(linked_body(s, id, rendered, k));
     }
     c = c
-        .children(chips(s, k, id, cites, &inline))
+        .children(citation_links(s, k, id, cites, &inline))
         .children(extra)
         .children(tail(s, id, &threads, k));
     hoverable(c, id)
@@ -776,9 +777,9 @@ pub(crate) fn link_cites(src: &str, keys: &[String]) -> String {
     out
 }
 
-/// A section body as Markdown: headings demoted, cites linked. A cite link opens the peek under
-/// the body (Ctrl+click jumps); other links open in the browser. Selecting text in it focuses
-/// the section and keeps the text for a comment.
+/// Render section Markdown with smaller headings and links to files in the diff.
+/// Click an inline reference to preview it or hold Ctrl or Command to jump to the source.
+/// Selecting text focuses the section and keeps the selection for a comment.
 pub(super) fn md_body(s: &App, id: &str, body: &str, k: &Kit) -> El {
     linked_body(s, id, link_cites(&demote_headings(body), &s.keys), k)
 }
@@ -786,6 +787,7 @@ pub(super) fn md_body(s: &App, id: &str, body: &str, k: &Kit) -> El {
 fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
     let anchor = format!("md-{id}");
     let (link_anchor, sel_id) = (anchor.clone(), id.to_owned());
+    let ink = k.role_color(rune_kit::TextRole::Link);
     let md = Markdown::new(src)
         .style(
             super::ui::md_style(k)
@@ -794,6 +796,14 @@ fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
                 .syntax_theme(s.seen_scheme.get().code_kinds(k)),
         )
         .selectable(true)
+        .link_style(move |url| {
+            url.starts_with(CITE_SCHEME).then(|| {
+                (
+                    Span::new(0, 0).color(ink).underline(ink.alpha(0.65)),
+                    LinkPaint::new().underline(ink),
+                )
+            })
+        })
         .link_help(|url| {
             let (key, lines) = parse_cite(url)?;
             Some(match lines {
@@ -813,7 +823,17 @@ fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
                 s.goto_cite(&key, lines, Side::New, tx);
                 return;
             }
-            s.open_peek(cite_target(s, key, lines, &link_anchor), true);
+            let label = rain_overview::brief::cite_label(&key, lines, &s.keys);
+            s.open_peek(
+                PeekTarget {
+                    key,
+                    lines,
+                    side: Side::New,
+                    anchor: link_anchor.clone(),
+                    label,
+                },
+                true,
+            );
         })
         .build(k);
     col()
@@ -836,51 +856,27 @@ fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
         })
 }
 
-/// The peek for a cite link of a body keyed `anchor`.
-pub(crate) fn cite_target(s: &App, key: String, lines: Option<(u32, u32)>, anchor: &str) -> PeekTarget {
-    let label = rain_overview::brief::cite_label(&key, lines, &s.keys);
-    PeekTarget {
-        key,
-        lines,
-        side: Side::New,
-        anchor: anchor.to_owned(),
-        label,
-    }
-}
-
-/// One cite chip keyed `key`: a hover dwell or Space peeks, a press or Enter jumps; `None` for
-/// the key when the cite names no diff file (a greyed chip).
-pub(super) fn cite_chip(label: String, help: String, file: Option<String>, c: &Cite, key: String, k: &Kit) -> El {
-    let (path, lines, side) = (c.path.clone(), c.lines, c.side.unwrap_or(Side::New));
-    let chip = Button::new(label.clone())
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
-        .disabled(file.is_none())
-        .help(help)
+/// Hover or press Space to preview a citation. Click or press Enter to open the file.
+pub(super) fn cite_link(target: PeekTarget, k: &Kit) -> El {
+    let (path, lines, side) = (target.key.clone(), target.lines, target.side);
+    let pressed = target.clone();
+    Link::new(&target.label)
+        .underline(LinkUnderline::Always)
+        .font(k.ty.small_medium)
+        .help(&target.key)
         .on_press(move |s: &mut App, tx: &mut Tx| {
             s.close_peek();
             s.goto_cite(&path, lines, side, tx)
         })
         .build(k)
-        .key(key.clone());
-    let Some(file) = file else { return chip };
-    let target = PeekTarget {
-        key: file,
-        lines,
-        side,
-        anchor: key,
-        label,
-    };
-    let pressed = target.clone();
-    chip.on_hover_change(move |s: &mut App, inside, tx: &mut Tx| s.peek_hover(target.clone(), inside, tx))
-        .on_key(move |s: &mut App, ev: &rune::KeyEvent, tx: &mut Tx| match &ev.key {
+        .h(20.0)
+        .px(10.0)
+        .hover(k.c.hover)
+        .key(target.anchor.clone())
+        .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| s.peek_hover(target.clone(), inside, tx))
+        .on_key(move |s: &mut App, ev: &rune::KeyEvent, _: &mut Tx| match &ev.key {
             rune::Key::Text(t) if t == " " => {
                 s.open_peek(pressed.clone(), true);
-                true
-            }
-            rune::Key::Enter => {
-                s.close_peek();
-                s.goto_cite(&pressed.key, pressed.lines, pressed.side, tx);
                 true
             }
             rune::Key::Escape => s.close_peek(),
@@ -899,7 +895,7 @@ pub(crate) fn inline_cites(src: &str) -> Vec<(String, Option<(u32, u32)>)> {
 }
 
 /// Omit links already in the prose. Old-side references and discussions have their own destinations.
-fn chips(s: &App, k: &Kit, id: &str, cites: &[Cite], inline: &[(String, Option<(u32, u32)>)]) -> Option<El> {
+fn citation_links(s: &App, k: &Kit, id: &str, cites: &[Cite], inline: &[(String, Option<(u32, u32)>)]) -> Option<El> {
     let mut links = cites
         .iter()
         .enumerate()
@@ -912,21 +908,37 @@ fn chips(s: &App, k: &Kit, id: &str, cites: &[Cite], inline: &[(String, Option<(
                 return None;
             }
             let label = rain_overview::brief::cite_label(file.unwrap_or(&c.path), c.lines, &s.keys);
-            let help = file.map_or_else(|| format!("{} is not in this diff", c.path), str::to_owned);
-            Some(cite_chip(label, help, file.map(str::to_owned), c, format!("cite-{id}-{i}"), k))
+            let anchor = format!("cite-{id}-{i}");
+            Some(match file {
+                Some(key) => cite_link(
+                    PeekTarget {
+                        key: key.to_owned(),
+                        lines: c.lines,
+                        side: c.side.unwrap_or(Side::New),
+                        anchor,
+                        label,
+                    },
+                    k,
+                ),
+                None => text(label)
+                    .key(anchor)
+                    .font(k.ty.small_medium)
+                    .color(k.c.text_faint)
+                    .help(format!("{} is not in this diff", c.path)),
+            })
         })
         .peekable();
     links.peek()?;
-    Some(row().key(format!("cites-{id}")).gap(4.0).flex_wrap().children(links))
+    Some(row().key(format!("cites-{id}")).gap(4.0).items_center().flex_wrap().children(links))
 }
 
-fn labelled_chips(s: &App, k: &Kit, key: &str, label: &str, cites: &[Cite]) -> El {
+fn labelled_citations(s: &App, k: &Kit, key: &str, label: &str, cites: &[Cite]) -> El {
     row()
         .key(key.to_owned())
         .gap(6.0)
         .items_center()
         .child(muted(label, k).w(64.0))
-        .children(chips(s, k, key, cites, &[]))
+        .children(citation_links(s, k, key, cites, &[]))
 }
 
 /// A thread on an artifact: the comment card, located by its artifact's title.

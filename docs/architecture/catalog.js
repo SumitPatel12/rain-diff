@@ -3601,7 +3601,7 @@ const catalog = {
    "view/tour.rs": [
     [
      "Nav",
-     228,
+     229,
      "/// A nav button's label, tooltip and which side its chevron sits on.\nenum Nav {\n    Back(&'static str, &'static str),\n    Forward(&'static str, &'static str),\n}"
     ]
    ],
