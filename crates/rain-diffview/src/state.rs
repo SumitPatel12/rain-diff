@@ -1874,18 +1874,10 @@ impl DiffState {
             .position(|&h| h == id)
     }
 
-    /// A hash of everything `file`'s hunk `hunk` shows (each line's kind and text): equal while
-    /// the hunk is unchanged, for keeping it viewed. 16 hex digits.
+    /// The 16-digit content hash used to track viewed hunks across reloads.
     pub fn hunk_hash(&self, file: usize, hunk: usize) -> Option<String> {
         let f = self.files.get(file)?;
-        let h = f.hunks.get(hunk)?;
-        let mut hasher = blake3::Hasher::new();
-        for i in h.lines.clone() {
-            hasher.update(&[f.lines[i as usize].kind as u8]);
-            hasher.update(f.line_text(i).as_bytes());
-            hasher.update(b"\n");
-        }
-        Some(format!("{:016x}", first_u64(hasher.finalize())))
+        Some(rain_core::hash::hunk_content_hash(f, f.hunks.get(hunk)?))
     }
 
     /// Bring the next (or previous) hunk to just below the sticky header, with the cursor on

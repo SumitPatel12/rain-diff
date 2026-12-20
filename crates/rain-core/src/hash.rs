@@ -1,24 +1,36 @@
-use crate::diff::{FileDiff, LineKind};
+use crate::diff::{FileDiff, Hunk, LineKind};
 
-/// blake3 hex over each line's kind byte and bytes; changes when the file's diff changes, so a
-/// viewed mark can expire.
+/// BLAKE3 of the diff with patch prefixes. Viewed marks expire when this changes.
 pub fn diff_content_hash(f: &FileDiff) -> String {
-    // The same bytes as one update per piece, gathered so blake3 gets them in big chunks.
-    const CHUNK: usize = 64 * 1024;
+    hash_lines(f, 0..f.line_count(), |kind| match kind {
+        LineKind::Context => b' ',
+        LineKind::Added => b'+',
+        LineKind::Removed => b'-',
+    })
+    .to_hex()
+    .to_string()
+}
+
+/// Hash a hunk from `f` using the numeric line kinds stored in viewed records.
+/// The result encodes the first eight BLAKE3 bytes as a little-endian integer in hex.
+pub fn hunk_content_hash(f: &FileDiff, hunk: &Hunk) -> String {
+    let hash = hash_lines(f, hunk.lines.clone(), |kind| kind as u8);
+    format!("{:016x}", u64::from_le_bytes(hash.as_bytes()[..8].try_into().unwrap()))
+}
+
+fn hash_lines(f: &FileDiff, lines: std::ops::Range<u32>, prefix: impl Fn(LineKind) -> u8) -> blake3::Hash {
+    // Feed small hunks directly and batch larger ones in bounded storage.
+    let chunk = if lines.len() < 64 { 0 } else { 64 * 1024 };
     let mut h = blake3::Hasher::new();
-    let mut buf: Vec<u8> = Vec::with_capacity(CHUNK.min(f.text.len() + 2 * f.lines.len()));
-    for (i, rec) in f.lines.iter().enumerate() {
-        let kind = match rec.kind {
-            LineKind::Context => b' ',
-            LineKind::Added => b'+',
-            LineKind::Removed => b'-',
-        };
-        let text = f.line_text(i as u32).as_bytes();
-        if buf.len() + text.len() + 2 > CHUNK {
+    let mut buf = Vec::with_capacity(chunk.min(f.text.len() + 2 * f.lines.len()));
+    for i in lines {
+        let kind = prefix(f.lines[i as usize].kind);
+        let text = f.line_text(i).as_bytes();
+        if !buf.is_empty() && buf.len() + text.len() + 2 > chunk {
             h.update(&buf);
             buf.clear();
         }
-        if text.len() + 2 > CHUNK {
+        if text.len() + 2 > chunk {
             h.update(&[kind]);
             h.update(text);
             h.update(b"\n");
@@ -29,10 +41,10 @@ pub fn diff_content_hash(f: &FileDiff) -> String {
         buf.push(b'\n');
     }
     h.update(&buf);
-    h.finalize().to_hex().to_string()
+    h.finalize()
 }
 
-/// The first 7 characters of a commit id; char-safe because agents can send any text as a sha.
+/// Return up to seven characters of a commit ID, including for non-ASCII input.
 pub fn short_sha(sha: &str) -> &str {
     sha.char_indices().nth(7).map_or(sha, |(i, _)| &sha[..i])
 }
@@ -67,7 +79,6 @@ mod tests {
         assert_ne!(a, diff_content_hash(&file(LineKind::Added, "z")));
     }
 
-    /// The hash as first written: three updates per line. Viewed marks store it.
     fn per_line(f: &FileDiff) -> String {
         let mut h = blake3::Hasher::new();
         for (i, rec) in f.lines.iter().enumerate() {
@@ -96,6 +107,18 @@ mod tests {
         }
         let f = b.finish();
         assert_eq!(diff_content_hash(&f), per_line(&f));
+        for lines in [3..10, 7..18_000] {
+            let mut old = blake3::Hasher::new();
+            for i in lines.clone() {
+                old.update(&[f.lines[i as usize].kind as u8]);
+                old.update(f.line_text(i).as_bytes());
+                old.update(b"\n");
+            }
+            let digest = old.finalize();
+            let expected = u64::from_le_bytes(digest.as_bytes()[..8].try_into().unwrap());
+            let hunk = Hunk { lines, ..Hunk::default() };
+            assert_eq!(hunk_content_hash(&f, &hunk), format!("{expected:016x}"));
+        }
         let empty = FileDiffBuilder::new(0, "e", FileStatus::Added).finish();
         assert_eq!(diff_content_hash(&empty), per_line(&empty));
     }
