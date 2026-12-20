@@ -457,11 +457,12 @@ pub fn row_keys_built() -> u64 {
 /// A file's index with its whole old and new texts, for [`DiffState::set_texts_many`].
 pub type FileTexts = (usize, Option<Arc<str>>, Option<Arc<str>>);
 
-/// Immutable whole texts and their line indexes. Build these on the reader thread.
+/// Whole-file text and line indexes shared across views. Cloning shares the underlying data.
 #[derive(Clone, Debug, Default)]
 pub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);
 
 impl PreparedTexts {
+    /// Index each available side and measure its widest visible line. Run this on a reader thread for large files.
     pub fn new(old: Option<Arc<str>>, new: Option<Arc<str>>) -> Self {
         Self([old, new].map(|text| text.map(|text| Arc::new(LineIndex::new(text)))))
     }
@@ -478,8 +479,7 @@ struct Landed {
     expand: bool,
 }
 
-/// Times any [`DiffState`] on this thread laid its rows out again, so a test can check a batch
-/// of changes cost one layout.
+/// Number of row layouts performed by all [`DiffState`] instances on this thread.
 pub fn layout_builds() -> u64 {
     LAYOUTS.with(|n| n.get())
 }
@@ -1033,11 +1033,12 @@ impl DiffState {
         self.set_texts_many([(file, old, new)]);
     }
 
-    /// [`DiffState::set_texts`] for several files with one layout.
+    /// Apply [`DiffState::set_texts`] to several files, building their line indexes on the calling thread.
     pub fn set_texts_many(&mut self, texts: impl IntoIterator<Item = FileTexts>) {
         self.set_prepared_texts_many(texts.into_iter().map(|(i, old, new)| (i, PreparedTexts::new(old, new))));
     }
 
+    /// Install precomputed text and indexes by file number. Pass `PreparedTexts::default()` to release a file's context.
     pub fn set_prepared_texts_many(&mut self, texts: impl IntoIterator<Item = (usize, PreparedTexts)>) {
         let mut landed = Landed::default();
         for (file, texts) in texts {
@@ -1049,7 +1050,7 @@ impl DiffState {
         self.texts_landed(landed);
     }
 
-    /// Share texts and indexes for identical patches paired by (local file, source file).
+    /// Share whole-file data from `source`. Each `(local, source)` pair must identify the same patch in both views.
     pub fn share_texts_from(&mut self, source: &Self, files: impl IntoIterator<Item = (usize, usize)>) {
         self.share_prepared(files.into_iter().filter_map(|(local, global)| {
             let file = source.files.get(global)?.clone();

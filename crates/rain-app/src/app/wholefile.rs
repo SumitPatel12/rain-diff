@@ -234,6 +234,7 @@ impl App {
         self.dispatch_texts();
     }
 
+    /// Request whole-file text for file `local` in the active view. Repeated requests share the same read.
     pub fn fetch_texts(&mut self, local: usize) {
         let g = self.global(local);
         if !self.has_repo(g) {
@@ -455,8 +456,7 @@ impl App {
         }
     }
 
-    /// Gives full-list files their texts in the main diff, and the subsets that show them the
-    /// main diff's copies, so a file is copied at most once and each diff is laid out once.
+    /// Install prepared text in the main diff and share its indexes with every subset that displays the file.
     fn set_texts_everywhere(&mut self, texts: Vec<(usize, PreparedTexts)>) {
         if texts.is_empty() {
             return;
