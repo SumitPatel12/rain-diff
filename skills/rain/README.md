@@ -53,8 +53,9 @@ The full CLI and HTTP API is in [`docs/agent.md`](../../docs/agent.md).
 
 - **Session naming.** Sessions are `<flow>-<KEY>` (`review-PROJ-123`, `implement-PROJ-123`) so two flows never
   share a window. Use whatever key your tracker gives you.
-- **Base branch.** `rain-story.ps1 -Base` defaults to `origin/main`. Change the default if your trunk is
-  `origin/master`, `origin/develop`, …
+- **Base branch.** Each checkout resolves its local `origin/HEAD`, so a story can span repositories
+  with different default branches. If a checkout lacks that ref, pass `-Base <revision>` valid in
+  each repository. For a merge at `HEAD`, use `-Target HEAD -Base HEAD^1` to see the whole merge.
 - **Repo discovery.** `-Key` opens every git repo directly under `-Root` whose checked-out branch contains the
   key. If your repos live elsewhere or your branches don't carry the key, pass `-Repos <path>,<path>`, or
   change the discovery block in `rain-story.ps1`.

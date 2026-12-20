@@ -25,19 +25,21 @@ Never hand over a bare diff: in order, `open` → `brief set` (plain language, c
 
 **Session = `<flow>-<KEY>`** (`review-PROJ-123`, `implement-PROJ-123`). Every call takes `--session`; one session is one window, so two flows never read or close each other's. Reuse a session name only for the same repo set.
 
-## Open, read back, close — `rain-story.ps1`
+## Open, read back and close with `rain-story.ps1`
 
 `<skill dir>` below is where this skill lives (for example `~/.claude/skills/rain`).
 
 | Mode | Command | Does |
 |---|---|---|
-| open | `& <skill dir>/rain-story.ps1 -Mode open -Session <s> -Key <KEY> [-Root <folder>] [-Base origin/main] [-CommentsDir <dir>] [-Overview <abs path>]` | One window over every git repo directly under `-Root` (or `$env:RAIN_REPOS_ROOT`) whose checked-out branch contains the key. Diff = `HEAD` vs merge-base with `-Base`. Imports `<CommentsDir>/<repo-folder>.json` per repo. Prints `opened`/`reused`, the pid and the repo ids. Reopening reuses the window and adds only comments it doesn't already have. `read-only` (with a warning) means a second open raced the first: that extra window refuses every change with 423; keep using `--session` (it reaches the holder) and close the extra one with `& $r close --port <its port>`. |
+| open | `& <skill dir>/rain-story.ps1 -Mode open -Session <s> -Key <KEY> [-Root <folder>] [-Base <revision>] [-Target <revision>] [-CommentsDir <dir>] [-Overview <abs path>]` | Open one window for the repositories under `-Root` whose current branch contains the key. Import drafts from `<CommentsDir>/<repo-folder>.json` for each repository. |
 | open (explicit) | `-Repos <path>,<path>` instead of `-Key` | Worktrees, review clones, repos on a branch without the key. |
 | open (uncommitted) | add `-Uncommitted` | Target `.` with untracked files. |
 | get | `-Mode get -Session <s> -OutDir <dir>` | Writes `<dir>/rain-comments.json`: every thread in **every** state, so you see what the user dropped. |
 | close | `-Mode close -Session <s>` | Saves and closes that session's window only. Never close a session you didn't open. |
 
-Tell the user the window is open once; there is no URL to hand over.
+**Choose the range.** Each repository compares `-Target` (default `HEAD`) with its merge base with `-Base` (default the local `origin/HEAD`). Pass `-Base` explicitly if a checkout lacks that ref or tracks a different branch. After a merge, use `-Target <merge-sha> -Base <first-parent-sha>` to review the whole merge. For two exact endpoints use `& $r open <head> <base> --repo <dir> --session <s> --background`. Check the range with `git rev-list --count <base>..<head>` when the number of commits matters.
+
+The helper reports whether it opened or reused a window, its process ID and the repository IDs. Reopening skips duplicate drafts. A `read-only` warning means another window owns the session. Continue using `--session` and close only the extra window with `& $r close --port <its port>`. Tell the user once when the review is ready.
 
 **Comment files** — `<CommentsDir>/<repo-folder>.json`, a JSON array:
 `{"type":"thread","filePath":"<repo-relative>","position":{"side":"new","line":N | {"start":a,"end":b}},"body":"…"}`

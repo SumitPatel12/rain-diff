@@ -43,7 +43,7 @@ numstat shows a huge generated file (a 40k-line migration designer file); read h
     {
       "id": "api",                            // ^[a-z][a-z0-9-]{0,31}$ — the prefix of every graph path
       "dir": "acme-api",                      // folder leaf of the clone, matched case-insensitively
-      "base": "<sha>",                        // git merge-base origin/main <head>
+      "base": "<sha>",                        // git merge-base <base> <head>
       "head": "<sha>"                         // git rev-parse <head>, or "WORKTREE" for uncommitted work
     }
   ],
@@ -77,12 +77,14 @@ numstat shows a huge generated file (a 40k-line migration designer file); read h
 
 No leading `/`, no drive letter, no backslash, no `..` anywhere.
 
-**Shas.** `repos[].base` = `git -C <repo> merge-base origin/main <head>` (use your base branch);
-`repos[].head` = `git -C <repo> rev-parse <head>`, or `WORKTREE` when the repo's change is uncommitted
-(Rain warns, does not refuse). When your branches carry the story key, use the branch that does
-(`origin/feature/PROJ-123-<slug>`, not `origin/feature/<slug>`). `graph.provenance` takes the **real**
-shas of the first repo — never `WORKTREE` (use `git rev-parse HEAD`) — with `repo.owner: "<your org>"`
-(`"acme"` in the examples) and `repo.name: "<first repo dir>"`.
+**Revisions.** Match the range Rain displays in each repository. With `rain-story.ps1`,
+use `git -C <repo> merge-base <base> <head>` for `repos[].base`. The base defaults to the
+checkout’s local `origin/HEAD`. For a direct comparison with `Rain open <head> <base>`,
+use `git -C <repo> rev-parse <base>`. Set `repos[].head` to `git -C <repo> rev-parse <head>`.
+For uncommitted changes, set the base to the current commit and the head to `WORKTREE`.
+Rain accepts that marker with a warning. Use actual commit hashes in `graph.provenance`
+for the first repository, using `HEAD` for the working tree. Set `repo.owner` to the
+organization or owner and `repo.name` to the first repository's name.
 
 ## 3. Ids
 

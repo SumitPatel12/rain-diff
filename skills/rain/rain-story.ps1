@@ -1,14 +1,37 @@
 <#
-Open / read back / close Rain for every repo of a story: ONE window per -Session over all its repos.
-  open  : diff = <Target> vs merge-base(<Target>, <Base>) (or uncommitted), optional per-repo comment files
-          and overview. Reopening the same session reuses the window; Rain skips comments it already has
-          (same file, side, line and body), so reopening is safe.
-          Repos: -Repos <path>,<path>, or -Key <KEY> to scan the git repos directly under -Root
-          (default $env:RAIN_REPOS_ROOT, else the current folder) for a checked-out branch containing the key.
-  get   : the session's threads, ALL states (open, addressed, resolved, dismissed) -> <OutDir>/rain-comments.json
-  close : save and close this session's window only.
-Comment files: <CommentsDir>/<repo-folder>.json, a JSON array of thread imports with repo-relative filePath.
-Rain binary: $env:RAIN_EXE, else the per-OS install path of install-rain.ps1, else Rain on PATH.
+.SYNOPSIS
+Open, read or close one Rain review window for all repositories in a story.
+.DESCRIPTION
+Open compares the target with its merge base in each repository. Reopening a session
+reuses the window and skips duplicate comments. Get reads every thread, including
+dismissed and resolved ones. Close saves and closes only the named session.
+.PARAMETER Repos
+Paths to the repositories to open together.
+.PARAMETER Key
+Find repositories whose checked-out branch contains this key.
+.PARAMETER Root
+Search the direct children of this directory for -Key. Defaults to
+RAIN_REPOS_ROOT or the current directory.
+.PARAMETER Base
+The branch or commit to compare against. Defaults to each repository's local
+origin/HEAD. For a merged story, pass the commit before the reviewed changes.
+.PARAMETER Target
+The revision to review. Defaults to HEAD.
+.PARAMETER Uncommitted
+Review local changes against HEAD, including untracked files. Ignores -Base and -Target.
+.PARAMETER CommentsDir
+Read <repo-folder>.json for each repository. Each file contains a JSON array of
+thread imports with repository-relative filePath values.
+.PARAMETER Overview
+Path to the overview JSON for the whole review.
+.PARAMETER OutDir
+Write the result of get to rain-comments.json in this directory.
+.NOTES
+The script looks for Rain in RAIN_EXE, the default install location and then PATH.
+.EXAMPLE
+./rain-story.ps1 -Mode open -Session review-orders -Repos ./api,./web
+.EXAMPLE
+./rain-story.ps1 -Mode open -Session review-merge -Repos . -Base HEAD^1 -Target HEAD
 #>
 param(
     [Parameter(Mandatory)] [ValidateSet('open', 'get', 'close')] [string]$Mode,
@@ -16,7 +39,7 @@ param(
     [string[]]$Repos,
     [string]$Key,
     [string]$Root = $env:RAIN_REPOS_ROOT,
-    [string]$Base = 'origin/main',
+    [string]$Base,
     [string]$Target = 'HEAD',
     [string]$CommentsDir,
     [string]$OutDir,
@@ -24,6 +47,8 @@ param(
     [switch]$Uncommitted
 )
 $ErrorActionPreference = 'Stop'
+# Git and Rain exit codes are handled below, including a missing default branch.
+$PSNativeCommandUseErrorActionPreference = $false
 
 function Resolve-RainExe {
     if ($env:RAIN_EXE) { return $env:RAIN_EXE }
@@ -86,6 +111,17 @@ if ($Mode -eq 'open') {
     if ($Overview) {
         $absOverview = (Resolve-Path $Overview).Path
         $doc = Get-Content $absOverview -Raw | ConvertFrom-Json
+    }
+
+    if (-not $Uncommitted -and -not $Base) {
+        # Rain resolves the same ref in each checkout, even when their default branches differ.
+        $Base = 'refs/remotes/origin/HEAD'
+        foreach ($r in $Repos) {
+            git -C $r rev-parse --verify --quiet "${Base}^{commit}" > $null
+            if ($LASTEXITCODE -ne 0) {
+                throw "rain-story could not resolve origin/HEAD in '$r'. Pass -Base <branch-or-commit>."
+            }
+        }
     }
 
     $openArgs = @('open')
