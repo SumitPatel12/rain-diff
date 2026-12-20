@@ -749,13 +749,20 @@ fn xl_launch_to_first_frame() {
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
     let jump_ms = ms(t3);
-    let t4 = Instant::now();
-    rt.key(KeyEvent {
-        key: Key::Text(" ".into()),
-        mods: Mods::default(),
-    });
-    rt.frame(1.0 / 60.0);
-    let space_ms = ms(t4);
+    let space = |rt: &mut Runtime<App>| {
+        let file = rt.state.current().unwrap();
+        let start = Instant::now();
+        rt.key(KeyEvent {
+            key: Key::Text(" ".into()),
+            mods: Mods::default(),
+        });
+        rt.frame(1.0 / 60.0);
+        let elapsed = ms(start);
+        assert!(rt.state.is_viewed(file) && rt.state.diff.collapsed(file));
+        assert_ne!(rt.state.current(), Some(file));
+        elapsed
+    };
+    let space_ms = space(&mut rt);
     let landed = rt.state.current().unwrap_or(0);
     println!(
         "Space landed on {} ({} lines, collapsed {}), rows {}",
@@ -771,6 +778,19 @@ fn xl_launch_to_first_frame() {
         (0..rt.state.keys.len()).filter(|&i| rt.state.diff.collapsed(i)).count()
     );
     assert!(data_to_frame < 2_000.0);
+
+    let mut samples = [space_ms; 64];
+    for sample in &mut samples[1..] {
+        rt.frame(1.0 / 60.0);
+        *sample = space(&mut rt);
+    }
+    samples.sort_unstable_by(f64::total_cmp);
+    println!(
+        "XL Space over 64 presses, median {:.2} ms, p95 {:.2} ms, max {:.2} ms",
+        (samples[31] + samples[32]) / 2.0,
+        samples[60],
+        samples[63]
+    );
 }
 
 #[test]
