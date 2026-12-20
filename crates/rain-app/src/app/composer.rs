@@ -52,8 +52,9 @@ pub struct ComposerUi {
 /// The mouse paths onto a selection in the diff: its toolbar and the right-click menu.
 #[derive(Clone, Debug, Default)]
 pub struct SelectionUi {
-    /// The toolbar shows while the diff has the span or lines it was raised for.
     pub toolbar: bool,
+    /// A posted selection still available to copy after the cursor moved away.
+    pub(crate) copy_only: Option<(usize, Anchor)>,
     /// Where a right-click on the diff opened the menu, in window points.
     pub menu: Option<(f32, f32)>,
     /// A text selection a scene asks for: the active diff's file, the line and its byte range.
@@ -391,6 +392,7 @@ impl App {
     pub fn span_selected(&mut self, span: Option<&SpanSelection>) {
         self.composer_ui.sel.toolbar = span.is_some();
         if let Some(sp) = span {
+            self.composer_ui.sel.copy_only = None;
             self.status = format!(
                 "Selected {} char(s): c to comment, ? to ask about the selection",
                 sp.text.chars().count()
@@ -401,6 +403,9 @@ impl App {
     /// A click, shift-click or drag on the line numbers ended.
     pub fn lines_selected(&mut self, sel: Option<LineRange>) {
         self.composer_ui.sel.toolbar = sel.is_some();
+        if sel.is_some() {
+            self.composer_ui.sel.copy_only = None;
+        }
     }
 
     /// Whether the toolbar has a selection to act on and nothing covers it.
@@ -462,8 +467,15 @@ impl App {
             self.active_mut().set_cursor(Some(l));
         }
         match cmd {
-            Command::Comment => self.comment_in(ComposerMode::Comment, tx),
-            Command::Ask => self.comment_in(ComposerMode::Question, tx),
+            Command::Comment | Command::Ask => {
+                self.composer_ui.sel.copy_only = None;
+                let mode = if cmd == Command::Ask {
+                    ComposerMode::Question
+                } else {
+                    ComposerMode::Comment
+                };
+                self.comment_in(mode, tx);
+            }
             _ => {
                 self.run(cmd, tx);
             }

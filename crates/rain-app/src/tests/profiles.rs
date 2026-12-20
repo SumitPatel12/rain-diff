@@ -12,7 +12,7 @@ fn modified_patch() -> PathBuf {
     patch_file("m.patch", p)
 }
 
-fn rt_in(profile: Profile, layout: ViewLayout) -> Runtime<App> {
+pub(super) fn rt_in(profile: Profile, layout: ViewLayout) -> Runtime<App> {
     let mut rt = runtime(app(modified_patch(), false));
     rt.update(|s, _| {
         s.set_profile(profile);

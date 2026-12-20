@@ -110,25 +110,32 @@ impl App {
             .collect()
     }
 
-    /// `c`: opens the composer in Comment mode for what is selected.
+    /// `c`: opens the composer for the selection or cursor line.
     pub fn comment(&mut self, tx: &mut Tx) {
+        self.leave_posted_line();
         self.comment_in(ComposerMode::Comment, tx);
     }
 
-    /// Opens the composer in `mode` for what is selected: a text span, else the line selection,
-    /// else the cursor's line.
-    pub(crate) fn comment_in(&mut self, mode: ComposerMode, tx: &mut Tx) {
+    pub(super) fn comment_selection(&self) -> Option<(usize, Anchor, &str)> {
         let a = self.active();
-        let pick = match a.span_selection() {
-            Some(sp) => Some((sp.file, sp.anchor(), sp.text.clone())),
-            None => a
-                .selection()
-                .or_else(|| a.comment_at_cursor())
-                .map(|sel| (sel.file, sel.anchor(), String::new())),
+        let (file, anchor, preview) = match a.span_selection() {
+            Some(sp) => (self.global(sp.file), sp.anchor(), sp.text.as_str()),
+            None => {
+                let lines = a.selection()?;
+                (self.global(lines.file), lines.anchor(), "")
+            }
         };
+        (self.composer_ui.sel.copy_only != Some((file, anchor))).then_some((file, anchor, preview))
+    }
+
+    pub(crate) fn comment_in(&mut self, mode: ComposerMode, tx: &mut Tx) {
+        let pick = self.comment_selection().or_else(|| {
+            let (f, at) = self.active().cursor()?;
+            Some((self.global(f), LineRange::line(f, at).anchor(), ""))
+        });
         match pick {
-            Some((local, anchor, preview)) => {
-                let g = self.global(local);
+            Some((g, anchor, preview)) => {
+                let preview = preview.to_owned();
                 self.reset_composer_ui(mode);
                 self.open_composer(g, anchor, preview, None, tx);
             }
@@ -429,11 +436,8 @@ impl App {
 
     pub(super) fn leave_posted_line(&mut self) -> bool {
         let Some(p) = &self.composer_ui.posted else { return false };
-        if self
-            .active()
-            .cursor()
-            .is_some_and(|(f, at)| self.global(f) == p.file && at == p.at())
-        {
+        let cursor = self.active().cursor().map(|(f, at)| (self.global(f), at));
+        if cursor == Some((p.file, p.at())) {
             return false;
         }
         let stacked = self
@@ -441,11 +445,20 @@ impl App {
             .annotations()
             .iter()
             .any(|a| a.file == p.file && a.at() == p.at() && a.id != p.id);
+        let focused = self.focused_thread.as_ref() == Some(&p.id);
+        if focused {
+            self.focused_thread = None;
+        }
+        if let Some((file, anchor, _)) = self.comment_selection()
+            && (file, anchor) == (p.file, p.anchor)
+        {
+            self.composer_ui.sel.copy_only = Some((file, anchor));
+        }
         self.composer_ui.posted = None;
         if stacked {
             self.rebuild_annotations();
         }
-        stacked
+        stacked || focused
     }
 
     fn after_send(&mut self, id: String, msg: &str) {

@@ -4,6 +4,7 @@ use rain_diffview::LineRef;
 use rune::{ElementInfo, Key, Mods, Runtime};
 
 use super::*;
+use crate::settings::ViewLayout;
 
 fn tick(rt: &mut Runtime<App>) {
     rt.frame(1.0 / 60.0);
@@ -156,6 +157,121 @@ fn a_selection_that_fits_keeps_its_viewport_and_anchor_through_submission() {
     assert!(!live(&rt, "composer"));
     assert_eq!(rt.state.active().scroll_offset(), offset);
     assert_eq!(rt.state.active().span_selection().unwrap().text, quoted);
+}
+
+fn review_diff(layout: ViewLayout) -> Runtime<App> {
+    let rt = super::profiles::rt_in(rain_core::keymap::Profile::Vim, layout);
+    assert_eq!(
+        rt.state.active().layout(0) == rain_diffview::Layout::Split,
+        layout == ViewLayout::Split
+    );
+    rt
+}
+
+fn check_targets(rt: &mut Runtime<App>, anchor: Anchor, preview: &str) {
+    for (key, mode) in [("c", ComposerMode::Comment), ("?", ComposerMode::Question)] {
+        typed(rt, key);
+        let c = rt.state.composer.as_ref().unwrap_or_else(|| panic!("{key}: {}", rt.state.status));
+        assert_eq!((c.file, c.anchor, c.preview.as_str()), (0, anchor, preview));
+        assert_eq!(rt.state.composer_ui.mode, mode);
+        press(rt, Key::Escape, Mods::default());
+    }
+}
+
+#[test]
+fn moving_after_send_retargets_both_keys_and_keeps_the_text_to_copy() {
+    for layout in [ViewLayout::Split, ViewLayout::Unified] {
+        let mut rt = review_diff(layout);
+        let clipboard = rune::clipboard::memory();
+        rt.use_clipboard(&clipboard);
+        drag(&mut rt, 2, 3, true);
+        let span = rt.state.active().span_selection().unwrap().clone();
+        press(&mut rt, Key::Down, Mods::default());
+        typed(&mut rt, "c");
+        assert_eq!(rt.state.composer.as_ref().unwrap().anchor, span.anchor(), "before sending");
+        typed(&mut rt, "Check this");
+        press(&mut rt, Key::Enter, ctrl());
+
+        let r = code(&rt, 1).rect;
+        rt.pointer_move(r[0] + 8.0, r[1] + r[3] / 2.0);
+        settle(&mut rt);
+        check_targets(&mut rt, span.anchor(), &span.text);
+        press(&mut rt, Key::Down, Mods::default());
+        press(&mut rt, Key::Command('c'), ctrl());
+        assert_eq!(clipboard.text().as_deref().map(String::as_str), Some(span.text.as_str()));
+        check_targets(&mut rt, Anchor::Line { side: Side::New, line: 4 }, "");
+        drag(&mut rt, 2, 3, true);
+        check_targets(&mut rt, span.anchor(), &span.text);
+    }
+}
+
+#[test]
+fn a_posted_visual_span_copies_without_a_pointer_selection() {
+    let mut rt = review_diff(ViewLayout::Unified);
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    typed(&mut rt, "jwvec");
+    typed(&mut rt, "Check");
+    press(&mut rt, Key::Enter, ctrl());
+    press(&mut rt, Key::Command('c'), ctrl());
+    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("alpha"));
+}
+
+#[test]
+fn clicking_away_after_a_question_on_lines_releases_the_posted_thread() {
+    for layout in [ViewLayout::Split, ViewLayout::Unified] {
+        let mut rt = review_diff(layout);
+        rt.update(|s, _| s.active_mut().set_cursor(Some((0, LineRef::new(Side::New, 2)))));
+        typed(&mut rt, "Vj?");
+        let range = rt.state.active().selection().unwrap();
+        assert_eq!(range.anchor().lines(), (2, 3));
+        typed(&mut rt, "Why?");
+        press(&mut rt, Key::Enter, ctrl());
+        check_targets(&mut rt, range.anchor(), "");
+
+        let r = code(&rt, 4).rect;
+        let (x, y) = (r[0] + 8.0, r[1] + r[3] / 2.0);
+        rt.pointer_move(x, y);
+        tick(&mut rt);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        check_targets(&mut rt, Anchor::Line { side: Side::New, line: 4 }, "");
+    }
+}
+
+#[test]
+fn ask_still_acts_on_a_focused_finding_after_leaving_a_posted_range() {
+    let mut rt = review_diff(ViewLayout::Unified);
+    rt.update(|s, _| s.active_mut().set_cursor(Some((0, LineRef::new(Side::New, 2)))));
+    typed(&mut rt, "Vjc");
+    typed(&mut rt, "Check this");
+    press(&mut rt, Key::Enter, ctrl());
+    typed(&mut rt, "k");
+    let range = rt.state.active().selection().unwrap();
+    check_targets(&mut rt, Anchor::Line { side: Side::New, line: 2 }, "");
+    typed(&mut rt, "Vj");
+    check_targets(&mut rt, range.anchor(), "");
+    typed(&mut rt, "c");
+    typed(&mut rt, "Again");
+    press(&mut rt, Key::Enter, ctrl());
+    typed(&mut rt, "j");
+    check_targets(&mut rt, Anchor::Line { side: Side::New, line: 4 }, "");
+
+    let id = rain_comments::ops::add_thread(
+        &mut rt.state.shared.lock(),
+        "",
+        "m.rs",
+        Anchor::Line { side: Side::New, line: 5 },
+        "Finding",
+        Some("Reviewer"),
+        None,
+    );
+    settle(&mut rt);
+    rt.update(|s, tx| s.goto_thread(&id, tx));
+    typed(&mut rt, "?");
+    assert_eq!(rt.state.reply_to.as_ref(), Some(&id));
+    assert!(rt.state.composer.is_none());
 }
 
 #[test]

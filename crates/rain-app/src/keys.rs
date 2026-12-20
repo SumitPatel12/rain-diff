@@ -157,6 +157,7 @@ impl App {
         }
         if c == Chord::new(ChordKey::Char('a'), true, false, false) {
             if self.active_mut().select_file() {
+                self.composer_ui.sel.copy_only = None;
                 self.status = "Selected the file's lines · Ctrl+C copies".into();
             }
             return Some(true);
@@ -177,7 +178,8 @@ impl App {
         if ev.mods.shift || ev.mods.alt || tx.text_selection().is_some() || !self.vim_live() {
             return false;
         }
-        match self.active().copy_text() {
+        let diff = self.active();
+        match diff.span_selection().map(|sp| sp.text.clone()).or_else(|| diff.copy_text()) {
             Some(text) => {
                 self.copied(text, tx);
                 true
@@ -195,6 +197,9 @@ impl App {
     fn dispatch(&mut self, ev: &KeyEvent, chord: Option<Chord>, cmd: Option<Command>, tx: &mut Tx) -> bool {
         if let Some(done) = self.tour_key(ev, tx) {
             return done;
+        }
+        if self.composer_ui.sel.copy_only.is_some() && self.active().visual().is_some() {
+            self.composer_ui.sel.copy_only = None;
         }
         if let Some(done) = self.universal_key(chord, tx) {
             return done;
