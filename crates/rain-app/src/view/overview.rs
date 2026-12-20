@@ -8,9 +8,9 @@ use rain_core::brief::{BriefDoc, Cite};
 use rain_core::command::Command;
 use rain_core::{Side, Thread, short_sha};
 use rune::{El, LinkPaint, ScrollSpec, Span, TextStyle, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Link, LinkUnderline, Markdown, SegmentedControl, Spinner};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, SegmentedControl, Spinner};
 
-use super::ui::{Activate, outline, sr};
+use super::ui::{Activate, file_link, outline, sr};
 use super::{icons, messages, muted, notes};
 use crate::app::{App, ArtifactDraft, OverviewDepth, PeekTarget};
 use crate::theme::{TYPE, radius};
@@ -422,14 +422,12 @@ fn not_covered_files(s: &App, k: &Kit) -> El {
     let mut list = col().key("not-covered-files").gap(1.0);
     let count = files.len();
     for key in files.into_iter().take(60) {
+        let label = rain_overview::brief::cite_label(&key, None, &s.keys);
         list = list.child(
-            Link::new(rain_overview::brief::cite_label(&key, None, &s.keys))
-                .underline(LinkUnderline::Always)
+            file_link(row(), &label, k.ty.mono, k)
                 .help(&key)
-                .font(k.ty.mono)
-                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx))
-                .build(k)
-                .hover(k.c.hover),
+                .description(&key)
+                .on_press(move |s: &mut App, tx: &mut Tx| s.goto_key(&key, tx)),
         );
     }
     if count > 60 {
@@ -860,18 +858,16 @@ fn linked_body(s: &App, id: &str, src: String, k: &Kit) -> El {
 pub(super) fn cite_link(target: PeekTarget, k: &Kit) -> El {
     let (path, lines, side) = (target.key.clone(), target.lines, target.side);
     let pressed = target.clone();
-    Link::new(&target.label)
-        .underline(LinkUnderline::Always)
-        .font(k.ty.small_medium)
+    file_link(row(), &target.label, k.ty.small_medium, k)
         .help(&target.key)
+        .description(&target.key)
         .on_press(move |s: &mut App, tx: &mut Tx| {
             s.close_peek();
             s.goto_cite(&path, lines, side, tx)
         })
-        .build(k)
         .h(20.0)
         .px(10.0)
-        .hover(k.c.hover)
+        .radius(k.radius.xs)
         .key(target.anchor.clone())
         .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| s.peek_hover(target.clone(), inside, tx))
         .on_key(move |s: &mut App, ev: &rune::KeyEvent, _: &mut Tx| match &ev.key {

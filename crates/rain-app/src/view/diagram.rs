@@ -13,7 +13,7 @@ use super::icons;
 use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
-use super::ui::{Activate, Ghost, file_link_label, hairline_bottom, hairline_top, outline, sr};
+use super::ui::{Activate, Ghost, file_link, hairline_bottom, hairline_top, outline, sr};
 use crate::app::{App, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
@@ -410,24 +410,15 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
             } else {
                 el().size(10.0, 10.0).radius(5.0).border(1.5, k.c.icon_faint).a11y_hidden()
             });
-        let (file, label) = if g.is_some() {
+        files = files.child(if g.is_some() {
             let path = f.path.clone();
-            let link = k
-                .interactive(file)
-                .role("link")
-                .label(name)
-                .cursor(Cursor::Pointer)
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |s: &mut App, tx: &mut Tx| {
-                    s.close_overlay(Overlay::Map);
-                    s.goto_key(&path, tx);
-                });
-            (link, file_link_label(name, k))
+            file_link(file, name, TYPE.micro_mono, k).on_press(move |s: &mut App, tx: &mut Tx| {
+                s.close_overlay(Overlay::Map);
+                s.goto_key(&path, tx);
+            })
         } else {
-            (file, text(name).color(k.c.text_faint))
-        };
-        files = files.child(file.child(label.font(TYPE.micro_mono).truncate_head().shrink()));
+            file.child(text(name).font(TYPE.micro_mono).color(k.c.text_faint).truncate_head().shrink())
+        });
     }
     top = top.child(files);
     if !threads.is_empty() {

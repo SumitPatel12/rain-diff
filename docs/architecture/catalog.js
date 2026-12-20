@@ -3608,7 +3608,7 @@ const catalog = {
    "view/ui.rs": [
     [
      "Ghost",
-     129,
+     141,
      "/// A ghost button: icon and/or label in muted 12 point text, the hover overlay, `on` pressed.\npub(crate) struct Ghost {\n    key: String,\n    icon: Option<&'static Icon>,\n    label: Option<String>,\n    hint: Option<String>,\n    help: Option<String>,\n    on: bool,\n    height: f32,\n    extra: Vec<El>,\n}"
     ]
    ],

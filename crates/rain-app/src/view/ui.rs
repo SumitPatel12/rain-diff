@@ -88,11 +88,23 @@ pub(crate) fn md_style(k: &Kit) -> rune_kit::MarkdownStyle {
         .heading_font(3, TextStyle::new(16.0, 600.0).lh(24.0))
 }
 
-/// Underline a filename without changing its width. The enclosing row handles navigation.
-pub(super) fn file_link_label(name: &str, k: &Kit) -> El {
-    text(name)
+/// Add an underlined filename to a row. The whole row takes focus and opens the file.
+pub(super) fn file_link(row: El, name: &str, font: rune::TextStyle, k: &Kit) -> El {
+    let label = text(name)
+        .font(font)
         .color(k.role_color(rune_kit::TextRole::Link))
         .text_decoration(rune::TextDecoration::underline(0..name.len()))
+        .truncate_head()
+        .shrink()
+        .a11y_hidden();
+    k.interactive(k.focus_ring(row, 2.0, 2.0))
+        .role("link")
+        .label(name)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .press_on_return()
+        .items_center()
+        .child(label)
 }
 
 /// The ink of the letters a query matched: the one hue that reads on a row, a hovered row and
