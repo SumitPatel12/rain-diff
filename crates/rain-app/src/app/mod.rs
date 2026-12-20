@@ -441,6 +441,13 @@ impl App {
         if self.composer.is_some() {
             self.cancel_composer();
         }
+        // Posted selections refer to the previous diff's file order.
+        if let Some(posted) = self.composer_ui.posted.take()
+            && self.focused_thread.as_ref() == Some(&posted.id)
+        {
+            self.focused_thread = None;
+        }
+        self.composer_ui.sel.copy_only = None;
         self.repos = d.repos;
         self.resolved = d.resolved;
         self.reloader.edit_marks = d.edit_marks;

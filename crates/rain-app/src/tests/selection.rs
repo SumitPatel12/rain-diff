@@ -475,6 +475,28 @@ fn a_remote_reply_keeps_the_editor_still_and_send_uses_its_place() {
 }
 
 #[test]
+fn reordering_files_on_reload_releases_the_posted_card() {
+    let mut rt = review_diff(ViewLayout::Unified);
+    typed(&mut rt, "j");
+    for body in ["First", "Second"] {
+        typed(&mut rt, "c");
+        typed(&mut rt, body);
+        press(&mut rt, Key::Enter, ctrl());
+    }
+    let first = rt.state.mirror.threads[0].id.clone();
+    assert_ne!(rt.state.diff.annotations()[0].id, first);
+
+    let path = rt.state.launch.fixture.as_ref().unwrap();
+    let patch = std::fs::read_to_string(path).unwrap();
+    std::fs::write(path, patch.replace("m.rs", "a.rs") + &patch).unwrap();
+    rt.state.load_now();
+    settle(&mut rt);
+    let top = &rt.state.diff.annotations()[0];
+    assert_eq!(top.file, 1);
+    assert_eq!(top.id, first);
+}
+
+#[test]
 fn copy_puts_the_selection_on_the_clipboard() {
     let (mut rt, _, _) = selected();
     let clipboard = rune::clipboard::memory();
