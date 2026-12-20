@@ -181,9 +181,10 @@ to the diff. `PUT` → `{"success":true,"version":2,"stale":false,"threadsMoved"
 `not cited: <key>`, `stale: <repo> written against <sha>, loaded <sha>`, or
 `brief check: nothing to fix`. Generated, formatting-only and `notCovered` files are never
 "not cited". The check reports opaque prose labels such as `AC1` or `F01` as
-`warning: opaque label in <section>: <label> (spell out what it means)`. The `proseWarnings` list
-flags missing or empty opening sections, Plain language above 50 words, Core logic above 60 words
-and file paths written directly in prose. Put source paths in backticks so Rain can display a
+`warning: opaque label in <section>: <label> (spell out what it means)`. Rain recognizes
+keyboard instructions such as “Press F12” or “Ctrl+F12”. “See F12” still needs an explanation.
+The `proseWarnings` list flags missing or empty opening sections, Plain language above 50 words,
+Core logic above 60 words and file paths written directly in prose. Put source paths in backticks so Rain can display a
 clickable filename. Both lists are advisory, including for older Briefs. Rain omits empty lists,
 leaves stored text intact and keeps the same exit status.
 A `PUT` re-anchors the threads on Brief sections (§5.6).
