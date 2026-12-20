@@ -28,11 +28,7 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
 }
 
 fn post_notes(ctx: &Ctx, req: &Req, repo: Option<&str>, replace: bool) -> Reply {
-    let body = req.body;
-    let parsed = serde_json::from_str::<Value>(body)
-        .map_err(|_| "Invalid note JSON".to_owned())
-        .and_then(notes::from_value);
-    let incoming = match parsed {
+    let incoming = match notes::from_json(req.body) {
         Ok(n) => n,
         Err(e) => return error(400, &e),
     };

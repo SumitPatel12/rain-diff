@@ -69,37 +69,29 @@ fn message_counts(s: &Session) -> HashMap<String, usize> {
 
 /// One `thread` or `reply` event per thread an import created or replied to, plus an `ask`
 /// for a new question the user asked (no author), so the window's answerer takes it up.
-fn import_events(before: &HashMap<String, usize>, s: &Session) -> Vec<(EventKind, Option<String>, String, Value)> {
-    let mut out = Vec::new();
+fn push_import_events(ctx: &Ctx, before: &HashMap<String, usize>, s: &Session) {
     for t in &s.threads {
-        let author = t.messages.last().and_then(|m| m.author.clone());
+        let last = t.messages.last();
+        let author = last.and_then(|m| m.author.as_ref());
         match before.get(&t.id) {
             None => {
-                out.push((
-                    EventKind::Thread,
-                    author.clone(),
-                    t.id.clone(),
-                    json!({ "filePath": t.file_path, "repo": t.repo }),
-                ));
+                let data = json!({ "filePath": t.file_path, "repo": t.repo });
+                push(ctx, EventKind::Thread, author.cloned(), Some(t.id.clone()), data);
                 let queued = t.answer.as_ref().is_some_and(|a| a.status == AnswerStatus::Queued);
-                if t.kind == Some(ThreadKind::Question) && queued && author.as_deref().is_none_or(|a| a.trim().is_empty()) {
-                    let question = t.messages.last().map(|m| m.body.clone()).unwrap_or_default();
-                    out.push((
-                        EventKind::Ask,
-                        None,
-                        t.id.clone(),
-                        json!({ "threadId": t.id, "question": question, "filePath": t.file_path, "repo": t.repo, "target": t.target }),
-                    ));
+                if t.kind == Some(ThreadKind::Question) && queued && author.is_none_or(|a| a.trim().is_empty()) {
+                    let question = last.map_or("", |m| m.body.as_str());
+                    let data =
+                        json!({ "threadId": t.id, "question": question, "filePath": t.file_path, "repo": t.repo, "target": t.target });
+                    push(ctx, EventKind::Ask, None, Some(t.id.clone()), data);
                 }
             }
             Some(&n) if t.messages.len() > n => {
-                let id = t.messages.last().map(|m| m.id.clone());
-                out.push((EventKind::Reply, author, t.id.clone(), json!({ "messageId": id })));
+                let data = json!({ "messageId": last.map(|m| &m.id) });
+                push(ctx, EventKind::Reply, author.cloned(), Some(t.id.clone()), data);
             }
             Some(_) => {}
         }
     }
-    out
 }
 
 #[derive(Serialize)]
@@ -113,11 +105,7 @@ struct ImportReply {
 }
 
 fn comment_imports(ctx: &Ctx, req: &Req) -> Reply {
-    let body = req.body;
-    let imports = serde_json::from_str::<Value>(body)
-        .map_err(|e| e.to_string())
-        .and_then(import::from_value);
-    let Ok(imports) = imports else {
+    let Ok(imports) = import::from_difit_json(req.body) else {
         return error(400, "Invalid comment import data");
     };
     ctx.change(req, |s| {
@@ -136,9 +124,8 @@ fn comment_imports(ctx: &Ctx, req: &Req) -> Reply {
         for thread in &mut s.threads[first_new..] {
             rain_comments::ops::stamp_thread(&s.repos, thread);
         }
-        let events = if r.changed { import_events(&before, s) } else { Vec::new() };
-        for (kind, author, thread, data) in events {
-            push(ctx, kind, author, Some(thread), data);
+        if r.changed {
+            push_import_events(ctx, &before, s);
         }
         value(
             200,
@@ -165,8 +152,7 @@ struct PostReply<'a> {
 }
 
 fn post_comments(ctx: &Ctx, req: &Req) -> Reply {
-    let body = req.body;
-    let Ok(v) = serde_json::from_str::<Value>(body) else {
+    let Ok(mut v) = serde_json::from_str::<Value>(req.body) else {
         return error(400, "Invalid comment data");
     };
     if let Some(bad) = v
@@ -176,8 +162,8 @@ fn post_comments(ctx: &Ctx, req: &Req) -> Reply {
     {
         return error(400, &format!("Invalid comment data: unknown value {bad}"));
     }
-    let threads = match v.get("threads") {
-        Some(t) => match serde_json::from_value::<Vec<Thread>>(t.clone()) {
+    let threads = match v.get_mut("threads").map(Value::take) {
+        Some(t) => match serde_json::from_value::<Vec<Thread>>(t) {
             Ok(t) => t,
             Err(_) => return error(400, "Invalid comment data"),
         },
@@ -195,8 +181,6 @@ fn post_comments(ctx: &Ctx, req: &Req) -> Reply {
         if let Some(held) = &held {
             hold_asks(s, held);
         }
-        let changed = s.comments_version != before;
-        let events = if changed { import_events(&counts, s) } else { Vec::new() };
         let reply = value(
             200,
             &PostReply {
@@ -207,8 +191,8 @@ fn post_comments(ctx: &Ctx, req: &Req) -> Reply {
                 conflicts: posted.conflicts,
             },
         );
-        for (kind, author, thread, data) in events {
-            push(ctx, kind, author, Some(thread), data);
+        if s.comments_version != before {
+            push_import_events(ctx, &counts, s);
         }
         reply
     })
