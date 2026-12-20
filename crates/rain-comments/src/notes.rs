@@ -1,10 +1,11 @@
-//! Agent notes: parsing, add/dedupe/replace, removal, lookups, the overview's notes on the same
-//! model, and the `GET /api/notes` body. Nothing here touches threads or `comments_version`.
+//! Agent and overview notes are independent of review threads and `comments_version`.
+
+use std::borrow::Borrow;
 
 use rain_core::notes::OVERVIEW_NOTE_PREFIX;
 use rain_core::overview::{GraphRevision, OverviewNote};
 use rain_core::{Anchor, Note, NoteKind, OverviewDocument, Session, Side};
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::clock::{new_id, now_iso};
@@ -24,13 +25,13 @@ fn field(name: &str) -> String {
     format!("Invalid note field: {name}")
 }
 
-/// Parses one note object or an array of them, checked like comment imports. Bodies come back
-/// trimmed; `id`, `createdAt` and `updatedAt` may be left out.
+/// Parse one JSON note or an array of notes. IDs and timestamps are optional.
 pub fn from_json(json: &str) -> Result<Vec<Note>, String> {
     let v: Value = serde_json::from_str(json).map_err(|_| "Invalid note JSON".to_owned())?;
     from_value(v)
 }
 
+/// Read a note or batch, trimming each body and returning the first error.
 pub fn from_value(v: Value) -> Result<Vec<Note>, String> {
     match v {
         Value::Array(items) => items.into_iter().map(entry).collect(),
@@ -38,8 +39,20 @@ pub fn from_value(v: Value) -> Result<Vec<Note>, String> {
     }
 }
 
-fn entry(v: Value) -> Result<Note, String> {
-    let Value::Object(o) = &v else {
+/// Check a note or batch like [`from_value`] while preserving the original JSON for forwarding.
+pub fn validate(v: &Value) -> Result<(), String> {
+    let notes = match v {
+        Value::Array(items) => items.as_slice(),
+        one => std::slice::from_ref(one),
+    };
+    for note in notes {
+        entry(note)?;
+    }
+    Ok(())
+}
+
+fn entry<'de>(v: impl Borrow<Value> + Deserializer<'de, Error = serde_json::Error>) -> Result<Note, String> {
+    let Value::Object(o) = v.borrow() else {
         return Err("Note must be an object".into());
     };
     let kind = match o.get("kind").and_then(Value::as_str) {
@@ -68,9 +81,16 @@ fn entry(v: Value) -> Result<Note, String> {
             return Err(field(name));
         }
     }
-    let mut n: Note = serde_json::from_value(v).map_err(|e| format!("Invalid note: {e}"))?;
-    n.body = n.body.trim().to_owned();
+    let mut n = Note::deserialize(v).map_err(|e| format!("Invalid note: {e}"))?;
+    trim_body(&mut n);
     Ok(n)
+}
+
+fn trim_body(note: &mut Note) {
+    let body = note.body.trim();
+    if body.len() != note.body.len() {
+        note.body = body.to_owned();
+    }
 }
 
 fn same_content(a: &Note, b: &Note) -> bool {
@@ -151,7 +171,7 @@ fn normalize(s: &Session, mut n: Note, default_repo: &str) -> Note {
     if n.id.starts_with(OVERVIEW_NOTE_PREFIX) {
         n.id.clear();
     }
-    n.body = n.body.trim().to_owned();
+    trim_body(&mut n);
     n.file_path = rain_core::paths::normalize(n.file_path.trim());
     match n.kind {
         NoteKind::Story => {

@@ -3,7 +3,6 @@
 
 use rain_comments::ui::mentions_claude;
 use rain_comments::{CardAction, ComposerMode, ops};
-use rain_core::diff::Side;
 use rain_core::{Anchor, AnchorState, Disposition, EventKind, TargetKind, Thread, ThreadKind};
 use rain_diffview::{Annotation, LineRange, LineRef, SCROLL_KEY};
 use rune::{TextEdit, Tx};
@@ -24,7 +23,7 @@ impl App {
         }
         for t in &self.mirror.threads {
             let Some(f) = self.file_of_thread(t) else { continue };
-            if self.tour_hides(&t.id) {
+            if self.tour.hidden.contains(&t.id) {
                 continue;
             }
             let shown = self.diff.files().get(f).is_some_and(|file| {
@@ -33,7 +32,7 @@ impl App {
             });
             if !t.outdated && shown {
                 let annotation = (f, t.anchor, t.id.clone());
-                if self.composer_ui.posted.as_ref() == Some(&t.id) {
+                if self.composer_ui.posted.as_ref().is_some_and(|p| p.id == t.id) {
                     all.insert(usize::from(self.composer.is_some()), annotation);
                 } else {
                     all.push(annotation);
@@ -111,25 +110,33 @@ impl App {
             .collect()
     }
 
-    /// `c`: opens the composer in Comment mode for what is selected.
+    /// `c`: opens the composer for the selection or cursor line.
     pub fn comment(&mut self, tx: &mut Tx) {
+        self.leave_posted_line();
         self.comment_in(ComposerMode::Comment, tx);
     }
 
-    /// Opens the composer in `mode` for what is selected: a text span, else the line selection,
-    /// else the cursor's line.
-    pub(crate) fn comment_in(&mut self, mode: ComposerMode, tx: &mut Tx) {
+    /// Return the full-list file index, anchor and selected text for a new comment. Line selections have no text preview.
+    pub(super) fn comment_selection(&self) -> Option<(usize, Anchor, &str)> {
         let a = self.active();
-        let pick = match a.span_selection() {
-            Some(sp) => Some((sp.file, sp.anchor(), sp.text.clone())),
-            None => a
-                .selection()
-                .or_else(|| a.comment_at_cursor())
-                .map(|sel| (sel.file, sel.anchor(), String::new())),
+        let (file, anchor, preview) = match a.span_selection() {
+            Some(sp) => (self.global(sp.file), sp.anchor(), sp.text.as_str()),
+            None => {
+                let lines = a.selection()?;
+                (self.global(lines.file), lines.anchor(), "")
+            }
         };
+        (self.composer_ui.sel.copy_only != Some((file, anchor))).then_some((file, anchor, preview))
+    }
+
+    pub(crate) fn comment_in(&mut self, mode: ComposerMode, tx: &mut Tx) {
+        let pick = self.comment_selection().or_else(|| {
+            let (f, at) = self.active().cursor()?;
+            Some((self.global(f), LineRange::line(f, at).anchor(), ""))
+        });
         match pick {
-            Some((local, anchor, preview)) => {
-                let g = self.global(local);
+            Some((g, anchor, preview)) => {
+                let preview = preview.to_owned();
                 self.reset_composer_ui(mode);
                 self.open_composer(g, anchor, preview, None, tx);
             }
@@ -408,7 +415,11 @@ impl App {
                 ops::stamp_commit(s, &id);
                 id
             });
-            self.composer_ui.posted = Some(id.clone());
+            if let Some(local) = self.local(c.file) {
+                let posted = Annotation::new(c.file, c.anchor, id.clone());
+                self.active_mut().set_cursor(Some((local, posted.at())));
+                self.composer_ui.posted = Some(posted);
+            }
             id
         };
         if kind == ThreadKind::Question {
@@ -422,6 +433,34 @@ impl App {
             "Comment saved"
         };
         self.after_send(id, msg);
+    }
+
+    /// Restore thread order and release focus once the cursor leaves the posted line. Return true if the view changed.
+    pub(super) fn leave_posted_line(&mut self) -> bool {
+        let Some(p) = &self.composer_ui.posted else { return false };
+        let cursor = self.active().cursor().map(|(f, at)| (self.global(f), at));
+        if cursor == Some((p.file, p.at())) {
+            return false;
+        }
+        let stacked = self
+            .diff
+            .annotations()
+            .iter()
+            .any(|a| a.file == p.file && a.at() == p.at() && a.id != p.id);
+        let focused = self.focused_thread.as_ref() == Some(&p.id);
+        if focused {
+            self.focused_thread = None;
+        }
+        if let Some((file, anchor, _)) = self.comment_selection()
+            && (file, anchor) == (p.file, p.anchor)
+        {
+            self.composer_ui.sel.copy_only = Some((file, anchor));
+        }
+        self.composer_ui.posted = None;
+        if stacked {
+            self.rebuild_annotations();
+        }
+        stacked || focused
     }
 
     fn after_send(&mut self, id: String, msg: &str) {
@@ -692,15 +731,7 @@ impl App {
             }
             CardAction::Attach => self.attach_orphan(id),
             CardAction::Retry => {
-                let q = ops::thread(&self.mirror, id)
-                    .and_then(|t| {
-                        t.messages
-                            .iter()
-                            .rev()
-                            .find(|m| m.author.as_deref().is_none_or(|a| a.trim().is_empty()))
-                    })
-                    .map(|m| m.body.clone())
-                    .unwrap_or_default();
+                let q = ops::thread(&self.mirror, id).map(super::ask::last_question).unwrap_or_default();
                 self.ask_agent(id, &q);
             }
             CardAction::CancelAnswer => self.cancel_answer(id),
@@ -745,13 +776,4 @@ impl App {
 /// A line thread still on its own line: neither outdated nor orphaned, nor about the whole file.
 fn on_its_line(t: &Thread) -> bool {
     matches!(t.placement(), AnchorState::Placed | AnchorState::Moved) && t.target_kind() == TargetKind::Line
-}
-
-/// The side an overview reference's `revision` points at.
-pub(crate) fn revision_side(r: Option<rain_core::overview::GraphRevision>) -> Side {
-    if r == Some(rain_core::overview::GraphRevision::Base) {
-        Side::Old
-    } else {
-        Side::New
-    }
 }

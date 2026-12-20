@@ -55,16 +55,12 @@ pub struct Note {
     pub code_snapshot: Option<CodeSnapshot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
-    #[serde(default, skip_serializing_if = "is_placed")]
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub anchor_state: AnchorState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_how: Option<AnchorHow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orphan: Option<Orphan>,
-}
-
-fn is_placed(s: &AnchorState) -> bool {
-    *s == AnchorState::Placed
 }
 
 impl Note {

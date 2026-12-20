@@ -296,7 +296,10 @@ fn the_more_menu_switches_theme_and_density() {
     let light = item(&rt, "Light");
     tap(&mut rt, light);
     assert_eq!(rt.state.settings.theme, Theme::Light);
-    assert!(!rt.state.menus.more, "a pick closes the menu");
+    assert!(
+        !rt.state.menus.more && rt.state.menus.more_sub.is_none(),
+        "a pick closes both menus"
+    );
     for (label, theme, scheme) in [
         ("Everforest", Theme::Everforest, Scheme::Everforest),
         ("Gruvbox Dark Hard", Theme::GruvboxHard, Scheme::GruvboxHard),
@@ -311,11 +314,7 @@ fn the_more_menu_switches_theme_and_density() {
         let app = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("app")).unwrap();
         assert_eq!(app.fill, look(scheme).s.bar, "{label} repaints the window");
     }
-    rt.update(|s, _| {
-        s.menus.more = true;
-        s.menus.more_sub = Some(crate::app::MoreSub::Appearance);
-    });
-    settle(&mut rt);
+    open_themes(&mut rt);
     let roomy = item(&rt, "Comfortable");
     tap(&mut rt, roomy);
     assert_eq!(rt.state.settings.density, Density::Comfortable);

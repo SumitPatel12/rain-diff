@@ -3,13 +3,13 @@
 //! copies, and the reading position.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use rain_core::comments::Anchor;
-use rain_core::diff::{FileDiff, FileStatus, Hunk, LineKind, Side};
+use rain_core::diff::{FileDiff, FileStatus, Hunk, LineKind, Side, display_columns};
 use rain_core::fuzzy::{Matcher, Query};
 use rain_core::moves::{Move, MovedLine, Moves};
 use rune::{Key, KeyEvent, Modifier, SelectedText, Tx};
@@ -263,7 +263,7 @@ pub struct Moved<'a> {
 }
 
 /// One row of the virtual list. `i`, `del` and `add` index [`FileDiff::lines`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Row {
     /// A file's header.
     File(u32),
@@ -423,7 +423,7 @@ struct FileIdx {
     side: [SideIndex; 2],
     pairing: Pairing,
     gaps: Vec<Gap>,
-    texts: [Option<LineIndex>; 2],
+    texts: [Option<Arc<LineIndex>>; 2],
     digits: u32,
     /// Offset of this file's gaps in `gap_rows` and hunks in `hunk_line_rows`.
     gap_base: u32,
@@ -431,6 +431,16 @@ struct FileIdx {
 }
 
 const NONE: u32 = u32::MAX;
+const LAZY_HEIGHT_ROWS: usize = 65_536;
+const ROWS_PER_TALL_ROW: usize = 256;
+
+// Rune carries measured heights by key across changes to the list, including filter switches.
+#[derive(Default)]
+struct MeasuredRows {
+    revision: (u64, [u32; 4]),
+    tall: HashSet<Row>,
+    extra: Vec<f32>,
+}
 
 thread_local! {
     static LAYOUTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -447,15 +457,29 @@ pub fn row_keys_built() -> u64 {
 /// A file's index with its whole old and new texts, for [`DiffState::set_texts_many`].
 pub type FileTexts = (usize, Option<Arc<str>>, Option<Arc<str>>);
 
+/// Whole-file text and line indexes shared across views. Cloning shares the underlying data.
+#[derive(Clone, Debug, Default)]
+pub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);
+
+impl PreparedTexts {
+    /// Index each available side and measure its widest visible line. Run this on a reader thread for large files.
+    pub fn new(old: Option<Arc<str>>, new: Option<Arc<str>>) -> Self {
+        Self([old, new].map(|text| text.map(|text| Arc::new(LineIndex::new(text)))))
+    }
+
+    fn from_file(f: &FileDiff) -> Self {
+        Self::new(f.old_text.clone(), f.new_text.clone())
+    }
+}
+
 /// What a batch of whole texts changed: any file at all, and the file an expansion waits for.
 #[derive(Default)]
 struct Landed {
-    any: bool,
+    first: Option<usize>,
     expand: bool,
 }
 
-/// Times any [`DiffState`] on this thread laid its rows out again, so a test can check a batch
-/// of changes cost one layout.
+/// Number of row layouts performed by all [`DiffState`] instances on this thread.
 pub fn layout_builds() -> u64 {
     LAYOUTS.with(|n| n.get())
 }
@@ -503,8 +527,8 @@ pub struct DiffState {
     want: Want,
     /// A count or the first key of `gg`, `yy`, `f{c}`.
     pending: Pending,
-    /// The last `f` `t` (char, forward, till), for `;` and `,`.
-    last_find: Option<(char, bool, bool)>,
+    /// The character and whether `t` stops short of it. The repeat key sets the direction.
+    last_find: Option<(char, bool)>,
     visual: Option<Visual>,
     /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.
     caret_visual: bool,
@@ -534,7 +558,8 @@ pub struct DiffState {
     hunk_line_rows: Vec<u32>,
     /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height
     /// of it and every tall row before it.
-    tall_rows: Vec<(u32, f32)>,
+    tall_rows: Rc<Vec<(u32, f32, f32)>>,
+    measured: Rc<RefCell<MeasuredRows>>,
     /// The rows hunk navigation stops at, ascending.
     hunk_rows: Vec<u32>,
     /// Bumped whenever the rows change, so built rows rebuild.
@@ -617,6 +642,22 @@ impl DiffState {
     }
 
     pub fn with_folds(files: Vec<impl Into<Arc<FileDiff>>>, collapsed: impl Fn(&FileDiff) -> bool) -> DiffState {
+        Self::from_files(files, collapsed, |_, f| PreparedTexts::from_file(f))
+    }
+
+    /// Start a view over selected patches with shared whole-file indexes and fresh folds.
+    pub fn subset(&self, files: &[usize]) -> DiffState {
+        let copies = files.iter().map(|&g| self.files[g].clone()).collect();
+        let mut view = Self::from_files(copies, |_| false, |l, _| PreparedTexts(self.idx[files[l]].texts.clone()));
+        view.measured = self.measured.clone();
+        view
+    }
+
+    fn from_files(
+        files: Vec<impl Into<Arc<FileDiff>>>,
+        collapsed: impl Fn(&FileDiff) -> bool,
+        texts: impl Fn(usize, &FileDiff) -> PreparedTexts,
+    ) -> DiffState {
         let mut s = DiffState {
             files: Vec::new(),
             idx: Vec::new(),
@@ -657,7 +698,8 @@ impl DiffState {
             file_rows: Vec::new(),
             gap_rows: Vec::new(),
             hunk_line_rows: Vec::new(),
-            tall_rows: Vec::new(),
+            tall_rows: Rc::default(),
+            measured: Rc::default(),
             hunk_rows: Vec::new(),
             rev: 0,
             folds: 0,
@@ -682,7 +724,7 @@ impl DiffState {
             spot_shift: rune::Live::new([0.0; 2]),
             m: Metrics::default(),
         };
-        s.replace_files(files, collapsed);
+        s.replace_files(files, collapsed, texts);
         s
     }
 
@@ -702,10 +744,15 @@ impl DiffState {
     /// cleared. Annotations stay; drop or remap them with [`DiffState::set_annotations`]. Hunk ids
     /// carry over from the files shown before (see [`DiffState::hunk_id`]).
     pub fn set_files(&mut self, files: Vec<impl Into<Arc<FileDiff>>>) {
-        self.replace_files(files, |_| false);
+        self.replace_files(files, |_| false, |_, f| PreparedTexts::from_file(f));
     }
 
-    fn replace_files(&mut self, files: Vec<impl Into<Arc<FileDiff>>>, collapsed: impl Fn(&FileDiff) -> bool) {
+    fn replace_files(
+        &mut self,
+        files: Vec<impl Into<Arc<FileDiff>>>,
+        collapsed: impl Fn(&FileDiff) -> bool,
+        texts: impl Fn(usize, &FileDiff) -> PreparedTexts,
+    ) {
         let files: Vec<Arc<FileDiff>> = files.into_iter().map(Into::into).collect();
         self.hunk_ids = reconcile_ids(&self.files, &self.idx, &self.hunk_ids, &files);
         self.spot = None;
@@ -720,8 +767,9 @@ impl DiffState {
         let (mut gap_base, mut hunk_base) = (0u32, 0u32);
         self.idx = files
             .iter()
-            .map(|f| {
-                let mut ix = index_file(f, Pairing::new(f));
+            .enumerate()
+            .map(|(i, f)| {
+                let mut ix = index_file(f, texts(i, f));
                 ix.gap_base = gap_base;
                 ix.hunk_base = hunk_base;
                 gap_base += f.hunks.len() as u32 + 1;
@@ -985,28 +1033,45 @@ impl DiffState {
         self.set_texts_many([(file, old, new)]);
     }
 
-    /// [`DiffState::set_texts`] for several files, with one layout: expand-all's files as they
-    /// arrive.
+    /// Apply [`DiffState::set_texts`] to several files, building their line indexes on the calling thread.
     pub fn set_texts_many(&mut self, texts: impl IntoIterator<Item = FileTexts>) {
+        self.set_prepared_texts_many(texts.into_iter().map(|(i, old, new)| (i, PreparedTexts::new(old, new))));
+    }
+
+    /// Install precomputed text and indexes by file number. Pass `PreparedTexts::default()` to release a file's context.
+    pub fn set_prepared_texts_many(&mut self, texts: impl IntoIterator<Item = (usize, PreparedTexts)>) {
         let mut landed = Landed::default();
-        for (file, old, new) in texts {
+        for (file, texts) in texts {
             let Some(f) = self.files.get_mut(file) else { continue };
             let f = Arc::make_mut(f);
-            f.old_text = old;
-            f.new_text = new;
-            self.texts_changed(file, &mut landed);
+            [f.old_text, f.new_text] = texts.0.each_ref().map(|ix| ix.as_ref().map(|t| t.text.clone()));
+            self.texts_changed(file, texts, &mut landed);
         }
         self.texts_landed(landed);
     }
 
-    /// [`DiffState::set_texts`] by handing over another diff's copies of the same files that already
-    /// have them, so diffs over the same files share one copy instead of each cloning it.
+    /// Share whole-file data from `source`. Each `(local, source)` pair must identify the same patch in both views.
+    pub fn share_texts_from(&mut self, source: &Self, files: impl IntoIterator<Item = (usize, usize)>) {
+        self.share_prepared(files.into_iter().filter_map(|(local, global)| {
+            let file = source.files.get(global)?.clone();
+            Some((local, file, PreparedTexts(source.idx[global].texts.clone())))
+        }));
+    }
+
+    /// Share the same patch files after their texts changed, indexing them locally.
     pub fn share_files(&mut self, files: impl IntoIterator<Item = (usize, Arc<FileDiff>)>) {
+        self.share_prepared(files.into_iter().map(|(i, f)| {
+            let texts = PreparedTexts::from_file(&f);
+            (i, f, texts)
+        }));
+    }
+
+    fn share_prepared(&mut self, files: impl IntoIterator<Item = (usize, Arc<FileDiff>, PreparedTexts)>) {
         let mut landed = Landed::default();
-        for (file, f) in files {
+        for (file, f, texts) in files {
             let Some(slot) = self.files.get_mut(file) else { continue };
             *slot = f;
-            self.texts_changed(file, &mut landed);
+            self.texts_changed(file, texts, &mut landed);
         }
         self.texts_landed(landed);
     }
@@ -1014,13 +1079,11 @@ impl DiffState {
     /// Lays the rows out once for the files whose texts changed, then runs the expansion that
     /// waited for one of them.
     fn texts_landed(&mut self, landed: Landed) {
-        if !landed.any {
-            return;
-        }
+        let Some(first) = landed.first else { return };
         if let Some(w) = &mut self.worker {
             w.reset();
         }
-        self.rebuild();
+        self.rebuild_from(first);
         if landed.expand
             && let Some((f, gap, how)) = self.pending_expand.take()
         {
@@ -1028,17 +1091,15 @@ impl DiffState {
         }
     }
 
-    fn texts_changed(&mut self, file: usize, landed: &mut Landed) {
-        landed.any = true;
+    fn texts_changed(&mut self, file: usize, texts: PreparedTexts, landed: &mut Landed) {
+        landed.first = Some(landed.first.map_or(file, |first| first.min(file)));
         landed.expand |= self.pending_expand.is_some_and(|p| p.0 == file);
         let f = &self.files[file];
-        let (gap_base, hunk_base) = (self.idx[file].gap_base, self.idx[file].hunk_base);
-        // New texts leave the hunk lines as they were, so their pairing stands.
-        let mut ix = index_file(f, std::mem::take(&mut self.idx[file].pairing));
-        ix.gap_base = gap_base;
-        ix.hunk_base = hunk_base;
-        self.columns = self.columns.max(text_columns(f, &ix));
-        self.idx[file] = ix;
+        let ix = &mut self.idx[file];
+        ix.texts = texts.0;
+        ix.gaps = gaps(f, ix);
+        ix.digits = last_line(f, ix).max(1).ilog10() + 1;
+        self.columns = self.columns.max(whole_columns(ix));
         self.ui[file].revealed.iter_mut().for_each(|r| *r = (0, 0));
         if self.ui[file].whole {
             self.reveal_whole(file);
@@ -1058,6 +1119,9 @@ impl DiffState {
     /// Fold every unchanged range of `file` that [`DiffState::expand`] opened; a whole file
     /// stops being whole.
     pub fn collapse_expanded(&mut self, file: usize) {
+        if self.pending_expand.is_some_and(|p| p.0 == file) {
+            self.pending_expand = None;
+        }
         let Some(u) = self.ui.get_mut(file) else { return };
         u.whole = false;
         if u.revealed.iter().any(|&r| r != (0, 0)) {
@@ -1126,6 +1190,9 @@ impl DiffState {
         for f in 0..self.files.len() {
             if !pick(&self.files[f]) {
                 continue;
+            }
+            if !on && self.pending_expand.is_some_and(|p| p.0 == f) {
+                self.pending_expand = None;
             }
             self.ui[f].whole = on;
             changed |= if on { self.reveal_whole(f) } else { self.fold(f) };
@@ -1249,12 +1316,9 @@ impl DiffState {
         self.rev += 1;
     }
 
-    pub(crate) fn annotations_at(&self, file: usize, at: LineRef) -> impl Iterator<Item = &Annotation> {
-        self.by_line
-            .get(&(file as u32, at.side, at.line))
-            .into_iter()
-            .flatten()
-            .map(|&i| &self.annotations[i as usize])
+    /// Indices into `annotations` in the order the line displays them.
+    pub(crate) fn annotation_indices(&self, file: usize, at: LineRef) -> &[u32] {
+        self.by_line.get(&(file as u32, at.side, at.line)).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn covering(&self, file: usize, at: LineRef) -> impl Iterator<Item = &Annotation> {
@@ -1668,14 +1732,10 @@ impl DiffState {
         if self.collapsed(file) {
             self.set_collapsed(file, false);
         }
-        if self.row_of(file, at.side, at.line).is_none() {
-            let gap = self.idx[file].gaps.iter().position(|g| {
-                let first = if at.side == Side::Old { g.old } else { g.new };
-                at.line >= first && g.len.is_none_or(|n| at.line < first + n)
-            });
-            if let Some(gap) = gap {
-                self.expand(file, gap, Expand::All);
-            }
+        if self.row_of(file, at.side, at.line).is_none()
+            && let Some((gap, _)) = self.gap_of(file, at)
+        {
+            self.expand(file, gap, Expand::All);
         }
     }
 
@@ -1733,7 +1793,6 @@ impl DiffState {
         match &self.find_terms {
             Some(terms) => {
                 let mut marks = self.find_scratch.borrow_mut();
-                marks.clear();
                 self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
                 any = !marks.is_empty();
                 marks.hash(&mut h);
@@ -1755,21 +1814,15 @@ impl DiffState {
 
     /// Byte ranges of find's matches in `text`, and whether line `at` holds the current hit.
     pub(crate) fn find_marks(&self, text: &str, at: Option<(usize, u32)>) -> (Vec<Range<usize>>, bool) {
+        let mut marks = Vec::new();
         let Some((q, current)) = &self.find else {
-            return (Vec::new(), false);
+            return (marks, false);
         };
-        let marks = match &self.find_terms {
-            Some(terms) => {
-                let mut marks = Vec::new();
-                self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
-                marks
-            }
-            None => {
-                let mut marks = Vec::new();
-                each_exact(text, q, |at| marks.push(at..at + q.len()));
-                marks
-            }
-        };
+        if let Some(terms) = &self.find_terms {
+            self.find_matcher.borrow_mut().marks(terms, text, 0, &mut marks);
+        } else {
+            each_exact(text, q, |at| marks.push(at..at + q.len()));
+        }
         (marks, at.is_some() && *current == at)
     }
 
@@ -1888,18 +1941,10 @@ impl DiffState {
             .position(|&h| h == id)
     }
 
-    /// A hash of everything `file`'s hunk `hunk` shows (each line's kind and text): equal while
-    /// the hunk is unchanged, for keeping it viewed. 16 hex digits.
+    /// The 16-digit content hash used to track viewed hunks across reloads.
     pub fn hunk_hash(&self, file: usize, hunk: usize) -> Option<String> {
         let f = self.files.get(file)?;
-        let h = f.hunks.get(hunk)?;
-        let mut hasher = blake3::Hasher::new();
-        for i in h.lines.clone() {
-            hasher.update(&[f.lines[i as usize].kind as u8]);
-            hasher.update(f.line_text(i).as_bytes());
-            hasher.update(b"\n");
-        }
-        Some(format!("{:016x}", first_u64(hasher.finalize())))
+        Some(rain_core::hash::hunk_content_hash(f, f.hunks.get(hunk)?))
     }
 
     /// Bring the next (or previous) hunk to just below the sticky header, with the cursor on
@@ -2127,6 +2172,67 @@ impl DiffState {
         }
     }
 
+    fn sparse_heights(&self) -> bool {
+        self.rows.len() >= LAZY_HEIGHT_ROWS && self.tall_rows.len() <= self.rows.len() / ROWS_PER_TALL_ROW
+    }
+
+    pub(crate) fn needs_estimates(&self, has_viewport: bool) -> bool {
+        let mut seen = self.measured.borrow_mut();
+        if !has_viewport {
+            *seen = MeasuredRows::default();
+        } else if seen.revision != self.estimates_rev() {
+            seen.extra.clear();
+            seen.tall.retain(|&r| {
+                let i = match r {
+                    Row::File(f) => self.file_rows.get(f as usize).copied(),
+                    Row::Note(f) => self.file_rows.get(f as usize).map(|i| i + 1),
+                    Row::Gap { f, gap } => self.gap_row(f as usize, gap),
+                    _ => None,
+                };
+                i.is_some_and(|i| self.rows.get(i as usize) == Some(&r))
+            });
+            let limit = seen.tall.len().max(256);
+            if seen.tall.capacity() > limit * 4 {
+                seen.tall.shrink_to(limit);
+            }
+            if seen.extra.capacity() > 4 * self.tall_rows.len().max(256) {
+                seen.extra.shrink_to_fit();
+            }
+        }
+        seen.revision = self.estimates_rev();
+        !self.sparse_heights()
+    }
+
+    pub(crate) fn mount_tall_row(&self, row: Row) {
+        if matches!(row, Row::File(_) | Row::Note(_) | Row::Gap { .. }) {
+            let mut seen = self.measured.borrow_mut();
+            if seen.tall.insert(row) {
+                seen.extra.clear();
+            }
+        }
+    }
+
+    pub(crate) fn row_estimates(&self) -> impl Fn(usize) -> Option<f32> + use<> {
+        let tall = self.tall_rows.clone();
+        let uniform = std::cell::Cell::new((0, 0));
+        move |i| {
+            let (lo, hi) = uniform.get();
+            if lo <= i && i < hi {
+                return None;
+            }
+            let n = tall.partition_point(|&(r, _, _)| (r as usize) < i);
+            let next = tall.get(n);
+            if let Some(&(r, _, h)) = next
+                && r as usize == i
+            {
+                return Some(h);
+            }
+            let lo = n.checked_sub(1).map_or(0, |p| tall[p].0 as usize + 1);
+            uniform.set((lo, next.map_or(usize::MAX, |e| e.0 as usize)));
+            None
+        }
+    }
+
     pub(crate) fn estimates_rev(&self) -> (u64, [u32; 4]) {
         let m = &self.m;
         (self.keys_rev, [m.line, m.header, m.note, m.gap].map(f32::to_bits))
@@ -2153,10 +2259,10 @@ impl DiffState {
     /// Unchanged line `old` of the old side (with `new` its number on the new side), from
     /// whichever whole text the file has.
     fn context_line(&self, f: usize, old: u32, new: u32) -> Option<&str> {
-        let file = &self.files[f];
         let [o, n] = &self.idx[f].texts;
-        let from_old = o.as_ref().zip(file.old_text.as_deref()).and_then(|(ix, t)| ix.line(t, old));
-        from_old.or_else(|| n.as_ref().zip(file.new_text.as_deref()).and_then(|(ix, t)| ix.line(t, new)))
+        o.as_ref()
+            .and_then(|ix| ix.line(old))
+            .or_else(|| n.as_ref().and_then(|ix| ix.line(new)))
     }
 
     /// Word changes of line `i` of `file` against the line it pairs with: byte ranges of its
@@ -2486,9 +2592,12 @@ impl DiffState {
         }
     }
 
-    /// Lay the rows out again from the files, modes and expanded ranges. No allocation per
-    /// line: the rows vector and per-hunk tables only.
     fn rebuild(&mut self) {
+        self.rebuild_from(0);
+    }
+
+    // Only text replacement can keep the prefix. Earlier files retain their rows and offsets.
+    fn rebuild_from(&mut self, first: usize) {
         LAYOUTS.with(|n| n.set(n.get() + 1));
         self.rev += 1;
         self.nav = None;
@@ -2496,33 +2605,39 @@ impl DiffState {
             .then(|| self.rows.get(self.visible_rows.start).map(|&r| self.place(r)))
             .flatten();
         // Written over the old rows, so a layout that comes out the same keeps the row keys.
+        let start = if first == 0 { 0 } else { self.file_rows[first] };
         let mut rows = RowsOut {
             rows: std::mem::take(&mut self.rows),
-            n: 0,
+            n: start as usize,
             same: true,
         };
         let old_len = rows.rows.len();
-        let estimate: usize = self
-            .files
+        let estimate: usize = self.files[first..]
             .iter()
-            .zip(&self.ui)
+            .zip(&self.ui[first..])
             .map(|(f, ui)| if ui.collapsed { 1 } else { f.lines.len() + 2 * f.hunks.len() + 2 })
             .sum();
-        rows.rows.reserve(estimate.saturating_sub(old_len));
-        self.file_rows.clear();
-        self.hunk_rows.clear();
-        self.gap_rows.clear();
-        self.hunk_line_rows.clear();
-        self.tall_rows.clear();
+        rows.rows.reserve((rows.n + estimate).saturating_sub(old_len));
+        self.file_rows.truncate(first);
+        self.hunk_rows.truncate(self.hunk_rows.partition_point(|&r| r < start));
+        self.gap_rows.truncate(self.idx.get(first).map_or(0, |ix| ix.gap_base as usize));
+        self.hunk_line_rows
+            .truncate(self.idx.get(first).map_or(0, |ix| ix.hunk_base as usize));
         let pairs = self.pairs();
         let m = self.m;
-        let mut extra = 0.0f32;
-        let tall_rows = &mut self.tall_rows;
+        let prefix = self.tall_rows.partition_point(|r| r.0 < start);
+        if let Some(rows) = Rc::get_mut(&mut self.tall_rows) {
+            rows.truncate(prefix);
+        } else {
+            self.tall_rows = Rc::new(self.tall_rows[..prefix].to_vec());
+        }
+        let tall_rows = Rc::get_mut(&mut self.tall_rows).unwrap();
+        let mut extra = tall_rows.last().map_or(0.0, |r| r.1);
         let mut tall = |rows: &RowsOut, h: f32| {
             extra += h - m.line;
-            tall_rows.push((rows.n as u32 - 1, extra));
+            tall_rows.push((rows.n as u32 - 1, extra, h));
         };
-        for (f, file) in self.files.iter().enumerate() {
+        for (f, file) in self.files.iter().enumerate().skip(first) {
             let fu = f as u32;
             let ix = &self.idx[f];
             self.file_rows.push(rows.n as u32);
@@ -2550,7 +2665,7 @@ impl DiffState {
                     old: g.old + k,
                     new: g.new + k,
                 };
-                (0..top).for_each(|k| rows.push(ctx(k)));
+                rows.context((0..top).map(ctx));
                 let hidden = g.len.map(|n| n.saturating_sub(top + bottom));
                 let first_row = rows.n as u32;
                 // A tail of unknown length gets a row (to load the file) when no other row offers it.
@@ -2565,7 +2680,7 @@ impl DiffState {
                     folded = true;
                 }
                 if let Some(n) = g.len {
-                    (n - bottom.min(n)..n).for_each(|k| rows.push(ctx(k)));
+                    rows.context((n - bottom.min(n)..n).map(ctx));
                 }
                 let Some(h) = file.hunks.get(gap) else { break };
                 self.hunk_rows.push(first_row);
@@ -2668,6 +2783,12 @@ impl DiffState {
         }
     }
 
+    fn gap_row(&self, f: usize, gap: u32) -> Option<u32> {
+        let top = self.ui.get(f)?.revealed.get(gap as usize)?.0;
+        let start = *self.gap_rows.get((self.idx[f].gap_base + gap) as usize)?;
+        start.checked_add(top)
+    }
+
     /// Resolve a virtual list key to its current row without storing a key for every row.
     pub fn row_of_key(&self, key: &str) -> Option<usize> {
         let rest = key.strip_prefix("df")?;
@@ -2684,11 +2805,7 @@ impl DiffState {
         let row = match (tag, n) {
             ("", None) => *self.file_rows.get(f)?,
             (".note", None) => self.file_rows.get(f)? + 1,
-            (".g", Some(gap)) => {
-                let r0 = *self.gap_rows.get((self.idx.get(f)?.gap_base + gap) as usize)?;
-                let top = self.ui[f].revealed.get(gap as usize)?.0;
-                r0.checked_add(top)?
-            }
+            (".g", Some(gap)) => self.gap_row(f, gap)?,
             (".c" | ".o", Some(n)) => self.row_of(f, Side::Old, n)?,
             (".n", Some(n)) => self.row_of(f, Side::New, n)?,
             _ => return None,
@@ -2753,8 +2870,20 @@ impl DiffState {
     /// Estimated top of row `row` in points, from the fixed row heights (unwrapped lines, no
     /// annotation widgets): for placing marks in proportion to the scrolled content.
     pub fn row_y(&self, row: usize) -> f32 {
-        let p = self.tall_rows.partition_point(|&(r, _)| (r as usize) < row);
-        let extra = p.checked_sub(1).map_or(0.0, |i| self.tall_rows[i].1);
+        let p = self.tall_rows.partition_point(|&(r, _, _)| (r as usize) < row);
+        let extra = if self.sparse_heights() && self.measured.borrow().revision == self.estimates_rev() {
+            let mut seen = self.measured.borrow_mut();
+            for &(i, _, height) in &self.tall_rows[seen.extra.len().min(p)..p] {
+                let mut extra = seen.extra.last().copied().unwrap_or_default();
+                if seen.tall.contains(&self.rows[i as usize]) {
+                    extra += height - self.m.line;
+                }
+                seen.extra.push(extra);
+            }
+            p.checked_sub(1).map_or(0.0, |i| seen.extra[i])
+        } else {
+            p.checked_sub(1).map_or(0.0, |i| self.tall_rows[i].1)
+        };
         row as f32 * self.m.line + extra
     }
 
@@ -2789,20 +2918,21 @@ impl DiffState {
             + idx
             + self.idx.capacity() * size_of::<FileIdx>()
             + (self.file_rows.capacity() + self.gap_rows.capacity() + self.hunk_line_rows.capacity() + self.hunk_rows.capacity()) * 4
-            + self.tall_rows.capacity() * size_of::<(u32, f32)>()
+            + self.tall_rows.capacity() * size_of::<(u32, f32, f32)>()
+            + self.measured.borrow().tall.capacity() * size_of::<Row>()
+            + self.measured.borrow().extra.capacity() * size_of::<f32>()
             + self.hunk_ids.capacity() * 8
             + self.ui.iter().map(|u| u.revealed.capacity() * 8).sum::<usize>()
     }
 }
 
-fn index_file(f: &FileDiff, pairing: Pairing) -> FileIdx {
+fn index_file(f: &FileDiff, texts: PreparedTexts) -> FileIdx {
     let side = [Side::Old, Side::New].map(|s| SideIndex::build(f, s));
-    let texts = [f.old_text.as_deref().map(LineIndex::new), f.new_text.as_deref().map(LineIndex::new)];
     let mut ix = FileIdx {
         side,
-        pairing,
+        pairing: Pairing::new(f),
         gaps: Vec::new(),
-        texts,
+        texts: texts.0,
         digits: 3,
         gap_base: 0,
         hunk_base: 0,
@@ -2813,18 +2943,15 @@ fn index_file(f: &FileDiff, pairing: Pairing) -> FileIdx {
     ix
 }
 
+fn whole_columns(ix: &FileIdx) -> u32 {
+    ix.texts.iter().flatten().map(|i| i.columns).max().unwrap_or(0)
+}
+
 fn text_columns(f: &FileDiff, ix: &FileIdx) -> u32 {
-    let texts = [(&ix.texts[0], &f.old_text), (&ix.texts[1], &f.new_text)];
-    let whole = texts
-        .into_iter()
-        .filter_map(|(i, t)| i.as_ref().zip(t.as_deref()))
-        .flat_map(|(i, t)| (1..=i.len()).filter_map(move |n| i.line(t, n)))
-        .map(|l| model::columns(drawn_part(l)))
-        .max()
-        .unwrap_or(0);
+    let whole = whole_columns(ix);
     let hunks = if f.max_columns as usize > LINE_CAP {
         (0..f.lines.len() as u32)
-            .map(|i| model::columns(drawn_part(f.line_text(i))))
+            .map(|i| display_columns(drawn_part(f.line_text(i))))
             .max()
             .unwrap_or(0)
     } else {
@@ -2848,7 +2975,7 @@ fn last_line(f: &FileDiff, ix: &FileIdx) -> u32 {
         .hunks
         .last()
         .map_or(0, |h| model::end(h, Side::Old).max(model::end(h, Side::New)).saturating_sub(1));
-    let texts = ix.texts.iter().flatten().map(LineIndex::len).max().unwrap_or(0);
+    let texts = ix.texts.iter().flatten().map(|t| t.len()).max().unwrap_or(0);
     hunks.max(texts)
 }
 
@@ -2893,6 +3020,16 @@ struct RowsOut {
 }
 
 impl RowsOut {
+    fn context(&mut self, mut run: impl ExactSizeIterator<Item = Row>) {
+        while self.same {
+            let Some(r) = run.next() else { return };
+            self.push(r);
+        }
+        self.rows.truncate(self.n);
+        self.rows.extend(run);
+        self.n = self.rows.len();
+    }
+
     fn push(&mut self, r: Row) {
         match self.rows.get_mut(self.n) {
             Some(old) if *old == r => {}
@@ -3173,6 +3310,8 @@ mod tests {
         assert_eq!(s.hidden(0, 1), Some(47));
         s.expand(0, 0, Expand::Up);
         assert_eq!(s.hidden(0, 0), Some(26));
+        s.open_line(0, LineRef::new(Side::Old, 27));
+        assert_eq!(s.hidden(0, 0), Some(26), "jumping to a visible line leaves the rest folded");
         let rows = shown(&s);
         assert_eq!(rows[1..4], ["gap0:26", "27=27", "28=28"]);
         s.expand(0, 1, Expand::Down);
@@ -3180,13 +3319,44 @@ mod tests {
         let after = rows.iter().position(|r| r == "53|53").unwrap();
         assert_eq!(rows[after + 1..after + 3], ["54=54", "55=55"]);
         assert_eq!(rows.last().unwrap(), "gap1:27");
-        s.expand(0, 1, Expand::All);
+        s.expand(0, 1, Expand::Down);
+        assert_eq!(s.hidden(0, 1), Some(7));
+        s.expand(0, 1, Expand::Down);
         assert_eq!(s.hidden(0, 1), Some(0));
         assert_eq!(shown(&s).last().unwrap(), "100=100");
         s.expand(0, 0, Expand::All);
+        assert_eq!(s.hidden(0, 0), Some(0));
         assert_eq!(shown(&s).len(), 1 + 101);
         assert_eq!(s.side_line(0, Side::Old, 10), Some("line 10"));
         assert_eq!(s.side_line(0, Side::New, 50), Some("line fifty"));
+    }
+
+    #[test]
+    fn opening_a_line_finds_the_right_gap_around_insertions_and_deletions() {
+        let patch = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,0 +3 @@\n+insert\n@@ -6 +6,0 @@\n-line 6\n";
+        let mut s = DiffState::new(parse(patch));
+        let old = numbered(8);
+        let new = old.replace("line 3", "insert\nline 3").replace("line 6\n", "");
+        s.set_texts(0, Some(old.into()), Some(new.into()));
+
+        for (side, line, gap) in [
+            (Side::Old, 2, Some(0)),
+            (Side::Old, 3, Some(1)),
+            (Side::New, 3, None),
+            (Side::New, 4, Some(1)),
+            (Side::Old, 5, Some(1)),
+            (Side::Old, 6, None),
+            (Side::New, 6, Some(1)),
+            (Side::Old, 7, Some(2)),
+            (Side::New, 7, Some(2)),
+        ] {
+            s.collapse_expanded(0);
+            s.open_line(0, LineRef::new(side, line));
+            assert!(s.row_of(0, side, line).is_some(), "{side:?} {line}");
+            for i in 0..3 {
+                assert_eq!(s.hidden(0, i) == Some(0), gap == Some(i), "{side:?} {line}, gap {i}");
+            }
+        }
     }
 
     #[test]
@@ -3226,6 +3396,135 @@ mod tests {
         assert!(s.hidden(0, 0).is_some_and(|n| n > 0), "waits for the texts");
         s.set_texts(0, Some(Arc::from(old.as_str())), Some(Arc::from(new.as_str())));
         assert_eq!(s.hidden(0, 0), Some(0), "the asked-for expansion lands with them");
+    }
+
+    #[test]
+    fn prepared_texts_share_indexes_across_views_and_release_them() {
+        let mut main = sample();
+        let mut earlier = main.subset(&[0]);
+        let text = format!("\t界😃{}\r\n\n{}\r", "x".repeat(64), numbered(100));
+        let old = Arc::<str>::from(text.as_str());
+        let indexed = PreparedTexts::new(Some(old.clone()), None);
+        let weak = Arc::downgrade(indexed.0[0].as_ref().unwrap());
+        main.set_prepared_texts_many([(0, indexed)]);
+        earlier.share_texts_from(&main, [(0, 0)]);
+        let later = main.subset(&[0, 0]);
+        for (view, i) in [(&main, 0), (&earlier, 0), (&later, 0), (&later, 1)] {
+            let ix = view.idx[i].texts[0].as_ref().unwrap();
+            assert!(Arc::ptr_eq(ix, &weak.upgrade().unwrap()));
+            assert!(Arc::ptr_eq(&ix.text, &old));
+            assert!(view.idx[i].texts[1].is_none());
+            assert_eq!(ix.line(1), text.split_once('\r').map(|v| v.0));
+            assert_eq!(ix.line(2), Some(""));
+            assert_eq!(ix.line(102), Some("line 100"));
+            assert_eq!(ix.line(103), Some(""));
+            assert_eq!(ix.columns, display_columns(ix.line(1).unwrap()));
+            assert_eq!(view.columns, ix.columns);
+        }
+        main.set_texts(0, None, None);
+        earlier.share_texts_from(&main, [(0, 0)]);
+        assert!(!earlier.expandable(0));
+        assert!(weak.upgrade().is_some());
+        drop(later);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn sparse_heights_follow_visible_keys_across_resizes_and_remounts() {
+        let old = numbered(300);
+        let patch = Arc::new(from_texts("a.txt", &old, &old.replace("line 150\n", "edit\n")));
+        let mut s = DiffState::new(vec![patch; 300]);
+        assert!(s.needs_estimates(false));
+        s.mount_tall_row(Row::File(0));
+        s.mount_tall_row(Row::Gap { f: 0, gap: 0 });
+        s.set_whole_where(true, |_| true);
+        assert!(!s.needs_estimates(true));
+        assert_eq!(s.measured.borrow().tall.len(), 1);
+        for density in [Metrics::COMPACT, Metrics::COMFORTABLE] {
+            s.set_metrics(density);
+            assert!(!s.needs_estimates(true));
+            let line = density.line;
+            let extra = density.header - line;
+            let height = s.rows.len() as f32 * line;
+            assert_eq!(s.rows_height(), height + extra);
+            s.mount_tall_row(Row::File(270));
+            assert_eq!(s.rows_height(), height + 2.0 * extra + FILE_GAP);
+            let r = s.file_rows[270] as usize;
+            assert_eq!(s.row_y(r), r as f32 * line + extra);
+            assert_eq!(s.row_y(r + 1), s.row_y(r) + density.header + FILE_GAP);
+            assert!(!s.needs_estimates(false));
+            assert_eq!(s.rows_height(), height);
+            s.mount_tall_row(Row::File(0));
+        }
+    }
+
+    #[test]
+    fn row_estimates_survive_rebuilds_and_out_of_order_queries() {
+        let mut s = sample();
+        let saved = s.row_estimates();
+        let original: Vec<_> = (0..s.rows.len()).map(|i| s.tall_estimate(i)).collect();
+        let check = |s: &DiffState| {
+            let estimate = s.row_estimates();
+            let n = s.rows.len();
+            for i in (0..n).chain((0..n).rev()).chain((0..n).map(|i| i * 31 % n)) {
+                assert_eq!(estimate(i), s.tall_estimate(i), "row {i}");
+            }
+        };
+        check(&s);
+        s.set_whole(0, true);
+        check(&s);
+        s.set_collapsed(0, true);
+        check(&s);
+        for (i, height) in original.into_iter().enumerate() {
+            assert_eq!(saved(i), height);
+        }
+    }
+
+    #[test]
+    fn partial_text_layout_matches_full_layout_for_every_arrival_order() {
+        let old = numbered(100);
+        let new = old.replace("line 20\n", "changed\n").replace("line 80\n", "different\n");
+        let make = |n| FileDiff {
+            old_text: None,
+            new_text: None,
+            ..from_texts(&format!("{n}.txt"), &old, &new)
+        };
+        let prepared = PreparedTexts::new(Some(Arc::from(old.as_str())), Some(Arc::from(new.as_str())));
+        for mode in [DiffMode::Unified, DiffMode::Split] {
+            for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+                let mut s = DiffState::new((0..5).map(make).collect());
+                s.set_mode(mode);
+                s.set_collapsed(1, true);
+                s.set_whole_where(true, |_| true);
+                for on in [true, false] {
+                    for f in order.map(|n| n * 2) {
+                        let before = s.row_estimates();
+                        let texts = if on { prepared.clone() } else { PreparedTexts::default() };
+                        s.set_prepared_texts_many([(f, texts)]);
+                        let rows = s.rows.clone();
+                        let tables = (
+                            s.file_rows.clone(),
+                            s.hunk_rows.clone(),
+                            s.hunk_line_rows.clone(),
+                            s.gap_rows.clone(),
+                        );
+                        let heights = s.tall_rows.clone();
+                        let keys = s.keys_rev;
+                        s.rebuild();
+                        assert_eq!(s.rows, rows);
+                        assert_eq!(
+                            (&s.file_rows, &s.hunk_rows, &s.hunk_line_rows, &s.gap_rows),
+                            (&tables.0, &tables.1, &tables.2, &tables.3)
+                        );
+                        assert_eq!(s.tall_rows, heights);
+                        assert_eq!(s.keys_rev, keys);
+                        assert_eq!(before(0), Some(s.m.header));
+                    }
+                }
+                s.set_prepared_texts_many([(4, prepared.clone()), (2, prepared.clone())]);
+                assert_row_of_matches(&s, "reversed batch");
+            }
+        }
     }
 
     #[test]
@@ -3334,7 +3633,12 @@ mod tests {
     #[test]
     fn a_tail_of_unknown_length_still_has_a_row_to_load_it() {
         let top = "diff --git a/m b/m\n--- a/m\n+++ b/m\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n";
-        let s = DiffState::new(parse(top));
+        let mut s = DiffState::new(parse(top));
+        let rev = s.rev;
+        s.expand(0, 1, Expand::All);
+        s.open_line(0, LineRef::new(Side::New, 3));
+        assert_eq!(s.rev, rev, "a parsed patch has no full text to expand");
+        assert!(s.pending_expand.is_none());
         assert_eq!(s.hidden(0, 1), None);
         assert!(matches!(s.rows.last(), Some(Row::Gap { gap: 1, .. })), "{:?}", s.rows);
 
@@ -3692,12 +3996,7 @@ mod tests {
             ["r"]
         );
         assert_eq!(s.covering(0, LineRef::new(Side::New, 4)).count(), 0);
-        assert_eq!(
-            s.annotations_at(0, LineRef::new(Side::New, 3))
-                .map(|a| a.id.as_str())
-                .collect::<Vec<_>>(),
-            ["s"]
-        );
+        assert_eq!(s.annotation_indices(0, LineRef::new(Side::New, 3)), [0]);
     }
 
     #[test]

@@ -16,11 +16,6 @@ use crate::args::{
 use crate::launch::format_issues;
 use crate::sessions;
 
-enum Fail {
-    Connect,
-    Other(String),
-}
-
 struct Http {
     port: u16,
     agent: Agent,
@@ -47,11 +42,11 @@ impl Http {
         }
     }
 
-    fn call(&self, method: &str, path: &str, body: Option<String>) -> Result<(u16, String), Fail> {
+    fn call(&self, method: &str, path: &str, body: Option<String>) -> Result<(u16, String), String> {
         self.call_as(method, path, body, "application/json")
     }
 
-    fn call_as(&self, method: &str, path: &str, body: Option<String>, media: &str) -> Result<(u16, String), Fail> {
+    fn call_as(&self, method: &str, path: &str, body: Option<String>, media: &str) -> Result<(u16, String), String> {
         let url = format!("http://localhost:{}{path}", self.port);
         let token = || {
             self.token
@@ -75,8 +70,10 @@ impl Http {
             _ => self.agent.get(&url).call(),
         };
         let mut res = sent.map_err(|e| match e {
-            ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => Fail::Connect,
-            e => Fail::Other(e.to_string()),
+            ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
+                format!("Cannot connect to Rain server on port {}. Is the server running?", self.port)
+            }
+            e => e.to_string(),
         })?;
         let status = res.status().as_u16();
         let text = res
@@ -84,17 +81,8 @@ impl Http {
             .with_config()
             .limit(u64::MAX)
             .read_to_string()
-            .map_err(|e| Fail::Other(e.to_string()))?;
+            .map_err(|e| e.to_string())?;
         Ok((status, text))
-    }
-
-    /// Prints a failure as difit does and returns exit code 1.
-    fn fail(&self, f: Fail) -> i32 {
-        match f {
-            Fail::Connect => eprintln!("Error: Cannot connect to Rain server on port {}. Is the server running?", self.port),
-            Fail::Other(m) => eprintln!("Error: {m}"),
-        }
-        1
     }
 }
 
@@ -106,16 +94,19 @@ fn repo_query(repo: Option<&str>) -> String {
     repo.map_or_else(String::new, |r| format!("?repo={}", encode(r)))
 }
 
-/// `encodeURIComponent`.
+/// Encode one URL component using the same unescaped characters as `encodeURIComponent`.
 fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    use std::fmt::Write;
+
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            write!(out, "%{b:02X}").unwrap();
+        }
+    }
+    out
 }
 
 fn read_stdin_for(what: &str) -> Result<String, String> {
@@ -171,14 +162,12 @@ impl Http {
 
     /// [`Http::json`] with a body of another media type; the reply is still JSON.
     fn send(&self, method: &str, path: &str, body: Option<String>, media: &str, fallback: &str) -> Result<String, String> {
-        match self.call_as(method, path, body, media) {
-            Ok((200..=299, text)) => Ok(text.trim_end().to_owned()),
-            Ok((_, text)) => Err(error_of(&text).unwrap_or_else(|| fallback.to_owned())),
-            Err(Fail::Connect) => Err(format!(
-                "Cannot connect to Rain server on port {}. Is the server running?",
-                self.port
-            )),
-            Err(Fail::Other(m)) => Err(m),
+        let (status, mut text) = self.call_as(method, path, body, media)?;
+        if (200..=299).contains(&status) {
+            text.truncate(text.trim_end().len());
+            Ok(text)
+        } else {
+            Err(error_of(&text).unwrap_or_else(|| fallback.to_owned()))
         }
     }
 }
@@ -304,7 +293,7 @@ pub fn comment(cmd: CommentCmd) -> i32 {
             conn,
         } => on(&conn, |port| match file.zip(line) {
             Some((f, l)) => comment_resolve_at(&f, l, side.unwrap_or(SideArg::New), repo.as_deref(), port),
-            None => comment_resolve(&ids, port),
+            None => remove_ids(&ids, port, Removal::ResolveThread),
         }),
     }
 }
@@ -475,7 +464,7 @@ fn comment_resolve_at(file: &str, line: u32, side: SideArg, repo: Option<&str>, 
         eprintln!("Error: No thread covers {file}:{line} ({} side)", side.as_str());
         return 1;
     }
-    comment_resolve(&ids, port)
+    remove_ids(&ids, port, Removal::ResolveThread)
 }
 
 /// The one thread `--body` describes: at `--file` and `--line`/`--lines`, about the whole file
@@ -583,7 +572,7 @@ fn comment_add(a: &CommentAdd, port: u16) -> i32 {
             eprintln!("Error: {}", error_of(&text).unwrap_or_else(|| "Failed to add comments".into()));
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
@@ -607,28 +596,37 @@ fn comment_get(port: u16, format: Format, repo: Option<&str>, all: bool) -> i32 
             eprintln!("Error: Failed to retrieve comments");
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
-fn comment_resolve(ids: &[String], port: u16) -> i32 {
+enum Removal {
+    ResolveThread,
+    RemoveNote,
+}
+
+fn remove_ids(ids: &[String], port: u16, action: Removal) -> i32 {
+    let (collection, result, id_field, failure) = match action {
+        Removal::ResolveThread => ("comments", "resolved", "threadId", "Failed to resolve thread"),
+        Removal::RemoveNote => ("notes", "removed", "id", "Failed to remove note"),
+    };
     let http = Http::new(port);
-    let (mut resolved, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut done, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for id in ids {
-        match http.call("DELETE", &format!("/api/comments/{}", encode(id)), None) {
-            Ok((200..=299, _)) => resolved.push(id.clone()),
-            Ok((404, _)) => not_found.push(id.clone()),
+        match http.call("DELETE", &format!("/api/{collection}/{}", encode(id)), None) {
+            Ok((200..=299, _)) => done.push(id),
+            Ok((404, _)) => not_found.push(id),
             Ok((_, text)) => errors.push(json!({
-                "threadId": id,
-                "error": error_of(&text).unwrap_or_else(|| format!("Failed to resolve thread {id}")),
+                (id_field): id,
+                "error": error_of(&text).unwrap_or_else(|| format!("{failure} {id}")),
             })),
-            Err(f) => return http.fail(f),
+            Err(e) => return report(Err(e)),
         }
     }
     let ok = not_found.is_empty() && errors.is_empty();
     println!(
-        r#"{{"success":{ok},"resolved":{},"notFound":{},"errors":{}}}"#,
-        json!(resolved),
+        r#"{{"success":{ok},"{result}":{},"notFound":{},"errors":{}}}"#,
+        json!(done),
         json!(not_found),
         Value::Array(errors)
     );
@@ -659,7 +657,7 @@ pub fn overview(cmd: OverviewCmd) -> i32 {
                     eprintln!("Error: Failed to retrieve overview");
                     1
                 }
-                Err(f) => http.fail(f),
+                Err(e) => report(Err(e)),
             }
         }),
         OverviewCmd::Validate { file } => overview_validate(&file),
@@ -726,7 +724,7 @@ fn overview_set(file: &Path, port: u16, self_repo: Option<String>, links: Vec<(S
             }
             1
         }
-        Err(f) => http.fail(f),
+        Err(e) => report(Err(e)),
     }
 }
 
@@ -793,7 +791,7 @@ pub fn note(cmd: NoteCmd) -> i32 {
             repo,
             conn,
         } => on(&conn, |p| report(note_list(p, format, file.as_deref(), story, repo.as_deref()))),
-        NoteCmd::Remove { ids, conn } => on(&conn, |p| note_remove(&ids, p)),
+        NoteCmd::Remove { ids, conn } => on(&conn, |p| remove_ids(&ids, p, Removal::RemoveNote)),
     }
 }
 
@@ -825,9 +823,9 @@ pub fn note_body(a: &NoteAdd, body: &str) -> Value {
 
 /// Gives every note object in `v` (one note or an array) `author` unless it names one.
 pub fn with_default_author(mut v: Value, author: &str) -> Value {
-    let notes: Vec<&mut Value> = match &mut v {
-        Value::Array(items) => items.iter_mut().collect(),
-        one => vec![one],
+    let notes = match &mut v {
+        Value::Array(items) => items.as_mut_slice(),
+        one => std::slice::from_mut(one),
     };
     for n in notes {
         if let Value::Object(o) = n
@@ -839,16 +837,16 @@ pub fn with_default_author(mut v: Value, author: &str) -> Value {
     v
 }
 
-fn note_add(a: NoteAdd, port: u16) -> Result<String, String> {
-    let payload = match &a.json {
+fn note_add(mut a: NoteAdd, port: u16) -> Result<String, String> {
+    let payload = match a.json.take() {
         Some(j) => {
-            let text = text_arg(Some(j.clone()), "note JSON")?;
+            let text = text_arg(Some(j), "note JSON")?;
             let v: Value = serde_json::from_str(&text).map_err(|_| "Invalid note JSON".to_owned())?;
-            rain_comments::notes::from_value(v.clone())?;
+            rain_comments::notes::validate(&v)?;
             with_default_author(v, a.author.as_deref().unwrap_or("claude"))
         }
         None => {
-            let body = text_arg(a.body.clone(), "the note text")?;
+            let body = text_arg(a.body.take(), "the note text")?;
             if body.trim().is_empty() {
                 return Err("The note text is empty".into());
             }
@@ -894,30 +892,6 @@ pub fn notes_text(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
-}
-
-fn note_remove(ids: &[String], port: u16) -> i32 {
-    let http = Http::new(port);
-    let (mut removed, mut not_found, mut errors) = (Vec::new(), Vec::new(), Vec::new());
-    for id in ids {
-        match http.call("DELETE", &format!("/api/notes/{}", encode(id)), None) {
-            Ok((200..=299, _)) => removed.push(id.clone()),
-            Ok((404, _)) => not_found.push(id.clone()),
-            Ok((_, text)) => errors.push(json!({
-                "id": id,
-                "error": error_of(&text).unwrap_or_else(|| format!("Failed to remove note {id}")),
-            })),
-            Err(f) => return http.fail(f),
-        }
-    }
-    let ok = not_found.is_empty() && errors.is_empty();
-    println!(
-        r#"{{"success":{ok},"removed":{},"notFound":{},"errors":{}}}"#,
-        json!(removed),
-        json!(not_found),
-        Value::Array(errors)
-    );
-    i32::from(!ok)
 }
 
 /// The `POST /api/goto` body: `{"threadId"}`, or `{"path","line"?,"side"?}` from `path[:line]`.
@@ -1782,7 +1756,8 @@ mod tests {
     #[test]
     fn encodes_like_encode_uri_component() {
         assert_eq!(encode("a b/c?d"), "a%20b%2Fc%3Fd");
-        assert_eq!(encode("t-1_x.y~"), "t-1_x.y~");
+        assert_eq!(encode("t-1_x.y~!*'()"), "t-1_x.y~!*'()");
+        assert_eq!(encode("é%"), "%C3%A9%25");
         assert_eq!(repo_query(Some("server")), "?repo=server");
     }
 }

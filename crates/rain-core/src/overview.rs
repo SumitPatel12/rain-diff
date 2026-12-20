@@ -1,10 +1,13 @@
-//! Serde mirror of difit's `src/types/overview.ts`: the overview document and the PR Lens
-//! GraphDoc (contract 0.3.x) inside it, with zod's defaults applied on read.
+//! The difit overview and PR Lens GraphDoc 0.3.x with zod defaults and shared view scopes.
+
+mod scope;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+pub use scope::{ScopedGraph, find_view, resolve_scope};
 
 pub const OVERVIEW_FORMAT: &str = "difit-overview/v1";
 
@@ -114,9 +117,7 @@ pub struct OverviewDocument {
     pub extra: Extra,
 }
 
-/// The animated diagrams an overview may carry, each a document of its rain-lab schema (`tour`
-/// A, `flowchart` S, `lineage` B, `icicle` C), kept as JSON: rain-overview validates them and the
-/// app reads them into rain-lab's types.
+/// rain-overview validates each JSON document before the app reads it into rain-lab types.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct OverviewDiagrams {
     #[serde(default, skip_serializing_if = "Option::is_none")]

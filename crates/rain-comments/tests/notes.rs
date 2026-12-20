@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rain_comments::notes::{from_json, from_overview};
+use rain_comments::notes::{from_json, from_overview, validate};
 use rain_comments::{
     SessionFile, add_notes, apply, autosave, comments_json_string, comments_output, from_difit_json, merge_threads, notes_for_file,
     notes_json_string, ops, post_threads, remove_note,
@@ -174,7 +174,6 @@ fn incoming_overview_ids_are_not_kept() {
 #[test]
 fn note_validation_errors() {
     let cases = [
-        ("nope", "Invalid note JSON"),
         ("[1]", "Note must be an object"),
         (r#"{"kind":"chapter","body":"b"}"#, "Invalid note field: kind"),
         (r#"{"body":"b"}"#, "Invalid note field: kind"),
@@ -196,9 +195,16 @@ fn note_validation_errors() {
         (r#"{"kind":"story","body":"  "}"#, "Invalid note field: body"),
         (r#"{"kind":"story","body":"b","author":3}"#, "Invalid note field: author"),
     ];
+    assert_eq!(from_json("nope").unwrap_err(), "Invalid note JSON");
     for (json, want) in cases {
         assert_eq!(from_json(json).unwrap_err(), want, "{json}");
+        assert_eq!(validate(&serde_json::from_str(json).unwrap()).unwrap_err(), want, "{json}");
     }
+    let batch = r#"[{"kind":"story","body":"first"},{"kind":"story","body":"second","commit":3}]"#;
+    assert_eq!(
+        validate(&serde_json::from_str(batch).unwrap()).unwrap_err(),
+        from_json(batch).unwrap_err()
+    );
     let n = from_json(r#"{"kind":"story","body":"  trimmed  "}"#).unwrap();
     assert_eq!(n[0].body, "trimmed");
 }

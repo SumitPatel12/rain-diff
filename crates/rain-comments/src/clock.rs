@@ -22,7 +22,7 @@ pub fn presence_status(p: &Presence) -> (PresenceState, Option<u64>) {
 
 /// Whole seconds since the last heartbeat. Future timestamps count as just seen.
 pub fn seen_ago(p: &Presence) -> Option<u64> {
-    let then = millis_from_iso(p.seen_at.as_deref()?)?;
+    let then = iso_millis(p.seen_at.as_deref()?)?;
     Some((now_ms() - then).max(0) as u64 / 1000)
 }
 
@@ -51,8 +51,8 @@ pub fn iso_from_millis(ms: i64) -> String {
     )
 }
 
-/// `YYYY-MM-DDTHH:MM:SS[.mmm]Z` → ms since the Unix epoch.
-fn millis_from_iso(s: &str) -> Option<i64> {
+/// Converts a UTC timestamp (`YYYY-MM-DDTHH:MM:SS[.mmm]Z`) to milliseconds since the Unix epoch.
+pub fn iso_millis(s: &str) -> Option<i64> {
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
     let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
     let (hh, mm, ss) = (n(11..13)?, n(14..16)?, n(17..19)?);
@@ -115,9 +115,10 @@ mod tests {
     #[test]
     fn iso_round_trips() {
         for ms in [0, 951_782_400_000, 1_793_959_200_123] {
-            assert_eq!(millis_from_iso(&iso_from_millis(ms)), Some(ms));
+            assert_eq!(iso_millis(&iso_from_millis(ms)), Some(ms));
         }
-        assert_eq!(millis_from_iso("nope"), None);
+        assert_eq!(iso_millis("1969-12-31T23:59:59Z"), Some(-1_000));
+        assert_eq!(iso_millis("nope"), None);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use std::fmt;
 use std::ops::Range;
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 
 use crate::brief::{BRIEF_FORMAT, BriefDoc, Cite, How, Invariant, NotCovered, RepoSha, Section, TourStep};
 
@@ -90,17 +90,6 @@ fn options() -> Options {
     Options::ENABLE_HEADING_ATTRIBUTES
 }
 
-fn level(l: HeadingLevel) -> u8 {
-    match l {
-        HeadingLevel::H1 => 1,
-        HeadingLevel::H2 => 2,
-        HeadingLevel::H3 => 3,
-        HeadingLevel::H4 => 4,
-        HeadingLevel::H5 => 5,
-        HeadingLevel::H6 => 6,
-    }
-}
-
 fn line_end(src: &str, at: usize) -> usize {
     if at > 0 && src.as_bytes()[at - 1] == b'\n' {
         return at;
@@ -119,7 +108,7 @@ fn headings(src: &str) -> Vec<Heading> {
             Event::End(TagEnd::Item | TagEnd::BlockQuote(_) | TagEnd::FootnoteDefinition) => nested -= 1,
             Event::Start(Tag::Heading { level: l, id, .. }) if nested == 0 => {
                 open = Some(Heading {
-                    level: level(l),
+                    level: l as u8,
                     title: String::new(),
                     id: id.map(|i| i.to_string()),
                     span: r.start..line_end(src, r.end),
@@ -191,22 +180,45 @@ pub struct ProseScan {
     pub has_bare_path: bool,
 }
 
-/// Scan visible text once, skipping code, citation spans and link destinations.
+fn expects_key(word: &str, separator: &str) -> bool {
+    let cues: &[&str] = match separator {
+        "+" => &["ctrl", "shift", "alt", "cmd"],
+        s if s.trim().is_empty() => &["press", "hold", "hit", "tap"],
+        _ => return false,
+    };
+    cues.iter().any(|cue| word.eq_ignore_ascii_case(cue))
+}
+
+/// Scan prose outside code and link destinations. “Press F12” names a key. “See F12” still needs context.
 pub fn scan_prose(markdown: &str) -> ProseScan {
     let mut scan = ProseScan::default();
     if !markdown.contains("AC") && !markdown.contains(['F', '/', '\\']) {
         return scan;
     }
     let mut code_block = false;
+    let mut key_next = false;
     for event in Parser::new_ext(markdown, options()) {
         match event {
-            Event::Start(Tag::CodeBlock(_)) => code_block = true,
+            Event::Start(Tag::CodeBlock(_)) => {
+                code_block = true;
+                key_next = false;
+            }
             Event::End(TagEnd::CodeBlock) => code_block = false,
+            Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis) | Event::End(TagEnd::Strong | TagEnd::Emphasis) => {}
             Event::Text(text) if !code_block => {
-                for token in
-                    text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?'))
-                {
-                    let token = token.trim_end_matches(['.', ':', '?']);
+                let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?');
+                for part in text.split_inclusive(separator) {
+                    let word = part.strip_suffix(separator).unwrap_or(part);
+                    if word.is_empty() {
+                        key_next &= part.trim().is_empty();
+                        continue;
+                    }
+                    let after_cue = key_next;
+                    key_next = expects_key(word, &part[word.len()..]);
+                    let token = word.trim_end_matches(['.', ':', '?']);
+                    if after_cue && matches!(token.as_bytes(), [b'F', b'1', b'0'..=b'9'] | [b'F', b'2', b'0'..=b'4']) {
+                        continue;
+                    }
                     if let Some((_, file)) = token.rsplit_once(['/', '\\']) {
                         if !token.contains("://") && file.contains('.') && !file.starts_with('.') {
                             scan.has_bare_path = true;
@@ -227,7 +239,7 @@ pub fn scan_prose(markdown: &str) -> ProseScan {
                     }
                 }
             }
-            _ => {}
+            _ => key_next = false,
         }
     }
     scan
@@ -239,20 +251,16 @@ fn push_cite(out: &mut Vec<Cite>, c: Cite) {
     }
 }
 
-/// Inline code spans of `md` with their byte ranges in `md`.
-fn code_spans(md: &str) -> Vec<(String, Range<usize>)> {
-    Parser::new_ext(md, options())
-        .into_offset_iter()
-        .filter_map(|(e, r)| match e {
-            Event::Code(c) => Some((c.to_string(), r)),
-            _ => None,
-        })
-        .collect()
+fn code_spans(md: &str) -> impl Iterator<Item = CowStr<'_>> {
+    Parser::new_ext(md, options()).filter_map(|event| match event {
+        Event::Code(span) => Some(span),
+        _ => None,
+    })
 }
 
 fn cites_in(md: &str) -> Vec<Cite> {
     let mut out = Vec::new();
-    for (c, _) in code_spans(md) {
+    for c in code_spans(md) {
         if let Some(c) = cite_of(&c) {
             push_cite(&mut out, c);
         }
@@ -362,7 +370,7 @@ fn invariant(d: &Doc, content: &str, at: usize) -> Result<Invariant, BriefMdErro
     for (i, &(start, enforced)) in marks.iter().enumerate() {
         let end = marks.get(i + 1).map_or(content.len(), |m| m.0);
         let label = if enforced { "Enforced:" } else { "Tested:" };
-        for (span, _) in code_spans(&content[start + label.len()..end]) {
+        for span in code_spans(&content[start + label.len()..end]) {
             let c = cite_of(&span).ok_or_else(|| d.err(at, format!("`{span}` after {label} is not a path")))?;
             push_cite(if enforced { &mut v.enforced } else { &mut v.tested }, c);
         }
@@ -672,6 +680,26 @@ app/src/assets/i18n/*.json
         assert!(scan.has_bare_path);
         assert!(scan_prose(r"See C:\src\main.rs:34").has_bare_path);
         assert!(!scan_prose("See `src/main.rs`, [help](docs/guide.md) or https://example.org/a.rs.").has_bare_path);
+    }
+
+    #[test]
+    fn explicit_function_key_instructions_skip_the_label_warning() {
+        for text in ["Press F12.", "Then tap  F10?", "Hold **F11**.", "HIT\nF24", "Press Ctrl+Shift+F12."] {
+            assert!(scan_prose(text).opaque_labels.is_empty(), "{text}");
+        }
+        for text in [
+            "F12",
+            "See F12.",
+            "Press F12. See F12?",
+            "Press, F12",
+            "Press `Esc` F12",
+            "Press\n\nF12",
+        ] {
+            assert_eq!(scan_prose(text).opaque_labels, ["F12"], "{text}");
+        }
+        let scan = scan_prose("Press F01, press F25, press F123, press AC1. See F12-F13 and src/F11.rs.");
+        assert_eq!(scan.opaque_labels, ["F01", "F25", "F123", "AC1", "F12", "F13"]);
+        assert!(scan.has_bare_path);
     }
 
     #[test]

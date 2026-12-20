@@ -10,6 +10,7 @@ use rain_core::{
 use rune::{Color, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Kit, Markdown, TextArea};
 
+pub use crate::clock::iso_millis;
 use crate::export::suggestions;
 use crate::label;
 use crate::ops;
@@ -68,12 +69,19 @@ pub fn card_key(ev: &KeyEvent) -> Option<CardAction> {
     }
 }
 
-/// [`card_key`] for `t`: `a` confirms a thread that reads as addressed; the user's own threads
-/// take no dispositions.
+/// Resolves a card shortcut for this thread. Agree confirms an addressed thread.
+/// The reviewer’s own threads do not accept dispositions.
 pub fn card_key_for(t: &Thread, ev: &KeyEvent) -> Option<CardAction> {
-    match card_key(ev)? {
-        CardAction::Disposition(Disposition::Agree) if confirmable(t) => Some(CardAction::Confirm),
-        CardAction::Disposition(_) | CardAction::OpenDismiss if !takes_dispositions(t) => None,
+    card_shortcuts(t)(ev)
+}
+
+// Capture only the two decisions the key handler needs, leaving message history on the thread.
+fn card_shortcuts(t: &Thread) -> impl Fn(&KeyEvent) -> Option<CardAction> + use<> {
+    let confirm = confirmable(t);
+    let dispositions = takes_dispositions(t);
+    move |ev| match card_key(ev)? {
+        CardAction::Disposition(Disposition::Agree) if confirm => Some(CardAction::Confirm),
+        CardAction::Disposition(_) | CardAction::OpenDismiss if !dispositions => None,
         a => Some(a),
     }
 }
@@ -212,26 +220,6 @@ fn short_time(iso: &str) -> String {
     iso.get(..16).map_or_else(|| iso.to_owned(), |s| s.replacen('T', " ", 1))
 }
 
-/// Milliseconds since the epoch of a `2026-11-06T10:00:00.000Z` timestamp.
-pub fn iso_millis(iso: &str) -> Option<i64> {
-    let b = iso.as_bytes();
-    if b.len() < 19 {
-        return None;
-    }
-    let num = |r: std::ops::Range<usize>| iso.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let (hh, mm, ss) = (num(11..13)?, num(14..16)?, num(17..19)?);
-    let ms = if b.get(19) == Some(&b'.') { num(20..23).unwrap_or(0) } else { 0 };
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + ms)
-}
-
 /// Whole seconds from `from` to `to`, both ISO timestamps; `None` when either doesn't parse.
 pub fn secs_between(from: &str, to: &str) -> Option<u64> {
     Some(((iso_millis(to)? - iso_millis(from)?).max(0) / 1000) as u64)
@@ -345,7 +333,6 @@ pub struct ThreadCard<'t, S> {
     focused: bool,
     hovered: bool,
     dismissing: bool,
-    settled_dim: bool,
     now: Option<String>,
     location: Option<String>,
     lines: Option<String>,
@@ -363,7 +350,6 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             focused: false,
             hovered: false,
             dismissing: false,
-            settled_dim: true,
             now: None,
             location: None,
             lines: None,
@@ -459,9 +445,8 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             .filter(|a| !a.trim().is_empty())
             .unwrap_or_else(|| "you".into());
         let summary = label::first_sentence(parsed.as_ref().map_or(first, |l| l.rest), 120);
-        let act = self.on_action.clone();
-        let fire = move |a: CardAction| {
-            let act = act.clone();
+        let fire = |a: CardAction| {
+            let act = self.on_action.clone();
             let id = id.clone();
             move |s: &mut S, tx: &mut Tx| {
                 if let Some(f) = &act {
@@ -498,17 +483,17 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
         if look.shadow.a > 0.0 {
             card = card.shadow(6.0, 16.0, look.shadow);
         }
-        if self.settled_dim && matches!(t.state, ThreadState::Resolved | ThreadState::Dismissed) {
+        if matches!(t.state, ThreadState::Resolved | ThreadState::Dismissed) {
             card = card.opacity(0.75);
         }
         if let Some(f) = self.on_action.clone() {
             let hover = f.clone();
-            let hid: Rc<str> = Rc::from(t.id.as_str());
+            let hid = id.clone();
             card = card.on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| hover(s, &hid, CardAction::Hover(inside), tx));
-            let id: Rc<str> = Rc::from(t.id.as_str());
+            let id = id.clone();
             let own = format!("thread-{}", t.id);
-            let thread = t.clone();
-            card = card.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match card_key_for(&thread, ev) {
+            let shortcut = card_shortcuts(t);
+            card = card.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match shortcut(ev) {
                 // Enter and Space still press a focused chip or button inside the card.
                 Some(CardAction::Toggle) if tx.focused().is_some_and(|k| k != own && k != "head") => false,
                 Some(a) => {
@@ -784,10 +769,7 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
         }
         if let Some((edit, access)) = self.reply {
             let submit = self.on_action.clone();
-            let cancel = self.on_action.clone();
-            let empty = self.on_action.clone();
-            let (sid, cid): (Rc<str>, Rc<str>) = (Rc::from(t.id.as_str()), Rc::from(t.id.as_str()));
-            let eid: Rc<str> = Rc::from(t.id.as_str());
+            let sid = id.clone();
             let placeholder = if kind == ThreadKind::Question {
                 "Follow-up question… Claude answers here (Ctrl+Enter to send, Esc keeps a draft)"
             } else {
@@ -801,16 +783,8 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
                         f(s, &sid, CardAction::Reply(body), tx);
                     }
                 })
-                .on_cancel(move |s: &mut S, tx: &mut Tx| {
-                    if let Some(f) = &cancel {
-                        f(s, &cid, CardAction::CancelReply, tx);
-                    }
-                })
-                .on_empty(move |s: &mut S, tx: &mut Tx| {
-                    if let Some(f) = &empty {
-                        f(s, &eid, CardAction::EmptyReply, tx);
-                    }
-                })
+                .on_cancel(fire(CardAction::CancelReply))
+                .on_empty(fire(CardAction::EmptyReply))
                 .build(k);
             return card.child(col().w_full().pl(INSET).pr(12.0).pb(10.0).child(composer));
         }

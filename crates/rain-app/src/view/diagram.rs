@@ -13,7 +13,7 @@ use super::icons;
 use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
-use super::ui::{Activate, Ghost, outline, sr};
+use super::ui::{Activate, Ghost, hairline_bottom, hairline_top, outline, sr};
 use crate::app::{App, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
@@ -89,11 +89,14 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                     rain_diagram::PlacedKind::Card | rain_diagram::PlacedKind::Participant | rain_diagram::PlacedKind::Table
                 )
             });
-            content.then_some((MapTab::View(i), l, scale))
+            content.then_some((i, l, scale))
         });
     let mut c = col().key("overview-diagrams").w_full().gap(10.0);
-    if let Some((tab, l, scale)) = primary {
-        let ink = s.seen_scheme.get().diagram();
+    if let Some((i, l, scale)) = primary {
+        let tab = MapTab::View(i);
+        let scheme = s.seen_scheme.get();
+        let ink = scheme.diagram();
+        let version = (s.reloader.installs(), s.seen_overview_version, i, scale.to_bits(), scheme);
         c = c.child(
             col()
                 .key("overview-primary-diagram")
@@ -120,13 +123,13 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
                         .cursor(Cursor::Pointer)
                         .help("Expand in Map")
                         .on_press(move |s: &mut App| s.expand_overview_diagram(tab))
-                        .child(
+                        .child(rune::memo("overview-diagram", version, || {
                             Diagram::<App>::new(l)
                                 .style(ink)
                                 .key("overview-diagram")
                                 .zoom(Zoom::Custom(scale))
-                                .build(k),
-                        ),
+                                .build(k)
+                        })),
                 ),
         );
     }
@@ -136,7 +139,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
         let mut links = row().key("overview-more-diagrams").w_full().gap(6.0).flex_wrap();
         let mut any = false;
         for (i, tab) in s.map_tabs().into_iter().enumerate() {
-            if primary.is_some_and(|(preview, ..)| tab == preview) {
+            if primary.is_some_and(|(preview, ..)| tab == MapTab::View(preview)) {
                 continue;
             }
             let title = match tab {
@@ -213,11 +216,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
         header = header.child(back);
     }
     let map = col().key("overlay-map").role("region").label("Map").w_full().grow(1.0).min_h(0.0);
-    let divider = el()
-        .pin(Some(0.0), None, Some(0.0), Some(0.0))
-        .h(1.0)
-        .fill(surf.hairline)
-        .a11y_hidden();
+    let divider = hairline_bottom(surf.hairline);
     if s.diagram.lab_on
         && let Some(stage) = lab::stage(s, Slot::Map, cx.is_reduced_motion(), &style, k, &surf, &roles)
     {
@@ -318,12 +317,7 @@ fn legend(st: &DiagramStyle, k: &Kit) -> El {
             .font(TYPE.small)
             .color(k.c.text_faint),
         )
-        .child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(1.0)
-                .fill(surf.hairline)
-                .a11y_hidden(),
-        )
+        .child(hairline_top(surf.hairline))
 }
 
 /// The selected node: its kind and name, its status and files with their viewed state, its
@@ -490,11 +484,6 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
             )
             .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposerMode::Question)),
         )
-        .child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(1.0)
-                .fill(surf.hairline)
-                .a11y_hidden(),
-        );
+        .child(hairline_top(surf.hairline));
     pane.child(top).child(foot)
 }

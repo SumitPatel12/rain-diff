@@ -827,3 +827,24 @@ fn hostile_git_config_does_not_change_what_rain_reads() {
         assert_eq!(a, b);
     }
 }
+
+#[test]
+fn blob_stream_stops_at_the_sink_limit_on_every_source() {
+    let s = scratch("bounded-blob");
+    let path = "large.txt";
+    write(&s.0, path, &vec![b'x'; 512 * 1024]);
+    git(&s.0, &["add", path]);
+    git(&s.0, &["commit", "-qm", "large blob"]);
+    for rev in ["HEAD", "staged", "."] {
+        let mut small = [0; 31];
+        let err = rain_git::copy_blob(&s.0, rev, path, &mut &mut small[..]).unwrap_err();
+        assert!(
+            matches!(err, GitError::Io(ref e) if e.kind() == std::io::ErrorKind::WriteZero),
+            "{err}"
+        );
+        assert_eq!(small, [b'x'; 31]);
+        let mut exact = vec![0; 512 * 1024];
+        rain_git::copy_blob(&s.0, rev, path, &mut &mut exact[..]).unwrap();
+        assert!(exact.iter().all(|b| *b == b'x'));
+    }
+}

@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{Kit, TextInput};
 
 use super::icons;
-use super::ui::{Activate, Ghost, sr};
+use super::ui::{Activate, Ghost, hairline_bottom, sr};
 use crate::app::App;
 use crate::theme::TYPE;
 
@@ -100,10 +100,5 @@ pub(super) fn find_bar(s: &App, k: &Kit) -> El {
                 .build(k)
                 .on_activate(|s: &mut App| s.close_find()),
         )
-        .child(
-            el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(1.0)
-                .fill(surf.hairline)
-                .a11y_hidden(),
-        )
+        .child(hairline_bottom(surf.hairline))
 }

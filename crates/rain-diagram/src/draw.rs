@@ -749,15 +749,12 @@ fn table_row(it: &Placed, p: &Paint) -> El {
     }
     let a = p.dim(&it.id).max(p.dim(it.parent.as_ref().unwrap_or(&it.id)));
     let lit = p.lit.as_ref().is_some_and(|l| l.contains(&it.id)) && it.kind != PlacedKind::Fold;
-    let mut out = p.at(it.rect).child(r).opacity(card_opacity_row(it) * a);
+    let opacity = if it.delta == GraphDelta::Removed { 0.7 * a } else { a };
+    let mut out = p.at(it.rect).child(r).opacity(opacity);
     if lit {
         out = out.fill(st.chip);
     }
     out
-}
-
-fn card_opacity_row(it: &Placed) -> f32 {
-    if it.delta == GraphDelta::Removed { 0.7 } else { 1.0 }
 }
 
 fn label(r: &Route, t: &str, b: [f32; 4], p: &Paint) -> El {

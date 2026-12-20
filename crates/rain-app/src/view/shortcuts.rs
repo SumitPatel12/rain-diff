@@ -182,7 +182,7 @@ fn universal_rows(k: &Kit) -> El {
 pub(super) fn shortcuts_overlay(s: &App, k: &Kit) -> El {
     let (surf, r) = sr(k);
     let sh = &s.shortcuts;
-    let labels: Vec<&str> = Profile::ALL.iter().map(|p| p.label()).collect();
+    let labels = Profile::ALL.map(Profile::label);
     let picked = Profile::ALL.iter().position(|p| *p == sh.profile);
     let head = row()
         .key("sc-head")
@@ -196,11 +196,7 @@ pub(super) fn shortcuts_overlay(s: &App, k: &Kit) -> El {
             SegmentedControl::new(&labels, picked)
                 .label("Shortcut profile")
                 .fit()
-                .on_pick(|s: &mut App, i, _: &mut Tx| {
-                    if let Some(p) = Profile::ALL.get(i) {
-                        s.shortcuts_profile(*p);
-                    }
-                })
+                .on_pick(|s: &mut App, i, _: &mut Tx| s.shortcuts_profile(Profile::ALL[i]))
                 .build(k)
                 .key("sc-profile"),
         );

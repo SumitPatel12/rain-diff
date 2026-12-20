@@ -38,6 +38,9 @@ fn ids(v: &Value) -> Vec<String> {
 fn delete_resolves_keeps_history_and_hides_unless_all() {
     let t = serve(ServerOptions::default());
     t.import();
+    let (status, r) = t.send("DELETE", "/api/comments/missing", "");
+    assert_eq!(status, 404);
+    assert_eq!(r["error"], "Thread not found: missing");
     let (status, r) = t.send("DELETE", "/api/comments/t-old", "");
     assert_eq!(status, 200);
     assert_eq!(r, json!({ "success": true, "threadId": "t-old", "version": 2 }));
@@ -45,6 +48,7 @@ fn delete_resolves_keeps_history_and_hides_unless_all() {
     let old = s.threads.iter().find(|t| t.id == "t-old").unwrap();
     assert_eq!(old.state, ThreadState::Resolved);
     assert!(old.state_at.is_some());
+    assert_eq!(s.threads.iter().filter(|t| t.is_open()).count(), 2);
     drop(s);
 
     let (_, open) = t.get("/api/comments-json");
@@ -67,7 +71,7 @@ fn delete_resolves_keeps_history_and_hides_unless_all() {
 fn state_route_sets_addressed_dismissed_and_reopens() {
     let t = serve(ServerOptions::default());
     t.import();
-    let (status, r) = t.send("POST", "/api/comments/t-line/state", r#"{"state":"addressed","sha":"abc123"}"#);
+    let (status, r) = t.send("POST", "/api/comments/t-line/state", r#"{"state":"addressed","sha":" abc123 "}"#);
     assert_eq!(status, 200, "{r}");
     assert_eq!((r["changed"].clone(), r["threadId"].clone()), (json!(true), json!("t-line")));
     let (_, all) = t.get("/api/comments-json?all=1");
@@ -214,6 +218,29 @@ fn typed_events_wake_on_a_user_reply_but_not_on_claudes_own() {
 }
 
 #[test]
+fn typed_poll_resumes_at_the_last_match_or_the_scanned_head() {
+    let t = serve(ServerOptions::default());
+    let matched = t.shared.push_event(rain_core::Event {
+        kind: rain_core::EventKind::Ask,
+        ..Default::default()
+    });
+    let head = t.shared.push_event(rain_core::Event {
+        kind: rain_core::EventKind::Viewed,
+        ..Default::default()
+    });
+    let (_, first) = t.get("/api/events?kinds=ask&since=0&timeout=0");
+    assert_eq!(first["seq"], matched);
+    let (_, empty) = t.get(&format!("/api/events?kinds=ask&since={matched}&timeout=0"));
+    assert_eq!(empty["seq"], head);
+    assert_eq!(empty["changed"], false);
+    let (status, future) = t.get(&format!("/api/events?kinds=&since={}&timeout=0", u64::MAX));
+    assert_eq!(status, 200);
+    assert_eq!(future["seq"], u64::MAX);
+    assert_eq!(future["gap"], false);
+    assert_eq!(future["events"], json!([]));
+}
+
+#[test]
 fn typed_events_report_a_gap_once_the_ring_dropped_some() {
     let t = serve(ServerOptions::default());
     t.import();
@@ -233,13 +260,14 @@ fn presence_round_trips_into_health() {
     let t = serve(ServerOptions::default());
     let (_, h) = t.get("/api/health");
     assert_eq!(h["agent"]["state"], "offline");
-    let (status, r) = t.send("POST", "/api/presence", r#"{"state":"working","on":"t-line"}"#);
+    let (status, r) = t.send("POST", "/api/presence", r#"{"state":"working","on":" t-line ","reason":" "}"#);
     assert_eq!((status, r["success"].clone()), (200, json!(true)));
     let (_, h) = t.get("/api/health");
     assert_eq!(h["agent"]["state"], "working");
     assert_eq!(h["agent"]["seenAgo"], 0);
     let (_, p) = t.get("/api/presence");
     assert_eq!(p["on"], "t-line");
+    assert_eq!(p["reason"], Value::Null);
     let (_, ev) = t.get("/api/events?kinds=presence&since=0&timeout=0");
     assert_eq!(ev["events"].as_array().unwrap().len(), 1);
     let (status, _) = t.send("POST", "/api/presence", r#"{"state":"dancing"}"#);
@@ -281,6 +309,7 @@ fn state_reflects_the_published_ui_state() {
         ..UiState::default()
     });
     rain_comments::ops::set_viewed(&mut t.shared.lock(), "server", "a.cs", "h1");
+    rain_comments::ops::set_viewed(&mut t.shared.lock(), "", "src/b.cs", "h2");
     let (status, s) = t.get("/api/state");
     assert_eq!(status, 200);
     assert_eq!(
@@ -289,6 +318,7 @@ fn state_reflects_the_published_ui_state() {
     );
     assert_eq!(s["viewed"][0]["key"], "server/a.cs");
     assert_eq!(s["viewed"][0]["hash"], "h1");
+    assert_eq!(s["viewed"][1]["key"], "src/b.cs");
     assert_eq!(s["round"], 1);
     assert!(s.get("mode").is_some() && s.get("reader").is_some());
 }
@@ -296,7 +326,7 @@ fn state_reflects_the_published_ui_state() {
 #[test]
 fn reload_close_and_highlight_queue_requests() {
     let t = serve(ServerOptions::default());
-    let (status, r) = t.send("POST", "/api/reload", "{}");
+    let (status, r) = t.send("POST", "/api/reload", r#"{"author":" agent "}"#);
     assert_eq!((status, r["success"].clone()), (200, json!(true)));
     let (status, _) = t.send("POST", "/api/close", "{}");
     assert_eq!(status, 200);
@@ -319,9 +349,11 @@ fn reload_close_and_highlight_queue_requests() {
     );
     let (_, ev) = t.get("/api/events?kinds=reload&since=0&timeout=0");
     assert_eq!(ev["events"].as_array().unwrap().len(), 1);
+    assert_eq!(ev["events"][0]["author"], "agent");
 
     for (bad, field) in [
         (r#"{"lines":[1,2]}"#, "path"),
+        (r#"{"path":" ","lines":[1,2]}"#, "path"),
         (r#"{"path":"a","lines":[3,1]}"#, "lines"),
         (r#"{"path":"a","lines":[0,1]}"#, "lines"),
         (r#"{"path":"a","lines":[1,2],"side":"left"}"#, "side"),
@@ -528,10 +560,18 @@ fn a_window_that_finds_a_live_lock_serves_but_never_saves() {
 }
 
 #[test]
-fn a_state_post_without_an_id_is_a_404_not_a_panic() {
+fn comment_actions_require_an_id_and_decode_it_once() {
     let t = serve(ServerOptions::default());
-    let (status, _) = t.send("POST", "/api/comments/state", r#"{"state":"resolved"}"#);
-    assert_eq!(status, 404);
+    for action in ["state", "claim"] {
+        let body = r#"{"state":"resolved"}"#;
+        let path = format!("/api/comments/{action}");
+        let (status, r) = t.send("POST", &path, body);
+        assert_eq!(status, 404);
+        assert_eq!(r["error"], format!("Not found: {path}"));
+        let (status, r) = t.send("POST", &format!("/api/comments/a%2Fb%2520c/{action}"), body);
+        assert_eq!(status, 404);
+        assert_eq!(r["error"], "Thread not found: a/b%20c");
+    }
     assert_eq!(t.get("/api/health").0, 200, "the server is unharmed");
 }
 
@@ -664,6 +704,11 @@ fn triage_reads_what_the_window_published() {
 fn review_rounds_post_list_and_get() {
     let t = serve(ServerOptions::default());
     t.import();
+    t.shared.lock().repos.push(SessionRepo {
+        id: "server".into(),
+        target: "abc1234def".into(),
+        ..SessionRepo::default()
+    });
     t.send(
         "POST",
         "/api/comments/t-line/state",
@@ -671,10 +716,22 @@ fn review_rounds_post_list_and_get() {
     );
     let (status, _) = t.send("POST", "/api/review", r#"{"summary":"x"}"#);
     assert_eq!(status, 400);
-    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"request-changes","summary":"Two blockers."}"#);
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"approve","target":7}"#);
+    assert_eq!(status, 400);
+    assert_eq!(r["error"], "Invalid review field: target");
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"approve","target":"0ld5ha"}"#);
+    assert_eq!(status, 409, "{r}");
+    assert!(t.shared.lock().rounds.is_empty());
+
+    let (status, r) = t.send(
+        "POST",
+        "/api/review",
+        r#"{"verdict":"request-changes","summary":"Two blockers.","target":"abc1234"}"#,
+    );
     assert_eq!((status, r["round"].clone()), (200, json!(1)));
     let (_, all) = t.get("/api/review");
     assert_eq!(all["round"], 2);
+    assert_eq!(all["rounds"].as_array().unwrap().len(), 1);
     assert_eq!(all["rounds"][0]["verdict"], "request-changes");
     let (status, one) = t.get("/api/review/1");
     assert_eq!(status, 200);
@@ -688,8 +745,14 @@ fn review_rounds_post_list_and_get() {
     assert_eq!(outcome["dismissReason"], "duplicate");
     let (status, _) = t.get("/api/review/7");
     assert_eq!(status, 404);
+
+    let (status, r) = t.send("POST", "/api/review", r#"{"verdict":"comment"}"#);
+    assert_eq!(status, 200, "target is optional");
+    assert_eq!(r["round"], 2);
     let (_, ev) = t.get("/api/events?kinds=submitted&since=0&timeout=0");
+    assert_eq!(ev["events"].as_array().unwrap().len(), 2);
     assert_eq!(ev["events"][0]["data"]["round"], 1);
+    assert_eq!(ev["events"][1]["data"]["round"], 2);
 }
 
 #[test]

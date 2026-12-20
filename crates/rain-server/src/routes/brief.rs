@@ -14,8 +14,8 @@ use crate::{Ctx, Reply, Req, error, value};
 pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
     Some(match (r.method, r.path) {
         (Method::Get, "/api/brief") => get(ctx),
-        (Method::Put, "/api/brief") if r.markdown => put_markdown(ctx, r.body),
-        (Method::Put, "/api/brief") => put(ctx, r.body),
+        (Method::Put, "/api/brief") if r.markdown => put_markdown(ctx, r),
+        (Method::Put, "/api/brief") => put(ctx, r),
         _ => return None,
     })
 }
@@ -49,10 +49,9 @@ fn check_of(ctx: &Ctx, s: &Session, b: &BriefDoc) -> Value {
     if installed.as_object().is_none_or(|o| !o.is_empty()) {
         return installed;
     }
-    let Some(repos) = ctx.shared.diff_files() else {
+    let Some((keys, noise)) = ctx.shared.with_diff_files(|repos| repos.map(keys_of)) else {
         return json!(rain_overview::brief::prose_issues(b));
     };
-    let (keys, noise) = keys_of(&repos);
     let targets: Vec<(String, String)> = s.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect();
     let c = check(
         b,
@@ -100,19 +99,21 @@ pub(crate) fn stale(s: &Session, b: &BriefDoc) -> bool {
 
 /// Stores the brief, then moves, outdates or orphans the threads on its sections (a section
 /// removed orphans its threads with the text they were posted on).
-fn put(ctx: &Ctx, body: &str) -> Reply {
+fn put(ctx: &Ctx, req: &Req) -> Reply {
+    let body = req.body;
     let v = match serde_json::from_str::<Value>(body) {
         Ok(v @ Value::Object(_)) => v,
         _ => return error(400, "Invalid brief: the body must be a JSON object"),
     };
     match serde_json::from_value::<BriefDoc>(v) {
-        Ok(d) => store(ctx, d),
+        Ok(d) => store(ctx, req, d),
         Err(e) => error(400, &format!("Invalid brief: {e}")),
     }
 }
 
 /// The Brief as one Markdown document; `writtenAgainst` is the session's loaded shas.
-fn put_markdown(ctx: &Ctx, body: &str) -> Reply {
+fn put_markdown(ctx: &Ctx, req: &Req) -> Reply {
+    let body = req.body;
     let shas: Vec<RepoSha> = ctx
         .shared
         .lock()
@@ -125,37 +126,34 @@ fn put_markdown(ctx: &Ctx, body: &str) -> Reply {
         })
         .collect();
     match BriefDoc::from_markdown(body, &shas) {
-        Ok(d) => store(ctx, d),
+        Ok(d) => store(ctx, req, d),
         Err(e) => error(400, &format!("Invalid brief: {e}")),
     }
 }
 
-fn store(ctx: &Ctx, mut doc: BriefDoc) -> Reply {
+fn store(ctx: &Ctx, req: &Req, mut doc: BriefDoc) -> Reply {
     if !doc.format.is_empty() && doc.format != BRIEF_FORMAT {
         return error(400, &format!("Invalid brief: format must be {BRIEF_FORMAT}"));
     }
     doc.assign_ids();
-    let mut s = ctx.shared.lock();
-    s.brief = Some(doc);
-    s.bump_brief();
-    let moved = rain_comments::ops::reanchor_targets(&mut s);
-    let saved = ctx.save(&s);
-    let version = s.brief_version;
-    let stale = s.brief.as_ref().is_some_and(|b| stale(&s, b));
-    drop(s);
-    ctx.write(saved);
-    push(
-        ctx,
-        EventKind::Brief,
-        Some("claude".into()),
-        None,
-        json!({ "briefVersion": version, "threadsMoved": moved }),
-    );
-    ctx.shared.notify();
-    value(
-        200,
-        &json!({ "success": true, "version": version, "stale": stale, "threadsMoved": moved }),
-    )
+    ctx.change(req, |s| {
+        s.brief = Some(doc);
+        s.bump_brief();
+        let moved = rain_comments::ops::reanchor_targets(s);
+        let version = s.brief_version;
+        let stale = s.brief.as_ref().is_some_and(|b| stale(s, b));
+        push(
+            ctx,
+            EventKind::Brief,
+            Some("claude".into()),
+            None,
+            json!({ "briefVersion": version, "threadsMoved": moved }),
+        );
+        value(
+            200,
+            &json!({ "success": true, "version": version, "stale": stale, "threadsMoved": moved }),
+        )
+    })
 }
 
 #[cfg(test)]

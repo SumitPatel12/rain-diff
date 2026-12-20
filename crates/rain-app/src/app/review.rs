@@ -25,6 +25,7 @@ pub struct ReviewState {
     pub summary: TextEdit,
     /// Each repo's loaded target when the dialog opened.
     opened: Vec<(String, String)>,
+    generation: u32,
     /// Why the last Submit was refused.
     pub refused: Option<String>,
     pub lens: Option<Lens>,
@@ -82,6 +83,7 @@ impl App {
         self.review.verdict = None;
         self.review.refused = None;
         self.review.opened = self.loaded_shas();
+        self.review.generation = self.reloader.installs();
         self.review.summary = TextEdit::default();
         self.review.summary.text = self.summary_draft();
         self.open_overlay(Overlay::Finish);
@@ -187,7 +189,7 @@ impl App {
             self.review.refused = Some("Pick a verdict first".into());
             return false;
         };
-        if self.loaded_shas() != self.review.opened {
+        if self.reloader.loading || self.reloader.installs() != self.review.generation || self.loaded_shas() != self.review.opened {
             let now = self.repos.first().map_or("", |r| r.resolved_target.as_str());
             self.review.refused = Some(format!(
                 "The diff was reloaded (now at {}) since you opened this. Look at what changed, then finish again.",
@@ -196,10 +198,20 @@ impl App {
             return false;
         }
         let summary = self.review.summary.text.trim().to_owned();
-        let round = self.mutate(|s| {
+        let opened = self.review.opened.clone();
+        let Some(round) = self.mutate(|s| {
+            if opened
+                .iter()
+                .any(|(id, sha)| !sha.is_empty() && !s.repos.iter().any(|r| r.id == *id && r.target == *sha))
+            {
+                return None;
+            }
             let accepted = s.accepted.iter().filter(|a| !a.undone).cloned().collect();
-            rain_comments::ops::submit_review(s, verdict, summary, accepted)
-        });
+            Some(rain_comments::ops::submit_review(s, verdict, summary, accepted))
+        }) else {
+            self.review.refused = Some("The session changed during reload. Check the new diff before submitting.".into());
+            return false;
+        };
         self.shared.push_event(Event {
             at: rain_comments::clock::now_iso(),
             kind: EventKind::Submitted,
@@ -237,7 +249,7 @@ impl App {
         };
         let jobs = self.lens_jobs(&round);
         self.review.lens_pending = Some(n);
-        match (self.texts_tx.clone(), self.wake.clone()) {
+        match (self.loader_tx.clone(), self.wake.clone()) {
             (Some(sender), Some(wake)) if !jobs.is_empty() => {
                 let installs = self.reloader.installs();
                 self.status = format!("Finding what changed since round {n}");
@@ -371,7 +383,7 @@ impl App {
                             .flat_map(|v| v.hunks.iter().map(|h| h.hash.as_str()))
                             .collect();
                         (0..f.hunks.len())
-                            .filter(|&h| self.diff.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
+                            .filter(|&h| self.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
                             .collect()
                     }
                 };

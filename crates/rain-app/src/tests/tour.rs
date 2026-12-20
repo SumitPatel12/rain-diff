@@ -88,6 +88,34 @@ fn annotated(rt: &Runtime<App>, id: &str) -> bool {
 }
 
 #[test]
+fn reading_one_step_does_not_allocate_for_the_rest_of_the_tour() {
+    let mut a = app(story(), false);
+    for authored in [true, false] {
+        let mut read_last = |n: usize| {
+            let mut doc = story_brief();
+            doc.how.truncate(1);
+            doc.how[0].cites = vec![doc.how[0].cites[0].clone(); n];
+            if authored {
+                doc.tour = doc.tour_steps();
+            }
+            a.mirror.brief = Some(doc);
+            a.tour.step = n - 1;
+            let before = allocations();
+            assert_eq!(a.tour_step_count(), n);
+            assert_eq!(a.tour_minutes(), (n as u32).div_ceil(2));
+            assert_eq!(allocations(), before);
+            let step = a.tour_current().unwrap();
+            let cost = allocations() - before;
+            assert_eq!(step.id, format!("tour.{n}"));
+            cost
+        };
+        let one = read_last(1);
+        let many = read_last(512);
+        assert!(many <= one, "authored={authored}, 1 step: {one}, 512 steps: {many}");
+    }
+}
+
+#[test]
 fn step_text_draws_backticked_code_as_code_spans() {
     let mut a = with_brief(app(story(), true));
     a.mutate(|s| {
@@ -146,11 +174,14 @@ fn the_start_card_says_how_long_and_my_pass_first_is_on() {
     press(&mut rt, key("T"), shift());
     assert!(rt.find("tour-start").is_some());
     assert!(rt.state.tour.my_pass_first);
-    let len = rt.state.tour_minutes();
-    assert!(len >= 1);
+    assert_eq!(rt.state.tour_minutes(), 4, "five steps and 37 anchored lines");
     assert!(rt.state.active().spotlight().is_none(), "nothing is spotlit before Start");
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!rt.state.layout.is_open(Overlay::Tour), "Skip to the reader");
+    assert!(!rt.state.tour.resumable);
+    press(&mut rt, key("T"), shift());
+    click(&mut rt, "tour-skip");
+    assert!(!rt.state.tour_open());
     assert!(!rt.state.tour.resumable);
 }
 
@@ -184,16 +215,48 @@ fn space_three_times_from_step_one_lands_on_step_four_spotlit_in_the_top_third()
 }
 
 #[test]
+fn only_later_steps_still_in_the_brief_keep_a_file_unviewed() {
+    let mut a = with_brief(app(story(), true));
+    a.mutate(|s| {
+        let steps = &mut s.brief.as_mut().unwrap().tour;
+        steps[4].cite = steps[0].cite.clone();
+        s.bump_brief();
+    });
+    let mut rt = runtime(a);
+    begin(&mut rt);
+    let file = rt.state.index_of(VOUCHERS).unwrap();
+    press(&mut rt, key(" "), Mods::default());
+    assert!(!rt.state.is_viewed(file));
+    rt.update(|s, tx| {
+        s.mutate(|session| {
+            session.brief.as_mut().unwrap().tour.truncate(1);
+            session.bump_brief();
+        });
+        s.tour_goto(0, tx);
+    });
+    assert_eq!(rt.state.tour_minutes(), 1);
+    assert!(rt.state.tour_uncovered().contains(&rt.state.index_of(SERVICE).unwrap()));
+    press(&mut rt, key(" "), Mods::default());
+    assert!(rt.state.is_viewed(file));
+    assert_eq!(rt.state.tour.stage, TourStage::End);
+}
+
+#[test]
 fn tour_progress_is_saved_whole_and_a_failed_save_says_so() {
     let mut rt = runtime(with_brief(app(story(), true)));
     begin(&mut rt);
     press(&mut rt, key("n"), Mods::default());
-    let path = rt.state.session_path.clone().unwrap().with_extension("tour.json");
+    let session = rt.state.session_path.clone().unwrap();
+    let other = session.with_extension("tour.json");
+    let path = session.parent().unwrap().join("tours").join(session.file_name().unwrap());
+    let sentinel = br#"{"id":"t.tour","version":37}"#;
+    std::fs::write(&other, sentinel).unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(saved["step"], 1);
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir_all(&path).unwrap();
     press(&mut rt, key("n"), Mods::default());
+    assert_eq!(std::fs::read(other).unwrap(), sentinel);
     assert!(rt.state.status.starts_with("Tour progress not saved"), "{}", rt.state.status);
 }
 
@@ -208,6 +271,22 @@ fn n_and_p_move_without_marking() {
     assert_eq!(rt.state.tour.step, 1);
     assert!(rt.state.tour.understood.is_empty());
     assert_eq!(rt.state.active().spotlight().unwrap().lines, (26, 30));
+}
+
+#[test]
+fn a_whitespace_author_counts_as_the_reviewers_finding() {
+    let mut a = with_brief(app(story(), true));
+    let ids = seed_findings(&mut a);
+    a.mutate(|s| {
+        let first = s.threads.iter_mut().find(|t| t.id == ids[0]).unwrap();
+        first.messages[0].author = Some(" \t ".into());
+        s.bump_comments();
+    });
+    let mut rt = runtime(a);
+    begin(&mut rt);
+    let findings = rt.state.tour_findings(1);
+    assert_eq!(findings[0].who, crate::app::FoundBy::You);
+    assert_eq!(findings[1].who, crate::app::FoundBy::Agent);
 }
 
 #[test]
@@ -418,7 +497,7 @@ fn a_highlight_with_a_step_opens_the_tour_at_that_step() {
     rt.state.shared.push_request(UiRequest::Highlight {
         path: SERVICE.into(),
         lines: (27, 29),
-        side: Side::New,
+        side: Side::Old,
         caption: Some("The save".into()),
         step: Some((2, 5)),
     });
@@ -427,6 +506,8 @@ fn a_highlight_with_a_step_opens_the_tour_at_that_step() {
     assert_eq!((rt.state.tour.stage, rt.state.tour.step), (TourStage::Step, 1));
     let spot = rt.state.active().spotlight().cloned().unwrap();
     assert_eq!((spot.lines, spot.step), ((27, 29), Some((2, 5))));
+    assert_eq!(spot.side, Side::New, "a matching Brief step keeps its side");
+    assert_eq!(button_text(&rt, "tour-cite").0, "VoucherService.cs:27-29");
     assert!(in_top_third(&rt));
 
     rt.state.shared.push_request(UiRequest::Highlight {
@@ -575,4 +656,19 @@ fn the_tour_scenes_draw_in_both_themes_at_both_sizes() {
             }
         }
     }
+}
+
+#[test]
+fn legacy_tour_progress_is_never_opened_as_an_empty_session() {
+    let dir = temp_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = rain_comments::SessionFile::path_in(&dir, "t.tour");
+    let progress = br#"{"stage":"step","step":2,"anchors":[]}"#;
+    std::fs::write(&file, progress).unwrap();
+    assert_eq!(rain_comments::SessionFile::legacy_tour(&file).unwrap(), progress);
+    assert!(rain_comments::SessionFile::load(&file).is_err());
+    assert!(App::last_session(&dir).is_none());
+    std::fs::write(&file, br#"{"id":"t.tour"}"#).unwrap();
+    assert_eq!(App::last_session(&dir).unwrap().0, "t.tour");
+    assert!(rain_comments::SessionFile::legacy_tour(&file).is_none());
 }

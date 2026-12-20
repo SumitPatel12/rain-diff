@@ -6,10 +6,10 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+mod save;
+use save::TourSaves;
 
-use rain_core::brief::Cite;
+use rain_core::brief::{Cite, TourStep};
 use rain_core::command::Command;
 use rain_core::{FileDiff, Side, Thread, ThreadState};
 use rain_diffview::{Align, LineRef, Spot};
@@ -17,6 +17,7 @@ use rune::{Key, KeyEvent, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::App;
+use super::conversation::by_agent;
 use super::layout::Overlay;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,15 +135,7 @@ pub struct TourState {
     /// The key list the anchors were checked against; a new allocation means a load installed.
     load_mark: usize,
     loaded: Option<PathBuf>,
-    saves: Arc<TourSaves>,
-}
-
-/// Tour writes off the UI thread: the newest wins, and a failure waits for the next poll.
-#[derive(Default)]
-struct TourSaves {
-    issued: AtomicU64,
-    written: Mutex<u64>,
-    error: Mutex<Option<String>>,
+    saves: TourSaves,
 }
 
 impl Default for TourState {
@@ -161,7 +154,7 @@ impl Default for TourState {
             spot: None,
             load_mark: 0,
             loaded: None,
-            saves: Arc::default(),
+            saves: TourSaves::default(),
         }
     }
 }
@@ -211,28 +204,34 @@ fn end_closes() -> String {
 }
 
 impl App {
-    /// The steps with where each sits in the loaded diff.
+    fn tour_view(&self, i: usize, step: TourStep) -> TourView {
+        TourView {
+            id: step.id,
+            title: step.title,
+            text: step.text,
+            cite: step.cite,
+            at: self.tour.anchors.get(i).cloned().flatten(),
+            live: false,
+        }
+    }
+
+    /// All Brief steps with their current positions in the diff.
     pub fn tour_views(&self) -> Vec<TourView> {
-        self.tour_steps()
+        let Some(doc) = self.brief_doc() else { return Vec::new() };
+        doc.tour_steps()
             .into_iter()
             .enumerate()
-            .map(|(i, s)| TourView {
-                id: s.step.id,
-                title: s.step.title,
-                text: s.step.text,
-                cite: s.step.cite,
-                at: self.tour.anchors.get(i).cloned().flatten(),
-                live: false,
-            })
+            .map(|(i, step)| self.tour_view(i, step))
             .collect()
     }
 
-    /// The step the card shows: the agent's live step, else the current one.
+    /// The agent's live step takes precedence over the current Brief step.
     pub fn tour_current(&self) -> Option<TourView> {
-        if let Some(l) = &self.tour.live {
-            return Some(l.clone());
+        if let Some(live) = &self.tour.live {
+            return Some(live.clone());
         }
-        self.tour_views().into_iter().nth(self.tour.step)
+        let i = self.tour.step;
+        Some(self.tour_view(i, self.brief_doc()?.tour_step(i)?))
     }
 
     pub fn tour_open(&self) -> bool {
@@ -263,15 +262,14 @@ impl App {
         })
     }
 
-    /// Brings the anchors in line with the steps and the loaded diff: new steps anchor fresh; a
-    /// step whose text moved follows it, one whose cite changed re-anchors from the cite, and both
-    /// read "Diff changed".
+    /// Follow moved text unless the cite itself changed. Both cases show "Diff changed".
     fn reanchor_tour(&mut self) {
         let steps = self.tour_steps();
+        let mut previous = std::mem::take(&mut self.tour.anchors).into_iter();
         let mut out: Vec<Option<Anchored>> = Vec::with_capacity(steps.len());
-        for (i, st) in steps.iter().enumerate() {
+        for st in steps {
             let fresh = self.anchor_cite(st.key.as_deref(), &st.step.cite);
-            let Some(old) = self.tour.anchors.get(i).cloned().flatten() else {
+            let Some(old) = previous.next().flatten() else {
                 out.push(fresh);
                 continue;
             };
@@ -311,14 +309,16 @@ impl App {
         }
     }
 
+    fn step_anchor(&self, i: usize) -> Option<&Anchored> {
+        match &self.tour.live {
+            Some(live) => live.at.as_ref(),
+            None => self.tour.anchors.get(i)?.as_ref(),
+        }
+    }
+
     /// Line threads on step `i`'s range, open or addressed, oldest first.
     pub fn tour_findings(&self, i: usize) -> Vec<Finding> {
-        let at = if self.tour.live.is_some() {
-            self.tour.live.as_ref().and_then(|l| l.at.clone())
-        } else {
-            self.tour.anchors.get(i).cloned().flatten()
-        };
-        let Some(at) = at else { return Vec::new() };
+        let Some(at) = self.step_anchor(i) else { return Vec::new() };
         let Some(g) = self.index_of(&at.key) else {
             return Vec::new();
         };
@@ -334,11 +334,6 @@ impl App {
             })
             .filter(|t| self.file_of_thread(t) == Some(g))
             .collect();
-        let by_agent = |t: &Thread| {
-            t.messages
-                .first()
-                .is_some_and(|m| m.author.as_deref().is_some_and(|a| !a.is_empty()))
-        };
         let overlaps = |x: &Thread, y: &Thread| {
             let ((a, b), (c, d)) = (x.anchor.lines(), y.anchor.lines());
             a <= d && c <= b
@@ -364,11 +359,6 @@ impl App {
         self.tour.my_pass_first && !self.tour.revealed.contains(&i)
     }
 
-    /// Whether the reader leaves thread `id` out: its tour step's findings are hidden.
-    pub(crate) fn tour_hides(&self, id: &str) -> bool {
-        self.tour.hidden.contains(id)
-    }
-
     fn refresh_hidden(&mut self) {
         let hidden: BTreeSet<String> =
             if self.tour_open() && self.tour.stage == TourStage::Step && self.tour_findings_hidden(self.tour.step) {
@@ -385,7 +375,7 @@ impl App {
     /// `T` or the Brief's button: the start card, or straight back to the step left with `Esc`.
     pub fn start_tour(&mut self, tx: &mut Tx) {
         self.load_tour();
-        if self.tour_steps().is_empty() {
+        if self.tour_step_count() == 0 {
             self.status = "No tour: the brief has no steps or cites".into();
             return;
         }
@@ -408,7 +398,7 @@ impl App {
 
     /// The start card's "Start": step 1, or the step the tour was left at.
     pub fn begin_tour(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if n == 0 {
             return;
         }
@@ -469,12 +459,12 @@ impl App {
             }
         }
         let Some(l) = self.local(g) else { return };
-        let step = (!v.live).then(|| (self.tour.step as u32 + 1, self.tour_views().len() as u32));
+        let step = (!v.live).then(|| (self.tour.step as u32 + 1, self.tour_step_count() as u32));
         let spot = Spot {
             file: l,
             side: at.side,
             lines: (a, b),
-            caption: Some(v.title.clone()),
+            caption: Some(v.title),
             step,
         };
         self.active_mut().set_spotlight(Some(spot.clone()));
@@ -501,7 +491,7 @@ impl App {
 
     /// `n`: the next step without marking this one understood; past the last, the end card.
     pub fn tour_next(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if self.tour.live.take().is_some() && n == 0 {
             self.leave_tour();
             return;
@@ -516,7 +506,7 @@ impl App {
 
     /// `p`: the previous step (from the end card, the last one).
     pub fn tour_prev(&mut self, tx: &mut Tx) {
-        let n = self.tour_views().len();
+        let n = self.tour_step_count();
         if n == 0 {
             return;
         }
@@ -535,7 +525,7 @@ impl App {
 
     /// Goes to step `i` (0-based).
     pub fn tour_goto(&mut self, i: usize, tx: &mut Tx) {
-        if i >= self.tour_views().len() {
+        if i >= self.tour_step_count() {
             return;
         }
         self.tour.step = i;
@@ -551,7 +541,7 @@ impl App {
             "next"
         } else if self.tour_findings_hidden(i) && !self.tour_findings(i).is_empty() {
             "show findings"
-        } else if i + 1 >= self.tour_views().len() {
+        } else if i + 1 >= self.tour_step_count() {
             "understood · finish"
         } else {
             "understood · next"
@@ -566,23 +556,27 @@ impl App {
             self.tour_next(tx);
             return;
         }
-        if self.tour_findings_hidden(i) && !self.tour_findings(i).is_empty() {
+        let n = if self.tour_findings_hidden(i) {
+            self.tour_findings(i).len()
+        } else {
+            0
+        };
+        if n > 0 {
             self.tour.revealed.insert(i);
             self.want(Scroll::Never);
             self.apply_tour(tx);
-            let n = self.tour_findings(i).len();
             let s = if n == 1 { "" } else { "s" };
             self.status = format!("{n} finding{s} on this step · Space {}", self.tour_space_does());
             self.save_tour();
             return;
         }
         self.tour.understood.insert(i);
-        let views = self.tour_views();
-        if let Some(at) = views.get(i).and_then(|v| v.at.clone()) {
-            let later = views[i + 1..].iter().any(|v| v.at.as_ref().is_some_and(|x| x.key == at.key));
-            if !later && let Some(g) = self.index_of(&at.key) {
-                self.set_viewed(g, true);
-            }
+        let anchors = self.brief_anchors();
+        if let Some(Some(at)) = anchors.get(i)
+            && !anchors[i + 1..].iter().flatten().any(|later| later.key == at.key)
+            && let Some(g) = self.index_of(&at.key)
+        {
+            self.set_viewed(g, true);
         }
         self.tour_next(tx);
     }
@@ -608,7 +602,7 @@ impl App {
         match self.tour.stage {
             TourStage::Step => {
                 self.tour.resumable = true;
-                self.status = format!("Resume tour {}/{} · Enter", self.tour.step + 1, self.tour_views().len());
+                self.status = format!("Resume tour {}/{} · Enter", self.tour.step + 1, self.tour_step_count());
             }
             TourStage::Start => self.status = crate::keys::with_hints("Tour skipped", &[(Command::Tour, "opens it")]),
             TourStage::End => {
@@ -627,14 +621,20 @@ impl App {
         self.save_tour();
     }
 
+    /// A shorter replacement Brief can arrive before the next reanchor.
+    fn brief_anchors(&self) -> &[Option<Anchored>] {
+        let anchors = &self.tour.anchors;
+        &anchors[..anchors.len().min(self.tour_step_count())]
+    }
+
     /// Real changes no step cites, in list order.
     pub fn tour_uncovered(&self) -> Vec<usize> {
-        let cited: BTreeSet<String> = self.tour_views().into_iter().filter_map(|v| v.at.map(|a| a.key)).collect();
+        let cited: BTreeSet<&str> = self.brief_anchors().iter().flatten().map(|a| a.key.as_str()).collect();
         let mut seen = BTreeSet::new();
         self.list_order()
             .into_iter()
             .chain(0..self.keys.len())
-            .filter(|&g| seen.insert(g) && !cited.contains(&self.keys[g]) && !self.is_noise(&self.keys[g]))
+            .filter(|&g| seen.insert(g) && !cited.contains(self.keys[g].as_str()) && !self.is_noise(&self.keys[g]))
             .collect()
     }
 
@@ -646,12 +646,16 @@ impl App {
 
     /// `~M min`: half a minute a step and a second and a half a cited line.
     pub fn tour_minutes(&self) -> u32 {
-        let views = self.tour_views();
-        let lines: u32 = views
+        let steps = self.tour_step_count();
+        let lines: u32 = self
+            .tour
+            .anchors
             .iter()
-            .filter_map(|v| v.at.as_ref().map(|a| a.lines.1.saturating_sub(a.lines.0) + 1))
+            .take(steps)
+            .flatten()
+            .map(|a| a.lines.1.saturating_sub(a.lines.0) + 1)
             .sum();
-        ((views.len() as u32 * 30 + lines * 3 / 2).div_ceil(60)).max(1)
+        ((steps as u32 * 30 + lines * 3 / 2).div_ceil(60)).max(1)
     }
 
     fn tour_status(&self) -> String {
@@ -665,8 +669,9 @@ impl App {
                 )
             }
             TourStage::Step => {
-                let n = self.tour_views().len();
-                let changed = self.tour_current().and_then(|v| v.at).is_some_and(|a| a.changed);
+                let n = self.tour_step_count();
+                let changed =
+                    (self.tour.live.is_some() || self.tour.step < n) && self.step_anchor(self.tour.step).is_some_and(|a| a.changed);
                 let steps = [Command::NextHunk, Command::PrevHunk].map(|c| c.hint()).join(" ");
                 let mut s = format!("Tour {}/{n} · Space {}", self.tour.step + 1, self.tour_space_does());
                 if !steps.trim().is_empty() {
@@ -695,26 +700,20 @@ impl App {
         let Some((i, n)) = step else { return false };
         self.load_tour();
         self.reanchor_tour();
-        let key = rain_overview::brief::resolve(path, &self.keys).map(str::to_owned);
         let (a, b) = (lines.0.min(lines.1), lines.0.max(lines.1));
         let idx = (i as usize).saturating_sub(1);
-        let views = self.tour_views();
         self.open_overlay(Overlay::Tour);
         self.tour.resumable = false;
         self.tour.stage = TourStage::Step;
-        let brief_step = views
-            .get(idx)
-            .filter(|v| key.is_some() && v.at.as_ref().map(|x| &x.key) == key.as_ref());
-        if let Some(v) = brief_step {
-            let side = v.at.as_ref().map_or(side, |x| x.side);
+        let key = rain_overview::brief::resolve(path, &self.keys);
+        if let Some(Some(at)) = self.tour.anchors.get_mut(idx)
+            && key == Some(at.key.as_str())
+        {
             self.tour.step = idx;
-            if let Some(Some(at)) = self.tour.anchors.get_mut(idx) {
-                at.lines = (a, b);
-                at.side = side;
-            }
+            at.lines = (a, b);
             self.show_step(Scroll::Always, tx);
         } else {
-            let at = key.as_deref().map(|k| Anchored {
+            let at = key.map(|k| Anchored {
                 key: k.to_owned(),
                 side,
                 lines: (a, b),
@@ -753,7 +752,7 @@ impl App {
     pub(crate) fn tour_tick(&mut self, tx: &mut Tx) -> bool {
         let mark = self.keys.as_ptr() as usize;
         let mut changed = false;
-        if let Some(e) = self.tour_save_error() {
+        if let Some(e) = self.tour.saves.notice() {
             self.status = e;
             changed = true;
         }
@@ -779,10 +778,10 @@ impl App {
             }
             return changed;
         }
-        if let Some((g, spot)) = self.tour.spot.clone()
+        if let Some((g, spot)) = &self.tour.spot
             && self
-                .local(g)
-                .is_some_and(|l| l != spot.file || self.active().spotlight() != Some(&spot))
+                .local(*g)
+                .is_some_and(|l| l != spot.file || self.active().spotlight() != Some(spot))
         {
             self.want(Scroll::Never);
         }
@@ -853,7 +852,8 @@ impl App {
 
     fn tour_path(&self) -> Option<PathBuf> {
         self.autosave.as_ref()?;
-        Some(self.session_path.as_ref()?.with_extension("tour.json"))
+        let session = self.session_path.as_ref()?;
+        Some(session.parent()?.join("tours").join(session.file_name()?))
     }
 
     /// Reads the session's tour once.
@@ -863,7 +863,15 @@ impl App {
             return;
         }
         self.tour.loaded = Some(p.clone());
-        let Some(saved) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Saved>(&b).ok()) else {
+        let bytes = match std::fs::read(&p) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => self
+                .session_path
+                .as_ref()
+                .and_then(|path| rain_comments::SessionFile::legacy_tour(&path.with_extension("tour.json"))),
+            Err(_) => None,
+        };
+        let Some(saved) = bytes.and_then(|b| serde_json::from_slice::<Saved>(&b).ok()) else {
             return;
         };
         self.tour.stage = saved.stage;
@@ -875,7 +883,7 @@ impl App {
         self.tour.resumable = saved.stage == TourStage::Step;
     }
 
-    fn save_tour(&self) {
+    fn save_tour(&mut self) {
         let Some(p) = self.tour_path() else { return };
         let saved = Saved {
             stage: self.tour.stage,
@@ -885,32 +893,11 @@ impl App {
             revealed: self.tour.revealed.iter().copied().collect(),
             anchors: self.tour.anchors.clone(),
         };
-        let Ok(bytes) = serde_json::to_vec_pretty(&saved) else { return };
-        let saves = self.tour.saves.clone();
-        let seq = saves.issued.fetch_add(1, Ordering::Relaxed) + 1;
-        let write = move || {
-            let mut written = saves.written.lock().unwrap_or_else(|e| e.into_inner());
-            if seq <= *written {
-                return;
-            }
-            *written = seq;
-            let err = rain_comments::store::write_atomic(&p, &bytes).err();
-            *saves.error.lock().unwrap_or_else(|e| e.into_inner()) = err.map(|e| format!("Tour progress not saved: {e}"));
-        };
-        match self.wake.clone() {
-            Some(wake) => {
-                let _ = std::thread::Builder::new().name("rain-tour-save".into()).spawn(move || {
-                    write();
-                    wake();
-                });
-            }
-            None => write(),
-        }
+        self.tour.saves.submit(p, saved, self.wake.clone());
     }
 
-    /// A tour save that failed since the last look, for the status line.
-    fn tour_save_error(&self) -> Option<String> {
-        self.tour.saves.error.lock().unwrap_or_else(|e| e.into_inner()).take()
+    pub(crate) fn finish_tour_saves(&mut self) {
+        self.tour.saves.finish();
     }
 
     /// Scenes: the story brief, the agent's two findings, the tour at `stage` (a step shows
@@ -934,7 +921,7 @@ impl App {
                 self.want(Scroll::Always);
             }
             TourStage::End => {
-                self.tour.understood = (0..self.tour_views().len()).collect();
+                self.tour.understood = (0..self.tour_step_count()).collect();
             }
         }
         self.status.clear();

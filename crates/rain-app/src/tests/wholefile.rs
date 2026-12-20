@@ -143,7 +143,8 @@ fn collapse_all_context_undoes_shift_e() {
     };
     typed(&mut rt, "E");
     assert!(rt.state.diff.whole(a) && rt.state.diff.whole(b));
-    rt.update(|s, tx| s.collapse_all_context(tx));
+    let c = counts::counted(&mut rt, |rt| rt.update(|s, tx| s.collapse_all_context(tx)));
+    assert_eq!(c.layouts, 1, "fold and release in one layout");
     settle(&mut rt);
     assert!(folded(&rt, a) && folded(&rt, b), "back to the hunks");
     assert!(rows_of(&rt, a) <= ra + 1, "the hunks, and a fold to open the file's end");
@@ -441,8 +442,7 @@ fn a_failed_read_ends_the_whole_file_ask() {
     let a = file(&rt, "a.cs");
     rt.update(|s, _| {
         s.diff.set_whole(a, true);
-        let key = s.keys[a].clone();
-        s.install_texts(crate::load::Msg::Texts { key, old: None, new: None });
+        s.defer_read(a, true)(s);
     });
     assert!(!rt.state.diff.whole(a) && !rt.state.diff.needs_texts(a));
     assert!(rt.state.status.starts_with("Could not read"), "{}", rt.state.status);
@@ -454,12 +454,7 @@ fn texts_landing_after_the_file_was_folded_back_are_dropped() {
     let mut rt = unified(&dir);
     let a = file(&rt, "a.cs");
     rt.update(|s, _| {
-        let key = s.keys[a].clone();
-        s.install_texts(crate::load::Msg::Texts {
-            key,
-            old: Some(Arc::from("x\n")),
-            new: Some(Arc::from("y\n")),
-        });
+        s.defer_read(a, false)(s);
     });
     assert!(!rt.state.diff.expandable(a));
 }
@@ -552,3 +547,130 @@ fn row_estimates_and_the_scroll_offset_agree_after_jumping_over_unseen_files() {
         );
     }
 }
+
+#[test]
+fn a_late_whole_file_read_cannot_satisfy_an_identical_path_after_reload() {
+    let mut a = repo_app(&whole_repo(), Arc::default(), false);
+    let g = a.keys.iter().position(|k| k.ends_with("a.cs")).unwrap();
+    for fail in [false, true] {
+        let late = a.defer_read(g, fail);
+        a.load_now();
+        a.diff.set_whole(g, true);
+        let current = a.defer_read(g, false);
+        late(&mut a);
+        assert!(a.diff.whole(g) && a.diff.needs_texts(g));
+        current(&mut a);
+        assert!(a.diff.expandable(g));
+        a.collapse_all_context(&mut Tx::default());
+        assert_eq!(a.text_usage(), 0);
+    }
+}
+
+#[test]
+fn memory_limit_applies_to_both_sides_and_is_reusable_after_collapse() {
+    let mut a = repo_app(&many_repo(3), Arc::default(), false);
+    let mut tx = Tx::default();
+    a.limit_texts(7000);
+    a.expand_all_context(&mut tx);
+    assert_eq!(a.status, "Whole file: 1 file open, 2 skipped (memory limit)");
+    assert!((1..=7000).contains(&a.text_usage()));
+    assert!(a.diff.expandable(0));
+    assert!(!a.diff.whole(1) && !a.diff.expandable(1));
+    a.filter.subset = Some(crate::app::Subset::new(&a, vec![0, 1], None));
+    a.collapse_all_context(&mut tx);
+    assert_eq!(a.text_usage(), 0);
+    assert!(!a.diff.expandable(0) && !a.active().expandable(0));
+    a.toggle_whole(1, &mut tx);
+    assert!(a.diff.expandable(1) && a.active().expandable(1));
+    a.toggle_whole(1, &mut tx);
+    assert_eq!(a.text_usage(), 0);
+}
+
+#[test]
+fn a_tiny_patch_over_large_text_fails_cleanly_and_retries() {
+    let dir = empty_repo();
+    for ch in ['A', 'B'] {
+        let pad = "a line of unchanged text\n".repeat(8000);
+        std::fs::write(dir.join("tiny.txt"), format!("{pad}{ch}\n{pad}")).unwrap();
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-qm", "one change"]);
+    }
+    let mut a = repo_app(&dir, Arc::default(), false);
+    assert!(a.diff.files()[0].lines.len() < 20);
+    a.limit_texts(65536);
+    let mut tx = Tx::default();
+    a.toggle_whole(0, &mut tx);
+    assert!(a.status.contains("memory limit"));
+    assert!(!a.diff.whole(0) && !a.diff.expandable(0));
+    assert_eq!(a.text_usage(), 0);
+    a.limit_texts(4 * 1024 * 1024);
+    a.toggle_whole(0, &mut tx);
+    assert!(a.diff.expandable(0));
+    assert!(a.text_usage() > 750_000);
+    a.load_now();
+    assert_eq!(a.text_usage(), 0);
+}
+
+#[test]
+fn repeated_cancel_and_reopen_while_the_first_group_is_in_flight() {
+    let dir = many_repo(MANY);
+    let mut rt = threaded(&dir);
+    rt.update(|s, tx| {
+        for _ in 0..24 {
+            s.expand_all_context(tx);
+            for _ in 0..100 {
+                s.fetch_texts(0);
+            }
+            s.collapse_all_context(tx);
+        }
+        s.expand_all_context(tx);
+    });
+    let done = format!("Whole file: {MANY} files open");
+    wait(&mut rt, &|s| s.status == done);
+    all_open(&rt);
+    assert_eq!(rt.state.status, done);
+    assert!(rt.state.text_usage() > 0);
+    rt.update(|s, tx| s.collapse_all_context(tx));
+    assert_eq!(rt.state.text_usage(), 0);
+}
+
+#[test]
+fn large_context_reads_split_one_completed_group_across_real_frames() {
+    let dir = empty_repo();
+    let pad = "one line of unchanged text\n".repeat(3000);
+    for change in ["before", "after"] {
+        for f in 0..8 {
+            std::fs::write(dir.join(format!("f{f}.txt")), format!("{pad}{f} {change}\n{pad}")).unwrap();
+        }
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-qm", change]);
+    }
+    let mut rt = threaded(&dir);
+    rt.update(|s, tx| s.expand_all_context(tx));
+    let start = std::time::Instant::now();
+    let mut frames = Vec::new();
+    let mut open = 0;
+    while open < 8 && start.elapsed().as_secs() < 30 {
+        let frame = std::time::Instant::now();
+        rt.frame(1.0 / 60.0);
+        let now = (0..8).filter(|&i| rt.state.diff.expandable(i)).count();
+        if now > open {
+            frames.push((now - open, frame.elapsed()));
+            open = now;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    println!(
+        "{} charged bytes, files and time per install frame {frames:?}",
+        rt.state.text_usage()
+    );
+    // 6,001 lines per side round to 8,192 index entries. Two files fit in 2 MiB.
+    assert_eq!(frames.iter().map(|x| x.0).collect::<Vec<_>>(), [2, 2, 2, 2]);
+    assert_eq!(rt.state.status, "Whole file: 8 files open");
+    rt.update(|s, tx| s.collapse_all_context(tx));
+    assert_eq!(rt.state.text_usage(), 0);
+    drop(rt);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+mod profile;

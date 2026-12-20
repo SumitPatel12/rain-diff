@@ -21,10 +21,6 @@ fn diagram_app() -> App {
     a
 }
 
-fn style(id: &str) -> usize {
-    rain_lab::registry().iter().position(|s| s.id() == id).unwrap()
-}
-
 fn on(rt: &mut Runtime<App>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
     rt.pointer_move(x, y);
@@ -234,15 +230,6 @@ fn the_node_pane_closes_and_stays_closed_until_a_node_is_pressed() {
     assert!(!rt.state.layout.is_open(Overlay::Map), "a second Escape leaves the Map");
 }
 
-fn ms(t: std::time::Instant) -> f64 {
-    t.elapsed().as_secs_f64() * 1e3
-}
-
-fn quantile(v: &mut [f64], p: f64) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v.get(((v.len().max(1) - 1) as f64 * p).round() as usize).copied().unwrap_or(0.0)
-}
-
 /// A review with and without the four diagrams: overview validation, the whole open, the diff
 /// screen idling, the Map's first show of each diagram, play and paused frames.
 /// `cargo test -p rain-app --release review_diagram_timings -- --ignored --nocapture`.
@@ -259,7 +246,7 @@ fn review_diagram_timings() {
             rain_overview::load_value(v.clone()).unwrap();
             t.push(ms(s));
         }
-        quantile(&mut t, 0.5)
+        quantiles(&mut t).0
     };
     let opened = |with: bool| {
         let mut t = Vec::new();
@@ -269,7 +256,7 @@ fn review_diagram_timings() {
             t.push(ms(s));
             drop(a);
         }
-        quantile(&mut t, 0.5)
+        quantiles(&mut t).0
     };
     let idle = |a: App| {
         let mut rt = sized_runtime(a, (1440.0, 900.0));
@@ -282,7 +269,8 @@ fn review_diagram_timings() {
             asked += usize::from(rt.frame(1.0 / 60.0));
             t.push(ms(s));
         }
-        (quantile(&mut t.clone(), 0.5), quantile(&mut t, 0.95), asked)
+        let (median, p95) = quantiles(&mut t);
+        (median, p95, asked)
     };
     let (vp, vd) = (validate(&plain_v), validate(&diag_v));
     let (op, od) = (opened(false), opened(true));
@@ -344,12 +332,10 @@ fn review_diagram_timings() {
             asked += usize::from(rt.frame(1.0 / 60.0));
             idle.push(ms(t));
         }
+        let (play_median, play_p95) = quantiles(&mut play);
+        let (idle_median, idle_p95) = quantiles(&mut idle);
         println!(
-            "| {id} | {first:.1} | {:.2} / {:.2} | {rebuilds} in {frames} frames | {:.3} / {:.3} | {asked} | {:?} |",
-            quantile(&mut play.clone(), 0.5),
-            quantile(&mut play, 0.95),
-            quantile(&mut idle.clone(), 0.5),
-            quantile(&mut idle, 0.95),
+            "| {id} | {first:.1} | {play_median:.2} / {play_p95:.2} | {rebuilds} in {frames} frames | {idle_median:.3} / {idle_p95:.3} | {asked} | {:?} |",
             rt.wake_deadline(),
         );
     }

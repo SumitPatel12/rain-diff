@@ -8,7 +8,7 @@ use rain_core::{AnchorState, AnswerStatus, PresenceState, TargetKind, Thread, Th
 use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, Kit, Markdown, Menu, MenuItem, Placement};
 
-use super::ui::{Activate, Ghost, md_style, outline, sr};
+use super::ui::{Activate, Ghost, md_style, outline, sentence, sr};
 use super::{icons, muted};
 use crate::app::conversation::{Section, author_name, short_name};
 use crate::app::{App, Overlay};
@@ -482,13 +482,6 @@ fn orphan_actions(s: &App, t: &Thread, k: &Kit) -> El {
         ))
 }
 
-/// `YOUR TURN` as `Your turn`.
-fn sentence(t: &str) -> String {
-    let lower = t.to_lowercase();
-    let mut c = lower.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
-}
-
 fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
     let folded = section_folded(s, section);
     let ink = if section == Section::Orphaned {
@@ -496,8 +489,14 @@ fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
     } else {
         k.c.text_base
     };
-    let mut r = row()
+    let title = sentence(section.title());
+    let r = row()
         .key(format!("conv-section-{}", section.key()))
+        .role("button")
+        .label(if folded { format!("Show {title}") } else { format!("Fold {title}") })
+        .expanded(!folded)
+        .cursor(rune::Cursor::Pointer)
+        .radius(radius::SMALL)
         .w_full()
         .h(30.0)
         .px(8.0)
@@ -509,14 +508,8 @@ fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
             14.0,
             k.c.text_muted,
         ))
-        .child(text(sentence(section.title())).font(TYPE.label).color(ink))
-        .child(text(count.to_string()).font(TYPE.small).color(k.c.text_faint));
-    let title = sentence(section.title());
-    r = r
-        .role("button")
-        .label(if folded { format!("Show {title}") } else { format!("Fold {title}") })
-        .expanded(!folded)
-        .cursor(rune::Cursor::Pointer)
+        .child(text(title).font(TYPE.label).color(ink))
+        .child(text(count.to_string()).font(TYPE.small).color(k.c.text_faint))
         .on_press(move |s: &mut App| {
             if section == Section::Settled {
                 s.conversation.settled_open = !s.conversation.settled_open;
@@ -524,7 +517,7 @@ fn section_header(s: &App, section: Section, count: usize, k: &Kit) -> El {
                 s.conversation.folded.insert(section);
             }
         });
-    k.interactive(r.radius(radius::SMALL))
+    k.interactive(r)
 }
 
 fn section_folded(s: &App, section: Section) -> bool {
@@ -551,56 +544,51 @@ fn verdict_label(v: Verdict) -> &'static str {
     }
 }
 
-fn rounds(s: &App, k: &Kit) -> Vec<El> {
+fn rounds(s: &App, k: &Kit) -> impl Iterator<Item = El> {
     let (surf, _) = sr(k);
-    s.mirror
-        .rounds
-        .iter()
-        .rev()
-        .map(|r| {
-            let line = format!("Round {} · {} · {}", r.n, verdict_label(r.verdict), first_sentence(&r.summary, 70));
-            let (fg, bg) = verdict_colors(r.verdict, k);
-            col()
-                .key(format!("conv-round-{}", r.n))
-                .label(line)
-                .w_full()
-                .px(12.0)
-                .py(10.0)
-                .gap(6.0)
-                .radius(radius::CARD)
-                .fill(surf.card_head)
-                .border(1.0, surf.card_border)
-                .child(
-                    row()
-                        .gap(8.0)
-                        .items_center()
-                        .child(text(format!("Round {}", r.n)).font(TYPE.label).color(k.c.text_base))
-                        .child(
-                            row()
-                                .h(18.0)
-                                .px(6.0)
-                                .items_center()
-                                .radius(radius::CHIP)
-                                .fill(bg)
-                                .child(text(verdict_label(r.verdict)).font(TYPE.micro).color(fg)),
-                        ),
-                )
-                .child(
-                    text(first_sentence(&r.summary, 90))
-                        .font(TYPE.small)
-                        .color(k.c.text_base)
-                        .truncate(),
-                )
-        })
-        .collect()
+    s.mirror.rounds.iter().rev().map(move |r| {
+        let line = format!("Round {} · {} · {}", r.n, verdict_label(r.verdict), first_sentence(&r.summary, 70));
+        let (fg, bg) = verdict_colors(r.verdict, k);
+        col()
+            .key(format!("conv-round-{}", r.n))
+            .label(line)
+            .w_full()
+            .px(12.0)
+            .py(10.0)
+            .gap(6.0)
+            .radius(radius::CARD)
+            .fill(surf.card_head)
+            .border(1.0, surf.card_border)
+            .child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(text(format!("Round {}", r.n)).font(TYPE.label).color(k.c.text_base))
+                    .child(
+                        row()
+                            .h(18.0)
+                            .px(6.0)
+                            .items_center()
+                            .radius(radius::CHIP)
+                            .fill(bg)
+                            .child(text(verdict_label(r.verdict)).font(TYPE.micro).color(fg)),
+                    ),
+            )
+            .child(
+                text(first_sentence(&r.summary, 90))
+                    .font(TYPE.small)
+                    .color(k.c.text_base)
+                    .truncate(),
+            )
+    })
 }
 
-fn filter_chip(key: &'static str, label: String, on: bool, k: &Kit) -> El {
+fn filter_chip(key: &'static str, label: &'static str, on: bool, k: &Kit) -> El {
     let (surf, _) = sr(k);
     let mut c = row()
         .key(format!("conv-filter-{key}"))
         .role("button")
-        .label(label.clone())
+        .label(label)
         .checked(on)
         .h(24.0)
         .px(10.0)
@@ -700,8 +688,7 @@ fn body(s: &App, k: &Kit) -> El {
             list = list.child(thread_row(s, t, section, k));
         }
     }
-    let rounds = rounds(s, k);
-    if !rounds.is_empty() {
+    if !s.mirror.rounds.is_empty() {
         let folded = s.conversation.rounds_folded;
         let header = row()
             .key("conv-section-rounds")
@@ -722,11 +709,11 @@ fn body(s: &App, k: &Kit) -> El {
                 k.c.text_muted,
             ))
             .child(text("Rounds").font(TYPE.label).color(k.c.text_base))
-            .child(text(rounds.len().to_string()).font(TYPE.small).color(k.c.text_faint))
+            .child(text(s.mirror.rounds.len().to_string()).font(TYPE.small).color(k.c.text_faint))
             .on_press(|s: &mut App| s.conversation.rounds_folded = !s.conversation.rounds_folded);
         list = list.child(k.interactive(header));
         if !folded {
-            list = list.children(rounds);
+            list = list.children(rounds(s, k));
         }
     }
     if shown == 0 && !s.conversation.filter.is_empty() {
@@ -787,7 +774,6 @@ pub(super) fn conversation(s: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         .items_center()
         .child(dot(presence_color(state, k), 8.0))
         .child(text(presence).font(TYPE.small).color(k.c.text_muted).truncate().shrink());
-    let all = f.is_empty();
     let filters = row()
         .key("conv-filters")
         .w_full()
@@ -795,31 +781,10 @@ pub(super) fn conversation(s: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         .pb(8.0)
         .gap(6.0)
         .flex_wrap()
-        .child(
-            k.interactive(
-                row()
-                    .key("conv-filter-all")
-                    .role("button")
-                    .label("All")
-                    .checked(all)
-                    .h(24.0)
-                    .px(10.0)
-                    .items_center()
-                    .radius(12.0)
-                    .border(1.0, if all { surf.strong_line } else { surf.card_border })
-                    .fill(if all { k.c.pressed } else { Color::TRANSPARENT })
-                    .child(
-                        text("All")
-                            .font(TYPE.small)
-                            .color(if all { k.c.text_base } else { k.c.text_muted })
-                            .a11y_hidden(),
-                    ),
-            )
-            .on_press(|s: &mut App| s.conversation.filter = Default::default()),
-        )
-        .child(filter_chip("waiting", "Waiting".into(), f.waiting, k))
-        .child(filter_chip("agent", "Agent".into(), f.agent, k))
-        .child(filter_chip("mine", "Mine".into(), f.mine, k))
+        .child(filter_chip("all", "All", f.is_empty(), k))
+        .child(filter_chip("waiting", "Waiting", f.waiting, k))
+        .child(filter_chip("agent", "Agent", f.agent, k))
+        .child(filter_chip("mine", "Mine", f.mine, k))
         .child(state_menu(s, k, layer));
     Some(
         col()

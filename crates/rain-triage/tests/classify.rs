@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rain_core::overview::RiskLevel;
-use rain_core::{FileDiff, FileDiffBuilder, FileStatus, LineKind};
+use rain_core::{FileDiff, FileDiffBuilder, FileStatus, FileTag, LineKind};
 use rain_overview::Rated;
 use rain_triage::{Group, Input, Item, Shape, Triage, classify};
 
@@ -40,6 +40,32 @@ fn item<'a>(t: &'a Triage, key: &str) -> &'a Item {
 
 fn keys(t: &Triage) -> Vec<&str> {
     t.items.iter().map(|i| i.key.as_str()).collect()
+}
+
+#[test]
+fn triage_groups_keep_list_order_labels_and_file_tags() {
+    let label: fn(&rain_core::Group) -> &'static str = Group::label;
+    assert!(Group::ALL.is_sorted());
+    assert_eq!(
+        Group::ALL.map(|g| (label(&g), g.glyph(), g.tag())),
+        [
+            ("Must", "!!", FileTag::MustReview),
+            ("Review", "!", FileTag::Review),
+            ("Skim", "~", FileTag::Skim),
+            ("Tests", "t", FileTag::Review),
+            ("Moves", "mv", FileTag::Skim),
+            ("Formatting-only", "ws", FileTag::FormattingOnly),
+            ("Generated", "gen", FileTag::Generated),
+            ("Lockfile", "lock", FileTag::Generated),
+            ("Huge", "big", FileTag::Review),
+            ("Binary", "bin", FileTag::Skim),
+            ("Ignored", "-", FileTag::Ignored),
+        ]
+    );
+    for (i, group) in Group::ALL.into_iter().enumerate() {
+        assert_eq!(group.is_change(), i < 3);
+        assert_eq!(group.is_real(), group.is_change());
+    }
 }
 
 #[test]
@@ -410,8 +436,8 @@ fn the_same_input_gives_the_same_bytes() {
     let back: Triage = serde_json::from_value(json).unwrap();
     assert_eq!(back, t);
     let tags = t.tags();
-    assert_eq!(tags["src/Api/PaymentsController.cs"], rain_core::FileTag::MustReview);
-    assert_eq!(tags["package-lock.json"], rain_core::FileTag::Generated);
+    assert_eq!(tags["src/Api/PaymentsController.cs"], FileTag::MustReview);
+    assert_eq!(tags["package-lock.json"], FileTag::Generated);
 }
 
 const MARKERS_IN_TEXT: &str = r##"diff --git a/crates/rain-ask/src/prompt.rs b/crates/rain-ask/src/prompt.rs

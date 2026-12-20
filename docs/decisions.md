@@ -30,8 +30,7 @@ at `MAX_IN_FLIGHT`; past it a client gets a 503 and must retry.
 **Pinned by:**
 - `Cargo.toml:30` has `rune = { git`
 - `crates/rain-app/src/lib.rs:1` has `A worker loads Git data`
-- `crates/rain-core/src/session.rs:441` has `The session behind a mutex`
-- `rain-server::requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees`
+- `crates/rain-core/src/session.rs:468` has `The session behind a mutex`
 - `rain-server::requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees`
 
 ## 2. Nothing leaves the machine
@@ -104,21 +103,24 @@ after the lock is let go, and numbered, so an older one never lands after a newe
 **Why.** Writing in place can leave half a file after a crash. A rename without a flush can leave
 an empty file after a power cut. A database would be one more dependency for a file this small.
 
-**Limit.** The whole session is rewritten on every save, which is fine at review sizes. A failed
-save is logged and tried again on the next change; the HTTP reply does not report it.
+**Limit.** Each save rewrites the session. Autosave reports failure in the window and retries
+the latest state after 250 ms, 1 s and 4 s. A later edit or flush can trigger another attempt.
+Keyed HTTP writes report persistence failures with 503. Ordinary HTTP writes still log them.
+File sync and replacement leave power-loss behavior of the parent directory to the filesystem.
 
 **Pinned by:**
 - `rain-comments::store_round_trips_every_kind_of_state`
 - `rain-comments::an_older_snapshot_never_lands_after_a_newer_one`
 - `rain-comments::autosave_writes_after_the_debounce_and_on_drop`
-- `crates/rain-comments/src/store.rs:238` has `f.sync_all()`
+- `crates/rain-comments/src/store.rs:283` has `f.sync_all()`
 - `crates/rain-app/src/settings.rs:345` has `write_atomic`
 
 ## 6. A file Rain cannot read is kept, never saved over
 
 **Decision.** Each save keeps the session it replaces as one backup, made as a second name for the
-old file so no bytes are copied. An unreadable session file is moved aside under a `.corrupt` name
-and the backup opens in its place, with a notice. A broken `settings.json` is ignored for the run
+old file so no bytes are copied. When a usable backup exists, recovery preserves the unreadable
+bytes under a `.corrupt` name before atomically restoring the backup. The main path stays present.
+The CLI decides ownership before reading or restoring the session. A broken `settings.json` is ignored for the run
 and not written. A session file that fails with an I/O error turns saving off.
 
 **Why.** Starting empty after a failed load and then autosaving is silent data loss. Refusing to
@@ -332,6 +334,8 @@ repository steer it. A shell would let a file name become a command. The default
 prompt to the user's own account, so it needs a clear yes first.
 
 **Limit.** The fallback knows only what the prompt carries. Each answer is a fresh process.
+Rain rejects stdout over 1 MiB and keeps the first 64 KiB of stderr with a truncation marker.
+Readers drain excess bytes so a full pipe cannot block the process.
 
 **Pinned by:**
 - `rain-app::an_idle_attached_agent_gets_the_handoff_then_the_launcher_takes_over`

@@ -108,7 +108,7 @@ pub struct BriefState {
     /// The nudge went out, or a brief arrived: it never goes out (again).
     nudged: bool,
     /// Lines each file shows, from the last load.
-    shown: Arc<Shown>,
+    index: Arc<BriefIndex>,
     /// [`App::brief_check`] at one Brief revision. A new diff also clears the cache.
     check: RefCell<Option<(u64, Rc<BriefCheck>)>>,
 }
@@ -120,15 +120,36 @@ type ReaderSpot = (
     Option<rain_diffview::SpanSelection>,
 );
 
-/// Lines a file shows per side, sorted, for the cite check.
-type Shown = Vec<(String, Vec<u32>, Vec<u32>)>;
+/// File keys and visible line numbers in reading order, shared by the reader and HTTP checks.
+#[derive(Default)]
+struct BriefIndex {
+    keys: Vec<String>,
+    lines: Vec<(Vec<u32>, Vec<u32>)>,
+}
 
-fn shows(shown: &Shown, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
-    shown.iter().find(|(k, ..)| k == key).is_some_and(|(_, old, new)| {
+impl BriefIndex {
+    fn shows(&self, key: &str, side: Side, (a, b): (u32, u32)) -> bool {
+        let Some(file) = self.keys.iter().position(|k| k == key) else {
+            return false;
+        };
+        let (old, new) = &self.lines[file];
         let v = if side == Side::Old { old } else { new };
         let i = v.partition_point(|&n| n < a);
         v.get(i).is_some_and(|&n| n <= b.max(a))
-    })
+    }
+
+    fn check(&self, doc: &BriefDoc, noise: &BTreeSet<String>, targets: &[(String, String)]) -> BriefCheck {
+        let shown = |key: &str, side, lines| self.shows(key, side, lines);
+        rain_overview::brief::check(
+            doc,
+            &CheckInput {
+                keys: &self.keys,
+                noise,
+                targets,
+                shown: Some(&shown),
+            },
+        )
+    }
 }
 
 impl App {
@@ -218,8 +239,11 @@ impl App {
         None
     }
 
-    /// Keeps the facts and groups of a load, and installs the check `GET /api/brief` reports.
-    pub(crate) fn install_brief_facts(&mut self, t: &Triage) {
+    /// Prepare the line index before locking, then bind the check to the targets actually published.
+    pub(crate) fn prepare_brief_check(
+        &mut self,
+        t: &Triage,
+    ) -> impl FnOnce(&[rain_core::SessionRepo]) -> rain_core::session::BriefCheck + use<> {
         self.brief.facts = t.facts.clone();
         self.brief.groups = t.groups.clone();
         self.brief.noise = t
@@ -228,33 +252,22 @@ impl App {
             .filter(|i| !i.group.is_change() && i.group != rain_triage::Group::Tests)
             .map(|i| i.key.clone())
             .collect();
-        let shown: Arc<Shown> = Arc::new(self.shown_lines());
-        self.brief.shown = shown.clone();
+        let index = Arc::new(self.brief_index());
+        self.brief.index = index.clone();
         self.brief.check.replace(None);
-        let keys = Arc::new(self.keys.clone());
-        let noise = Arc::new(self.brief.noise.clone());
-        let targets: Arc<Vec<(String, String)>> = Arc::new(self.brief_targets());
-        self.shared.set_brief_check(Box::new(move |doc| {
-            let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
-            let c = rain_overview::brief::check(
-                doc,
-                &CheckInput {
-                    keys: &keys,
-                    noise: &noise,
-                    targets: &targets,
-                    shown: Some(&shown_fn),
-                },
-            );
-            serde_json::to_value(c).unwrap_or_default()
-        }));
+        let noise = self.brief.noise.clone();
+        move |repos: &[rain_core::SessionRepo]| -> rain_core::session::BriefCheck {
+            let targets = Self::brief_targets(repos);
+            Box::new(move |doc| serde_json::to_value(index.check(doc, &noise, &targets)).unwrap_or_default())
+        }
     }
 
-    fn shown_lines(&self) -> Shown {
-        self.diff
+    fn brief_index(&self) -> BriefIndex {
+        let lines = self
+            .diff
             .files()
             .iter()
-            .zip(&self.keys)
-            .map(|(f, k)| {
+            .map(|f| {
                 let mut old: Vec<u32> = f.lines.iter().map(|l| l.old).filter(|&n| n > 0).collect();
                 let mut new: Vec<u32> = f.lines.iter().map(|l| l.new).filter(|&n| n > 0).collect();
                 // A parsed diff's numbers already ascend per side; sort only what doesn't.
@@ -263,14 +276,18 @@ impl App {
                         v.sort_unstable();
                     }
                 }
-                (k.clone(), old, new)
+                (old, new)
             })
-            .collect()
+            .collect();
+        BriefIndex {
+            keys: self.keys.clone(),
+            lines,
+        }
     }
 
-    /// `(repo id, loaded target sha)` per repo, as the session records them.
-    fn brief_targets(&self) -> Vec<(String, String)> {
-        self.mirror.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect()
+    /// Pair each repository ID with the commit loaded for its review.
+    fn brief_targets(repos: &[rain_core::SessionRepo]) -> Vec<(String, String)> {
+        repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect()
     }
 
     /// Validate the Brief once per revision and loaded diff. Unrelated comments reuse the result.
@@ -281,23 +298,17 @@ impl App {
         {
             return Some(Rc::clone(c));
         }
-        let shown = &self.brief.shown;
-        let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(shown, k, side, l);
-        let targets = self.brief_targets();
-        let check = Rc::new(rain_overview::brief::check(
-            doc,
-            &CheckInput {
-                keys: &self.keys,
-                noise: &self.brief.noise,
-                targets: &targets,
-                shown: Some(&shown_fn),
-            },
-        ));
+        let targets = Self::brief_targets(&self.mirror.repos);
+        let check = Rc::new(self.brief.index.check(doc, &self.brief.noise, &targets));
         self.brief.check.replace(Some((self.mirror.brief_version, Rc::clone(&check))));
         Some(check)
     }
 
-    /// The tour: the brief's own steps, else one per `how[]` cite, each resolved to a key.
+    pub(crate) fn tour_step_count(&self) -> usize {
+        self.brief_doc().map_or(0, BriefDoc::tour_step_count)
+    }
+
+    /// All steps with their cites resolved against the loaded diff.
     pub fn tour_steps(&self) -> Vec<Step> {
         self.brief_doc()
             .map(|d| rain_overview::brief::tour(d, &self.keys))
@@ -507,26 +518,33 @@ impl App {
         };
     }
 
-    /// Threads on Brief section `id`, oldest first; resolved and dismissed ones left out.
+    /// Open and addressed discussions on Brief section `id`, oldest first.
     pub fn section_threads(&self, id: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Brief && t.section.as_deref() == Some(id))
-    }
-
-    pub fn node_threads(&self, node: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Node && t.node.as_deref() == Some(node))
-    }
-
-    pub fn note_threads(&self, id: &str) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Note && t.note.as_deref() == Some(id))
-    }
-
-    fn artifact_threads(&self, pick: impl Fn(&Target) -> bool) -> Vec<&Thread> {
-        self.mirror
-            .threads
-            .iter()
-            .filter(|t| matches!(t.state, ThreadState::Open | ThreadState::Addressed))
-            .filter(|t| t.target.as_ref().is_some_and(&pick))
+        self.artifact_threads(TargetKind::Brief)
+            .filter_map(|(t, target)| (target.section.as_deref() == Some(id)).then_some(t))
             .collect()
+    }
+
+    /// Open and addressed discussions on a Map node, oldest first.
+    pub fn node_threads(&self, node: &str) -> Vec<&Thread> {
+        self.artifact_threads(TargetKind::Node)
+            .filter_map(|(t, target)| (target.node.as_deref() == Some(node)).then_some(t))
+            .collect()
+    }
+
+    /// Open and addressed discussions on a note, oldest first.
+    pub fn note_threads(&self, id: &str) -> Vec<&Thread> {
+        self.artifact_threads(TargetKind::Note)
+            .filter_map(|(t, target)| (target.note.as_deref() == Some(id)).then_some(t))
+            .collect()
+    }
+
+    /// Active discussions and their targets, in session order.
+    pub(super) fn artifact_threads(&self, kind: TargetKind) -> impl Iterator<Item = (&Thread, &Target)> {
+        self.mirror.threads.iter().filter_map(move |thread| {
+            let target = thread.target.as_ref()?;
+            (target.kind == kind && matches!(thread.state, ThreadState::Open | ThreadState::Addressed)).then_some((thread, target))
+        })
     }
 
     /// Where an artifact thread sits, as its card and readback name it.
@@ -563,16 +581,10 @@ impl App {
 
     /// Brief threads whose section is gone: shown at the end of the card with their snapshot.
     pub fn orphaned_brief_threads(&self) -> Vec<&Thread> {
-        self.artifact_threads(|t| t.kind == TargetKind::Brief)
-            .into_iter()
-            .filter(|t| {
-                t.orphan.is_some()
-                    || self.brief_doc().is_none_or(|d| {
-                        t.target
-                            .as_ref()
-                            .and_then(|x| x.section.as_deref())
-                            .is_none_or(|id| d.section(id).is_none())
-                    })
+        self.artifact_threads(TargetKind::Brief)
+            .filter_map(|(thread, target)| {
+                let section = target.section.as_deref().and_then(|id| self.brief_doc()?.section(id));
+                (thread.orphan.is_some() || section.is_none()).then_some(thread)
             })
             .collect()
     }
@@ -580,10 +592,11 @@ impl App {
     /// "Refresh brief": asks the agent, through the event stream, for a brief against the diff on
     /// screen.
     pub fn refresh_brief(&mut self, _tx: &mut Tx) {
-        let shas: Vec<serde_json::Value> = self
-            .brief_targets()
-            .into_iter()
-            .map(|(repo, sha)| serde_json::json!({ "repo": repo, "sha": sha }))
+        let shas: Vec<_> = self
+            .mirror
+            .repos
+            .iter()
+            .map(|r| serde_json::json!({ "repo": r.id, "sha": r.target }))
             .collect();
         self.shared.push_event(Event {
             at: rain_comments::clock::now_iso(),
@@ -665,11 +678,14 @@ mod tests {
 
     #[test]
     fn shown_lines_answer_by_range_and_side() {
-        let shown: Shown = vec![("a.cs".into(), vec![3, 4], vec![10, 11, 12])];
-        assert!(shows(&shown, "a.cs", Side::New, (12, 20)));
-        assert!(shows(&shown, "a.cs", Side::New, (1, 10)));
-        assert!(!shows(&shown, "a.cs", Side::New, (13, 20)));
-        assert!(shows(&shown, "a.cs", Side::Old, (4, 4)));
-        assert!(!shows(&shown, "b.cs", Side::New, (10, 10)));
+        let index = BriefIndex {
+            keys: vec!["a.cs".into()],
+            lines: vec![(vec![3, 4], vec![10, 11, 12])],
+        };
+        assert!(index.shows("a.cs", Side::New, (12, 20)));
+        assert!(index.shows("a.cs", Side::New, (1, 10)));
+        assert!(!index.shows("a.cs", Side::New, (13, 20)));
+        assert!(index.shows("a.cs", Side::Old, (4, 4)));
+        assert!(!index.shows("b.cs", Side::New, (10, 10)));
     }
 }

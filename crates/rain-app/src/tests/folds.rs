@@ -155,7 +155,6 @@ fn a_one_line_file_of_two_megabytes_loads_and_installs() {
         Some(dir.join("sessions")),
         Some(dir.join("settings.json")),
     );
-    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
     let t = std::time::Instant::now();
     let data = crate::load::load(&launch, &a.shared, &|_| {}).expect("the patch loads");
     let load_ms = ms(t);

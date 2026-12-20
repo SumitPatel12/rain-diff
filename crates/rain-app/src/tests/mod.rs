@@ -43,7 +43,6 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rain_core::{Launch, RepoLaunch, Shared};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -87,6 +86,22 @@ pub(crate) fn allocations() -> u64 {
     ALLOCS.with(Cell::get)
 }
 
+fn ms(start: std::time::Instant) -> f64 {
+    start.elapsed().as_secs_f64() * 1e3
+}
+
+/// The median and 95th percentile of a timing sample.
+fn quantiles(times: &mut [f64]) -> (f64, f64) {
+    times.sort_by(f64::total_cmp);
+    let last = times.len().saturating_sub(1) as f64;
+    let at = |p: f64| times.get((last * p).round() as usize).copied().unwrap_or(0.0);
+    (at(0.5), at(0.95))
+}
+
+fn style(id: &str) -> usize {
+    rain_lab::registry().iter().position(|s| s.id() == id).unwrap()
+}
+
 pub(crate) fn workspace(p: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(p)
 }
@@ -105,14 +120,28 @@ pub(crate) fn overview() -> PathBuf {
     workspace("fixtures/overview/sample-overview-schema.json")
 }
 
-pub(crate) fn temp_dir() -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("rain-app-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
-    let _ = std::fs::remove_dir_all(&d);
-    d
+// Keep fixtures alive through teardown of the app and its workers, even when a test panics.
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
-/// A scene's setup by name.
+pub(crate) fn temp_dir() -> PathBuf {
+    use rain_comments::clock::new_id;
+    thread_local! {
+        static ROOT: ScratchDir = {
+            let root = std::env::temp_dir().join(format!("rain-app-test-{}", new_id()));
+            std::fs::create_dir(&root).unwrap();
+            ScratchDir(root)
+        };
+    }
+    ROOT.with(|root| root.0.join(new_id()))
+}
+
+/// Write a test patch that lives until the test thread exits.
 pub(crate) fn patch_file(name: &str, text: impl AsRef<[u8]>) -> PathBuf {
     let dir = temp_dir();
     std::fs::create_dir_all(&dir).unwrap();
@@ -121,6 +150,7 @@ pub(crate) fn patch_file(name: &str, text: impl AsRef<[u8]>) -> PathBuf {
     path
 }
 
+/// Look up a scene by name.
 pub(crate) fn shell_scene(name: &str) -> fn(&mut App) {
     crate::spec().scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap()
 }

@@ -194,14 +194,6 @@ pub struct CodeSnapshot {
     pub after: Vec<String>,
 }
 
-fn is_false(b: &bool) -> bool {
-    !*b
-}
-
-fn is_default<T: Default + PartialEq>(v: &T) -> bool {
-    *v == T::default()
-}
-
 /// `T`, or its default when a newer build wrote a value this one doesn't know, so one unknown
 /// variant doesn't fail the whole session.
 fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
@@ -569,7 +561,7 @@ pub struct Thread {
     /// Repo id the thread belongs to; empty in single-repo sessions.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub repo: String,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub outdated: bool,
     /// The revision of the anchor's side when its snapshot was taken, so a later diff can map
     /// the lines forward.
@@ -583,7 +575,7 @@ pub struct Thread {
     pub kind: Option<ThreadKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocking: Option<bool>,
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "is_default")]
+    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "crate::is_default")]
     pub state: ThreadState,
     /// The sha a state change refers to (`addressed` in `abc123`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -593,7 +585,7 @@ pub struct Thread {
     #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub dismiss_reason: Option<DismissReason>,
     /// Set through [`Thread::set_anchor_state`] so `outdated` stays in step.
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "is_default")]
+    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "crate::is_default")]
     pub anchor_state: AnchorState,
     #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub anchor_how: Option<AnchorHow>,

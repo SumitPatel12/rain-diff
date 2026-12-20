@@ -168,6 +168,9 @@ impl App {
             .ok()?
             .filter_map(Result::ok)
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .filter(|e| {
+                !e.file_name().to_string_lossy().ends_with(".tour.json") || rain_comments::SessionFile::legacy_tour(&e.path()).is_none()
+            })
             .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
             .max_by_key(|(t, _)| *t)
             .and_then(|(_, p)| Some((p.file_stem()?.to_string_lossy().into_owned(), p)))

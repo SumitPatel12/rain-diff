@@ -1,5 +1,4 @@
-//! Review tags a file carries (round 2, from the overview) and the triage groups, reasons and
-//! ordered items that replace them.
+//! File tags and the triage groups used by the review list and saved sessions.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +61,7 @@ impl FileTag {
         }
     }
 
-    /// The triage group this tag falls in; `Uncovered` is a real change to review.
+    /// Map the tag to its triage group. Uncovered files go to [review](Group::Review).
     pub fn group(&self) -> Group {
         match self {
             FileTag::MustReview => Group::Must,
@@ -75,8 +74,7 @@ impl FileTag {
     }
 }
 
-/// Where triage puts a file. The first three are real changes ranked by risk; the rest are groups
-/// a reviewer can accept without reading.
+/// Triage groups in list order. Reviewers read the first three file by file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Group {
@@ -109,9 +107,26 @@ impl Group {
         Group::Ignored,
     ];
 
-    /// Must, Review and Skim: files a reviewer reads.
+    /// Triage name for [Self::is_real].
+    pub fn is_change(self) -> bool {
+        self.is_real()
+    }
+
+    /// Whether the reviewer reads each file in this group individually.
     pub fn is_real(&self) -> bool {
         matches!(self, Group::Must | Group::Review | Group::Skim)
+    }
+
+    /// Return the file tree filter tag. Several groups can share a tag.
+    pub fn tag(self) -> FileTag {
+        match self {
+            Group::Must => FileTag::MustReview,
+            Group::Review | Group::Tests | Group::Huge => FileTag::Review,
+            Group::Skim | Group::Moves | Group::Binary => FileTag::Skim,
+            Group::FormattingOnly => FileTag::FormattingOnly,
+            Group::Generated | Group::Lockfile => FileTag::Generated,
+            Group::Ignored => FileTag::Ignored,
+        }
     }
 
     pub fn from_risk(r: Option<RiskLevel>) -> Group {
@@ -151,8 +166,7 @@ impl Group {
     }
 }
 
-/// Why a file is in its group. `trusted` reasons come from a rule over the diff itself
-/// (`-w` empty, a path rule); untrusted ones are heuristics or the agent's word.
+/// A trusted reason comes from a diff or path rule. Other reasons are heuristics or agent ratings.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reason {

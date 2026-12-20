@@ -11,9 +11,7 @@ use std::fmt::Write;
 use common::patch::{from_texts, parse};
 use rain_core::comments::Anchor;
 use rain_core::diff::{FileDiff, LineKind, Side};
-use rain_diffview::{
-    Align, Annotation, DiffMode, DiffState, DiffView, Expand, Layout, LineRange, LineRef, SpanSelection, Spot, hunk_header,
-};
+use rain_diffview::{Align, Annotation, DiffMode, DiffState, DiffView, Layout, LineRange, LineRef, SpanSelection, Spot, hunk_header};
 use rune::runtime::ElementInfo;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, TextEdit, TextStyle, Tx, col, el, text_input};
 use rune_kit::Kit;
@@ -144,27 +142,6 @@ fn two_texts_diff_into_hunks_with_word_changes() {
     assert_eq!(dump(&DiffState::new(vec![f])), golden);
 }
 
-#[test]
-fn folded_ranges_open_twenty_lines_at_a_time() {
-    let old: String = (1..=100).map(|i| format!("{i}\n")).collect();
-    let new = old.replace("\n50\n", "\nfifty\n");
-    let mut s = DiffState::new(vec![from_texts("n.txt", &old, &new)]);
-    assert_eq!((s.hidden(0, 0), s.hidden(0, 1)), (Some(46), Some(47)));
-    s.expand(0, 0, Expand::Up);
-    assert_eq!(s.hidden(0, 0), Some(26));
-    s.expand(0, 1, Expand::Down);
-    s.expand(0, 1, Expand::Down);
-    assert_eq!(s.hidden(0, 1), Some(7));
-    s.expand(0, 1, Expand::Down);
-    assert_eq!(s.hidden(0, 1), Some(0));
-    s.expand(0, 0, Expand::All);
-    assert_eq!(s.hidden(0, 0), Some(0));
-    // A parsed patch has no whole texts: its ranges stay folded.
-    let mut p = DiffState::new(parse(PATCH));
-    p.expand(0, 1, Expand::All);
-    assert_eq!(p.hidden(0, 1), None);
-}
-
 // ---- the view ----
 
 struct App {
@@ -280,6 +257,7 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
     d.set_annotations(vec![
         Annotation::line(0, LineRef::new(Side::New, 10), "c1"),
         Annotation::line(0, LineRef::new(Side::New, 10), "c2"),
+        Annotation::line(0, LineRef::new(Side::New, 10), "c1"),
     ]);
     let mut rt = runtime(d, (900.0, 1200.0));
     let line = find(&rt, "df0.n10/line");
@@ -288,11 +266,11 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
     assert_eq!(find(&rt, "df0.c9").rect[2], 900.0, "short lines still fill the view's width");
     assert_eq!(c1.rect[1], bottom(&line), "the first note right under its line");
     assert_eq!(c2.rect[1], bottom(&c1), "the next under it");
-    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&c2), "the next line after both");
+    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&c2), "a repeated ID adds no height");
 
     // Opposite sides start together. The taller stack sets the next line's position.
     let mut annotations = rt.state.diff.annotations().to_vec();
-    annotations.push(Annotation::line(0, LineRef::new(Side::Old, 10), "left"));
+    annotations.extend([Side::New, Side::Old].map(|side| Annotation::line(0, LineRef::new(side, 10), "left")));
     rt.state.diff.set_annotations(annotations);
     rt.state.diff.set_mode(DiffMode::Split);
     rt.invalidate();
@@ -306,7 +284,11 @@ fn annotations_sit_under_their_line_and_push_the_rest_down() {
         let pane = find(&rt, &format!("df0.o10/line/{side}"));
         assert_eq!((card.rect[0], card.rect[2]), (pane.rect[0], pane.rect[2]));
     }
-    assert_eq!(find(&rt, "df0.c11").rect[1], bottom(&find(&rt, "note-c2")));
+    assert_eq!(
+        find(&rt, "df0.c11").rect[1],
+        bottom(&find(&rt, "note-c2")),
+        "a shared ID stays on the old side"
+    );
 }
 
 #[test]

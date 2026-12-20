@@ -154,7 +154,7 @@ impl Parser {
         let Some(c) = self.cur.as_mut() else { return };
         if l.starts_with("@@ ") {
             self.in_header = false;
-            if let Some((os, oc, ns, nc, section)) = hunk_header(l) {
+            if let Some(([os, oc, ns, nc], section)) = hunk_header(l) {
                 c.b.push_hunk(os, oc, ns, nc, section);
                 self.hunk = Some(HunkState {
                     first_line: c.b.file_mut().lines.len() as u32,
@@ -430,7 +430,8 @@ fn path_of(s: &str) -> Option<String> {
     Some(strip_prefix(s))
 }
 
-fn hunk_header(l: &str) -> Option<(u32, u32, u32, u32, &str)> {
+/// Returns `[old_start, old_count, new_start, new_count]` and the optional section text.
+pub(crate) fn hunk_header(l: &str) -> Option<([u32; 4], &str)> {
     let rest = l.strip_prefix("@@ -")?;
     let (ranges, section) = rest.split_once(" @@")?;
     let (old, new) = ranges.split_once(" +")?;
@@ -441,7 +442,7 @@ fn hunk_header(l: &str) -> Option<(u32, u32, u32, u32, &str)> {
         }
     };
     let ((os, oc), (ns, nc)) = (range(old)?, range(new)?);
-    Some((os, oc, ns, nc, section.trim()))
+    Some(([os, oc, ns, nc], section.trim()))
 }
 
 #[cfg(test)]
@@ -482,7 +483,10 @@ mod tests {
 
     #[test]
     fn hunk_header_defaults_counts_to_one() {
-        assert_eq!(hunk_header("@@ -3 +4 @@ fn x()"), Some((3, 1, 4, 1, "fn x()")));
+        assert_eq!(hunk_header("@@ -3 +4 @@ fn x()"), Some(([3, 1, 4, 1], "fn x()")));
+        assert_eq!(hunk_header("@@ -0,0 +1,3 @@"), Some(([0, 0, 1, 3], "")));
+        assert_eq!(hunk_header("@@ -4 +4,0 @@"), Some(([4, 1, 4, 0], "")));
+        assert_eq!(hunk_header("@@ -3 +4"), None);
         assert_eq!(hunk_header("@@ malformed @@"), None);
     }
 }

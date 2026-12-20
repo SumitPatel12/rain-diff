@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 
 use rain_core::command::Command;
 use rain_core::keymap::{Chord, ChordKey};
-use rain_core::overview::{GraphFileRef, GraphLens, OverviewDiagrams};
+use rain_core::overview::{GraphLens, GraphRevision, OverviewDiagrams};
+use rain_core::{Side, TargetKind};
 use rain_diagram::{DiagramEvent, ItemId, Layout, NodeMark, Zoom};
 use rain_diffview::LineRef;
 use rain_lab::{Lab, Tick, motion::FRAME};
 use rune::Tx;
 
 use super::App;
-use super::comments::revision_side;
 use super::layout::Overlay;
 
 pub struct DiagramPage {
@@ -268,46 +268,53 @@ impl App {
         self.diagram.selected.take().is_some()
     }
 
-    /// Viewed share and open threads per graph node, from the files each node cites.
+    /// Each node's share of viewed files and count of open or addressed discussions.
     pub fn map_marks(&self) -> BTreeMap<String, NodeMark> {
         let Some(l) = &self.overview else { return BTreeMap::new() };
-        l.document
+        let mut marks: BTreeMap<_, _> = l
+            .document
             .graph
             .nodes
             .iter()
             .map(|n| {
-                let files: Vec<usize> = n.files.iter().filter_map(|f| self.index_of(&f.path)).collect();
-                let viewed = if files.is_empty() {
-                    0.0
-                } else {
-                    files.iter().filter(|&&g| self.is_viewed(g)).count() as f32 / files.len() as f32
-                };
-                let threads = self.node_threads(&n.id).len();
-                (n.id.clone(), NodeMark { viewed, threads })
+                let files = n.files.iter().filter_map(|f| self.index_of(&f.path));
+                let (viewed, total) = files.fold((0, 0usize), |(v, count), file| (v + usize::from(self.is_viewed(file)), count + 1));
+                let viewed = if total == 0 { 0.0 } else { viewed as f32 / total as f32 };
+                (n.id.clone(), NodeMark { viewed, threads: 0 })
             })
-            .collect()
+            .collect();
+        for (_, target) in self.artifact_threads(TargetKind::Node) {
+            if let Some(mark) = target.node.as_ref().and_then(|id| marks.get_mut(id)) {
+                mark.threads += 1;
+            }
+        }
+        marks
     }
 
-    /// The file references of a pressed item.
-    fn refs_of(&self, e: &DiagramEvent) -> Vec<GraphFileRef> {
-        let Some(l) = &self.overview else { return Vec::new() };
-        let g = &l.document.graph;
-        let tables = g.data_model.as_ref().map(|m| m.tables.as_slice()).unwrap_or_default();
-        match e {
-            DiagramEvent::Node(id) => g.nodes.iter().find(|n| &n.id == id).map(|n| n.files.clone()),
-            DiagramEvent::Edge(id) => g.edges.iter().find(|x| &x.id == id).map(|x| x.files.clone()),
-            DiagramEvent::Message { flow, id } => g
-                .flows
-                .iter()
-                .find(|f| &f.id == flow)
-                .and_then(|f| f.messages.iter().find(|m| &m.id == id))
-                .map(|m| m.files.clone()),
-            DiagramEvent::Table(t) | DiagramEvent::Column { table: t, .. } | DiagramEvent::Index { table: t, .. } => {
-                tables.iter().find(|x| &x.id == t).map(|x| x.files.clone())
+    /// The first cited file in this diff, with its starting line when supplied.
+    fn diagram_target(&self, e: &DiagramEvent) -> Option<(usize, Option<LineRef>)> {
+        let graph = &self.overview.as_ref()?.document.graph;
+        let files = match e {
+            DiagramEvent::Node(id) => &graph.nodes.iter().find(|n| &n.id == id)?.files,
+            DiagramEvent::Edge(id) => &graph.edges.iter().find(|edge| &edge.id == id)?.files,
+            DiagramEvent::Message { flow, id } => {
+                let flow = graph.flows.iter().find(|f| &f.id == flow)?;
+                &flow.messages.iter().find(|m| &m.id == id)?.files
             }
-            _ => None,
-        }
-        .unwrap_or_default()
+            DiagramEvent::Table(t) | DiagramEvent::Column { table: t, .. } | DiagramEvent::Index { table: t, .. } => {
+                &graph.data_model.as_ref()?.tables.iter().find(|table| &table.id == t)?.files
+            }
+            _ => return None,
+        };
+        files.iter().find_map(|r| {
+            let file = self.index_of(&r.path)?;
+            let side = if r.revision == Some(GraphRevision::Base) {
+                Side::Old
+            } else {
+                Side::New
+            };
+            Some((file, r.start_line.map(|n| LineRef::new(side, n))))
+        })
     }
 
     /// A hover only lights; pressing a node selects it for the side pane and `c`/`?` (pressing
@@ -336,18 +343,15 @@ impl App {
     }
 
     fn open_refs(&mut self, e: &DiagramEvent, tx: &mut Tx) {
-        let refs = self.refs_of(e);
-        let target = refs.iter().find_map(|r| self.index_of(&r.path).map(|g| (g, r.clone())));
-        match target {
-            Some((file, r)) => {
-                self.close_overlay(Overlay::Map);
-                match r.start_line {
-                    Some(n) => self.goto_line(file, LineRef::new(revision_side(r.revision), n), tx),
-                    None => self.goto_file(file, tx),
-                }
-                self.status = format!("From the diagram: {}", self.keys[file]);
-            }
-            None => self.status = format!("{e:?} cites no file in this diff"),
+        let Some((file, line)) = self.diagram_target(e) else {
+            self.status = format!("{e:?} cites no file in this diff");
+            return;
+        };
+        self.close_overlay(Overlay::Map);
+        match line {
+            Some(at) => self.goto_line(file, at, tx),
+            None => self.goto_file(file, tx),
         }
+        self.status = format!("From the diagram: {}", self.keys[file]);
     }
 }

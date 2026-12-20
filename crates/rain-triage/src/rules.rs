@@ -27,9 +27,9 @@ fn ext(name: &str) -> &str {
 }
 
 fn segments(path: &str) -> impl Iterator<Item = &str> {
-    let mut parts: Vec<&str> = path.split('/').collect();
-    parts.pop();
-    parts.into_iter()
+    let mut parts = path.split('/');
+    parts.next_back();
+    parts
 }
 
 pub fn lockfile(path: &str) -> bool {
@@ -194,13 +194,9 @@ pub fn test_off(line: &str) -> Option<&'static str> {
     })
 }
 
-fn fixture(path: &str) -> bool {
-    path.starts_with("fixtures/") || path.contains("/fixtures/")
-}
-
 /// [`test_off`] for a file: Rust only turns tests off with `#[ignore`; fixtures never do.
 pub fn test_off_in(path: &str, line: &str) -> Option<&'static str> {
-    if fixture(path) {
+    if path.starts_with("fixtures/") || path.contains("/fixtures/") {
         return None;
     }
     test_off(line).filter(|m| !path.ends_with(".rs") || *m == "#[ignore")
@@ -214,6 +210,9 @@ mod tests {
     fn tests_and_their_subjects() {
         let cases = [
             ("app/src/app/voucher1/services/voucher1.service.spec.ts", Some("voucher1.service")),
+            ("tests", None),
+            ("src/tests", None),
+            ("tests/unit/a.rs", Some("a")),
             ("src/a.test.js", Some("a")),
             ("pkg/x_test.go", Some("x")),
             ("app/test_y.py", Some("y")),

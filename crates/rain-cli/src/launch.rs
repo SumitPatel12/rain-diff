@@ -11,7 +11,7 @@ use rain_comments::store::sanitize;
 use rain_comments::{SessionFile, from_difit_json, import};
 use rain_core::overview::Issue;
 use rain_core::{Launch, RepoLaunch, Session, Shared};
-use rain_server::{ServerOptions, set_overview, start_with};
+use rain_server::{ServerOptions, set_overview, start_initialized};
 
 use crate::args::OpenArgs;
 use crate::passthrough::RuneArgs;
@@ -63,29 +63,62 @@ fn canonical(path: &Path) -> String {
     }
 }
 
-/// `<repo folder>-<branch>` (or `-<target>` when the target names a revision other than HEAD), so
-/// two repos, or two stories in one repo, never share a session file by accident. What else picks
-/// the diff follows, so a different diff never reuses a window: `-uncommitted`, `-working` or
-/// `-staged` for those targets, then a stable hash of the checkout paths, revisions,
-/// `--merge-base` and `--include-untracked`. Whitespace and context only change how the same
-/// diff is shown, so they stay out of the name.
+/// Names the session after the repository folder and the branch or target revision so
+/// reviews in different checkouts have distinct names. Working tree and index targets add a
+/// suffix. A stable hash covers checkout paths, revisions, `--merge-base` and `--include-untracked`.
+/// Whitespace and context settings only affect presentation and share the same review.
 pub fn default_session(o: &OpenArgs, dirs: &[PathBuf], target: &str, base: &str) -> String {
-    if let Some(f) = o.fixture.as_deref() {
+    session_name(o, dirs, target, base, None)
+}
+
+// Check the legacy name only for launches with no saved session under the current name.
+fn session_name(o: &OpenArgs, dirs: &[PathBuf], target: &str, base: &str, data_dir: Option<&Path>) -> String {
+    let dir = dirs.first().map_or(Path::new("."), PathBuf::as_path);
+    let label = if o.fixture.is_some() {
+        String::new()
+    } else {
+        revision_label(dir, target)
+    };
+    let new = if let Some(f) = o.fixture.as_deref() {
         let path = canonical(f);
         let stem = Path::new(&path)
             .file_stem()
             .map_or_else(|| "fixture".into(), |s| s.to_string_lossy().into_owned());
-        return sanitize(&format!("fixture-{stem}-{:016x}", fnv1a(path.as_bytes())));
+        sanitize(&format!("fixture-{stem}-{:016x}", fnv1a(path.as_bytes())))
+    } else {
+        let paths: Vec<String> = dirs.iter().map(|d| canonical(d)).collect();
+        let folder = paths
+            .first()
+            .and_then(|p| Path::new(p).file_name())
+            .map_or_else(|| "rain".into(), |n| n.to_string_lossy().into_owned());
+        sanitize(&format!("{folder}-{label}-{:016x}", identity(o, target, base, &paths)))
+    };
+    let Some(data_dir) = data_dir else { return new };
+    let sessions = data_dir.join("sessions");
+    if SessionFile::path_in(&sessions, &new).exists() {
+        return new;
     }
-    let dir = dirs.first().map_or(Path::new("."), PathBuf::as_path);
-    let paths: Vec<String> = dirs.iter().map(|d| canonical(d)).collect();
-    let folder = paths
-        .first()
-        .and_then(|p| Path::new(p).file_name())
-        .map_or_else(|| "rain".into(), |n| n.to_string_lossy().into_owned());
-    let mut id = format!("{folder}-{}", revision_label(dir, target));
-    id.push_str(&format!("-{:016x}", identity(o, target, base, &paths)));
-    sanitize(&id)
+    let old = if let Some(f) = o.fixture.as_deref() {
+        let stem = f.file_stem().map_or_else(|| "fixture".into(), |s| s.to_string_lossy().into_owned());
+        sanitize(&format!("fixture-{stem}"))
+    } else {
+        let folder = folder_name(dir).unwrap_or_else(|| "rain".into());
+        let mut id = format!("{folder}-{label}");
+        if base != default_base(target) || o.merge_base || o.include_untracked || dirs.len() != 1 {
+            let mut spec = format!("{base}\0{}\0{}", o.merge_base, o.include_untracked);
+            for d in &dirs[1..] {
+                spec.push('\0');
+                spec.push_str(&absolute(d).to_string_lossy());
+            }
+            id.push_str(&format!("-{:08x}", fnv1a(spec.as_bytes()) as u32));
+        }
+        sanitize(&id)
+    };
+    if SessionFile::path_in(&sessions, &old).exists() && opened_here(data_dir, &old, o, dirs) {
+        old
+    } else {
+        new
+    }
 }
 
 /// `<branch or target>`, then `-uncommitted`, `-working` or `-staged` for those targets.
@@ -114,40 +147,6 @@ fn identity(o: &OpenArgs, target: &str, base: &str, paths: &[String]) -> u64 {
         spec.push_str(p);
     }
     fnv1a(spec.as_bytes())
-}
-
-/// The automatic name before it carried the checkout hash.
-fn legacy_default_session(o: &OpenArgs, dirs: &[PathBuf], target: &str, base: &str) -> String {
-    if let Some(f) = o.fixture.as_deref() {
-        let stem = f.file_stem().map_or_else(|| "fixture".into(), |s| s.to_string_lossy().into_owned());
-        return sanitize(&format!("fixture-{stem}"));
-    }
-    let dir = dirs.first().map_or(Path::new("."), PathBuf::as_path);
-    let folder = folder_name(dir).unwrap_or_else(|| "rain".into());
-    let mut id = format!("{folder}-{}", revision_label(dir, target));
-    let plain = base == default_base(target) && !o.merge_base && !o.include_untracked && dirs.len() == 1;
-    if !plain {
-        let mut spec = format!("{base}\0{}\0{}", o.merge_base, o.include_untracked);
-        for d in &dirs[1..] {
-            spec.push('\0');
-            spec.push_str(&absolute(d).to_string_lossy());
-        }
-        id.push_str(&format!("-{:08x}", fnv1a(spec.as_bytes()) as u32));
-    }
-    sanitize(&id)
-}
-
-/// The session a launch without `--session` uses: [`default_session`], or the older name when
-/// only that one is saved and it was last opened on this checkout, so an upgrade keeps its review.
-fn automatic_session(o: &OpenArgs, dirs: &[PathBuf], target: &str, base: &str, data_dir: &Path) -> String {
-    let new = default_session(o, dirs, target, base);
-    let old = legacy_default_session(o, dirs, target, base);
-    let saved = |id: &str| SessionFile::path_in(&data_dir.join("sessions"), id).exists();
-    if !saved(&new) && saved(&old) && opened_here(data_dir, &old, o, dirs) {
-        old
-    } else {
-        new
-    }
 }
 
 /// Whether `session`'s launch record names this fixture or these checkouts. A session with no
@@ -196,7 +195,7 @@ fn build_launch_in(o: &OpenArgs, data_dir: &Path) -> Launch {
     let session = o
         .session
         .clone()
-        .unwrap_or_else(|| automatic_session(o, &dirs, &target, &base, data_dir));
+        .unwrap_or_else(|| session_name(o, &dirs, &target, &base, Some(data_dir)));
     Launch {
         session,
         repos,
@@ -272,35 +271,28 @@ fn log_path(session: &str) -> PathBuf {
 /// The window form: `--last` picks the session, a window already serving it is reused,
 /// `--background` starts a detached copy, else the window opens here.
 pub fn open_or_reuse(o: OpenArgs, rune: &RuneArgs, args: &[String]) -> i32 {
-    let o = if o.last {
-        match crate::sessions::last_open(&o, &rain_comments::store::data_dir()) {
-            Ok(o) => o,
-            Err(e) => {
-                eprintln!("Error: {e}");
-                return 1;
-            }
-        }
+    let options = if o.last {
+        crate::sessions::last_open(&o, &rain_comments::store::data_dir())
     } else {
-        o
+        Ok(o)
     };
-    let o = match crate::github::resolve(o) {
+    let o = match options.and_then(crate::github::resolve) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("Error: {e}");
             return 1;
         }
     };
-    if !rune.headless {
-        let session = build_launch(&o).session;
-        if let Ok(lock) = crate::sessions::live_lock(&SessionFile::dir(), &session) {
-            return reuse(&o, &session, &lock);
-        }
+    let launch = build_launch(&o);
+    if !rune.headless
+        && let Ok(lock) = crate::sessions::live_lock(&SessionFile::dir(), &launch.session)
+    {
+        return reuse(&o, &launch.session, &lock);
     }
     if o.background && !background::is_child() {
-        let session = build_launch(&o).session;
-        return background::spawn(args, |port| brief_hint(port, &session));
+        return background::spawn(args, |port| brief_hint(port, &launch.session));
     }
-    open(o, rune)
+    run_window(&o, rune, launch)
 }
 
 /// [`background::brief_hint`] when the window on `port` holds no brief.
@@ -351,9 +343,14 @@ fn reuse_calls(o: &OpenArgs) -> Vec<Vec<String>> {
     calls
 }
 
+/// Opens a new window directly, skipping session reuse and background dispatch.
 pub fn open(o: OpenArgs, rune: &RuneArgs) -> i32 {
+    run_window(&o, rune, build_launch(&o))
+}
+
+fn run_window(o: &OpenArgs, rune: &RuneArgs, launch: Launch) -> i32 {
     exit_log::install_panic_hook(exit_log::write);
-    match open_window(&o, rune) {
+    match open_window(o, rune, launch) {
         Ok(()) => 0,
         Err(msg) => {
             eprintln!("Error: {msg}");
@@ -372,29 +369,22 @@ fn load_saved(file: &Path, clean: bool) -> Result<(Session, bool), String> {
 
 /// For the window that owns the session: moves the unreadable file out of the way of the next
 /// save, and says what happened.
-fn set_unreadable_aside(file: &Path) -> String {
-    let kept = SessionFile::set_aside(file)
-        .inspect_err(|e| eprintln!("Rain: {} could not be moved aside: {e}", file.display()))
-        .ok();
-    let notice = SessionFile::backup_notice(file, kept.as_deref());
+fn set_unreadable_aside(file: &Path) -> Result<String, String> {
+    let kept = SessionFile::set_aside(file).map_err(|e| format!("cannot recover {}: {e}", file.display()))?;
+    let notice = SessionFile::backup_notice(file, Some(&kept));
     eprintln!("Rain: {notice}");
-    notice
+    Ok(notice)
 }
 
-fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
-    let launch = build_launch(o);
+fn open_window(o: &OpenArgs, rune: &RuneArgs, launch: Launch) -> Result<(), String> {
     let file = SessionFile::path(&launch.session);
     // Headless runs (snaps, scripts) read the saved session but never write it or serve routes.
     let live = !rune.headless;
     if live {
         rain_app::warm_gpu();
     }
-    let (saved, from_backup) = load_saved(&file, launch.clean)?;
-    let mut session_notice = from_backup.then(|| SessionFile::backup_notice(&file, None));
-    let loaded_version = saved.version;
-    let session = prepare_session(o, &launch, saved)?;
-    let changed = launch.clean || session.version != loaded_version;
-    let shared = Arc::new(Shared::new(session));
+    let shared = Arc::new(Shared::default());
+    let mut session_notice = None;
     // A snapshot, so it can't land after a save of a request that came in first.
     let save = || {
         let snap = SessionFile::snapshot(&file, &shared.lock());
@@ -402,25 +392,34 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
             eprintln!("Rain: saving {} failed: {e}", file.display());
         }
     };
+    let mut initialize = |read_only: bool| -> Result<(), String> {
+        let (saved, from_backup) = load_saved(&file, launch.clean)?;
+        let loaded_version = saved.version;
+        let session = prepare_session(o, &launch, saved)?;
+        let changed = launch.clean || session.version != loaded_version;
+        if from_backup {
+            session_notice = Some(if read_only {
+                SessionFile::backup_notice(&file, None)
+            } else {
+                set_unreadable_aside(&file)?
+            });
+        }
+        *shared.lock() = session;
+        if !read_only && changed {
+            save();
+        }
+        Ok(())
+    };
     let server = if live {
         let opts = ServerOptions {
             preferred: launch.port,
             session_file: Some(file.clone()),
             repo_folder: self_folder(&launch),
         };
-        let handle = start_with(shared.clone(), opts).map_err(|e| format!("cannot start the comment server: {e}"))?;
-        if handle.read_only {
-            // The server has already said why the lock could not be taken.
-            if !background::is_child() && handle.lock_error.is_none() {
-                eprintln!("{}", background::READ_ONLY_WARNING);
-            }
-        } else {
-            if from_backup {
-                session_notice = Some(set_unreadable_aside(&file));
-            }
-            if changed || from_backup {
-                save();
-            }
+        let handle = start_initialized(shared.clone(), opts, |ro| initialize(ro).map_err(std::io::Error::other))
+            .map_err(|e| format!("cannot start the comment server: {e}"))?;
+        if handle.read_only && !background::is_child() && handle.lock_error.is_none() {
+            eprintln!("{}", background::READ_ONLY_WARNING);
         }
         crate::sessions::write_record(&rain_comments::store::data_dir(), &launch);
         let line = background::handshake_line(handle.port, &handle.url, std::process::id());
@@ -433,6 +432,7 @@ fn open_window(o: &OpenArgs, rune: &RuneArgs) -> Result<(), String> {
         exit_log::record(&format!("started: session {}, port {}", launch.session, handle.port));
         Some(handle)
     } else {
+        initialize(true)?;
         None
     };
     // The session already holds the start-up comments; the app re-applying them would duplicate
@@ -540,7 +540,7 @@ mod tests {
         );
         assert!(file.exists(), "a window that may be read-only moves nothing");
 
-        let notice = set_unreadable_aside(&file);
+        let notice = set_unreadable_aside(&file).unwrap();
         assert_eq!(
             notice,
             "s.json was unreadable: opened the save before it; the unreadable file is kept as s.json.corrupt"

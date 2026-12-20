@@ -43,6 +43,13 @@ pub(crate) fn sr(k: &Kit) -> (Surfaces, Roles) {
     (surfaces_of(k), roles_of(k))
 }
 
+/// `CHANGES` as `Changes`, `WAITING ON YOU` as `Waiting on you`.
+pub(super) fn sentence(title: &str) -> String {
+    let lower = title.to_lowercase();
+    let mut c = lower.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
 /// A key cap: `Space`, `]`, `i` (11/16 faint on the well, hairline ring).
 pub(crate) fn kbd(t: impl Into<String>, k: &Kit) -> El {
     let s = surfaces_of(k);
@@ -96,6 +103,14 @@ pub(crate) fn matched(label: impl rune::IntoTextStr, marks: &[Range<usize>], k: 
             .iter()
             .map(|r| TextHighlight::new(r.clone(), Color::TRANSPARENT).color(ink).pad(0.0)),
     )
+}
+
+pub(super) fn hairline_bottom(color: Color) -> El {
+    el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(color).a11y_hidden()
+}
+
+pub(super) fn hairline_top(color: Color) -> El {
+    el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(1.0).fill(color).a11y_hidden()
 }
 
 /// A 1 × 16 point divider between toolbar groups.

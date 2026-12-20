@@ -66,11 +66,6 @@ pub(crate) fn ignored_message(ignored: &[String]) -> String {
     }
 }
 
-/// The commands the screen lists, in the palette's order.
-pub fn listed() -> impl Iterator<Item = Command> {
-    Command::ALL.into_iter()
-}
-
 impl ShortcutsState {
     fn rebuild(&mut self) {
         if self.defaults.profile() != self.profile {
@@ -90,7 +85,8 @@ impl ShortcutsState {
         {
             return found.clone();
         }
-        let found: Vec<Command> = listed()
+        let found: Vec<Command> = Command::ALL
+            .into_iter()
             .filter(|c| {
                 q.is_empty()
                     || c.label().to_lowercase().contains(&q)

@@ -65,6 +65,15 @@ fn the_overview_shows_every_section_under_headings_and_b_switches_to_the_changes
     ] {
         assert!(headings.iter().any(|x| x == h), "{h} in {headings:?}");
     }
+    for (id, label) in [
+        ("intent", "Intent"),
+        ("how.1", "1. The API records a voucher"),
+        ("inv.1", "Invariant 1"),
+        ("not-covered", "Not covered"),
+    ] {
+        assert_eq!(live_el(&rt, &format!("brief-sec-{id}")).unwrap().label.as_deref(), Some(label));
+    }
+    assert!(live_el(&rt, "cites-not-covered").is_none());
     typed(&mut rt, "o");
     assert_eq!(rt.state.reader_tab(), ReaderTab::Changes);
     assert!(rt.find("brief-sec-how.2").is_none());
@@ -95,6 +104,33 @@ fn facts_come_from_triage_and_count_the_uncited() {
     assert_eq!(
         installed["phantomPaths"][0], "server/src/Services/Missing.cs",
         "GET /api/brief reads the same check"
+    );
+}
+
+#[test]
+fn a_fixture_uses_the_latest_session_targets_for_both_brief_checks() {
+    let mut a = app(story(), true);
+    let mut brief = story_brief();
+    brief.written_against.push(rain_core::brief::RepoSha {
+        repo: "server".into(),
+        sha: "abc1234".into(),
+    });
+    let data = crate::load::load(&a.launch, &a.shared, &|_| {}).unwrap();
+    a.mutate(|s| {
+        s.repos.push(rain_core::SessionRepo {
+            id: "server".into(),
+            target: "fed4321".into(),
+            ..Default::default()
+        });
+        s.brief = Some(brief);
+        s.bump_brief();
+    });
+    a.install(data);
+    let check = a.brief_check().unwrap();
+    assert_eq!(check.stale[0].loaded, "fed4321");
+    assert_eq!(
+        a.shared.brief_check(a.brief_doc().unwrap()),
+        serde_json::to_value(check.as_ref()).unwrap()
     );
 }
 
@@ -293,13 +329,19 @@ fn map_nodes_take_comments_and_show_viewed_shares() {
     let t = rt.state.shared.lock().threads.last().cloned().unwrap();
     assert_eq!(t.file_path, "@map");
     assert_eq!(t.target.as_ref().unwrap().kind, TargetKind::Node);
-    assert_eq!(rt.state.map_marks()["voucher-service"].threads, 1);
-    assert_eq!(rt.state.map_marks()["voucher-service"].viewed, 0.0);
+    let marks = rt.state.map_marks();
+    assert_eq!(marks["voucher-service"].threads, 1);
+    assert_eq!(marks["voucher-service"].viewed, 0.0);
     let g = rt.state.index_of("server/src/Services/VoucherService.cs").unwrap();
     rt.update(|s, _| s.set_viewed(g, true));
     settle(&mut rt);
     assert_eq!(rt.state.map_marks()["voucher-service"].viewed, 1.0);
     assert!(rt.find("mark:voucher-service#2").is_some(), "tint, bar and badge are drawn");
+
+    for (state, count) in [(rain_core::ThreadState::Addressed, 1), (rain_core::ThreadState::Resolved, 0)] {
+        rt.state.mirror.threads.last_mut().unwrap().state = state;
+        assert_eq!(rt.state.map_marks()["voucher-service"].threads, count);
+    }
 }
 
 #[test]
@@ -415,11 +457,23 @@ fn the_brief_and_map_scenes_seed_what_they_show() {
 
 #[test]
 fn tour_steps_follow_the_brief() {
-    let rt = with_brief(false);
+    let mut rt = with_brief(false);
     let steps = rt.state.tour_steps();
     assert_eq!(steps.len(), 6, "one per how[] cite without a tour");
+    assert_eq!(live_el(&rt, "brief-tour").unwrap().label.as_deref(), Some("Start tour, 6 steps"));
     assert_eq!(steps[0].key.as_deref(), Some("server/src/Api/VouchersController.cs"));
     assert_eq!(steps[5].key, None, "a cite to no diff file");
+    rt.update(|s, tx| {
+        s.start_tour(tx);
+        s.tour_goto(5, tx);
+    });
+    settle(&mut rt);
+    let last = rt.state.tour_current().unwrap();
+    assert_eq!(last.title, steps[5].step.title);
+    assert_eq!(last.cite.path, "server/src/Services/Missing.cs");
+    assert!(last.at.is_none());
+    assert!(rt.find("tour-cite-missing").is_some());
+    assert!(rt.state.active().spotlight().is_none());
 }
 
 fn brief_asks(rt: &Runtime<App>) -> Vec<rain_core::Event> {

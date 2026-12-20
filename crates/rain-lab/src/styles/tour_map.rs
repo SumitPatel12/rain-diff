@@ -179,11 +179,6 @@ fn line_colour(ink: &DiagramStyle, i: usize) -> Color {
     ink.keys[[2, 1, 0, 3, 4][i % 5]]
 }
 
-/// A tier's name as its district shows it.
-fn district_name(tier: &str) -> String {
-    tier.to_owned()
-}
-
 /// The ways from `p` to `q` on the 45°/90° grid: straight, diagonal, straight with the
 /// straight split evenly, all at the start, or all at the end.
 fn octilinear(p: [f32; 2], q: [f32; 2]) -> Vec<Vec<[f32; 2]>> {
@@ -515,7 +510,7 @@ pub(crate) fn map(a: &Trace, ink: &DiagramStyle, size: [f32; 2], font: TextStyle
                 let bottom = (first_track + spread + 48.0).min(size[1] - pad / 2.0);
                 [a0, top, a1 - a0, bottom - top]
             };
-            let label = district_name(&l.0);
+            let label = l.0.clone();
             let label_at = if tall {
                 [rect[0] + rect[2] - label_w(&label, MICRO) - 12.0, rect[1] + 6.0]
             } else {
@@ -1371,7 +1366,7 @@ mod tests {
             let names: Vec<&str> = m.districts.iter().map(|d| d.label.as_str()).collect();
             assert_eq!(names, ["Frontend", "Backend", "Database"], "{size:?}");
             for s in &m.stations {
-                let layer = district_name(paint::tier(&a.entity(&s.id).unwrap().layer));
+                let layer = paint::tier(&a.entity(&s.id).unwrap().layer);
                 let d = m.districts.iter().find(|d| d.label == layer).unwrap();
                 assert!(within(s.at, d.rect), "{} in {layer} {size:?}", s.id);
             }

@@ -2,10 +2,10 @@
 //! Conversation with its waiting count.
 
 use rain_core::command::Command;
-use rune::{Cursor, El, Tx, el, row, text};
+use rune::{Cursor, El, Tx, row, text};
 
 use super::icons;
-use super::ui::{Activate, Ghost, vsep};
+use super::ui::{Activate, Ghost, hairline_bottom, vsep};
 use crate::app::{App, Overlay, ReaderTab};
 use crate::theme::{Look, TYPE, radius, space};
 
@@ -164,11 +164,5 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
     }
     r.child(vsep(k))
         .child(conv.build(k).on_activate_tx(run(Command::Conversation)))
-        .child(
-            el().key("reader-tool-line")
-                .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(1.0)
-                .fill(look.s.hairline)
-                .a11y_hidden(),
-        )
+        .child(hairline_bottom(look.s.hairline).key("reader-tool-line"))
 }

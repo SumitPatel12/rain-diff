@@ -148,25 +148,22 @@ fn drop_color(i: u32, at: f32) -> Color {
     if hash(i, 77) < green { brand::green() } else { brand::red() }
 }
 
-/// One cloud band `w` wide, `depth` deep from the top, its underside a row of scallops that
-/// billow slowly: a dark layer under a light one, as on the icon. Opaque, so nothing doubles.
-fn cloud_band(w: f32, depth: f32, t: f32, alpha: f32, billows: &RefCell<Vec<Live<[f32; 2]>>>) -> El {
-    let scallop = SCALLOP;
+/// Two opaque cloud layers billow above the rain.
+fn cloud_band(w: f32, t: f32, billows: &RefCell<Vec<Live<[f32; 2]>>>) -> El {
     let n = scallops(w);
     publish_billows(billows, w, t);
     let billows = billows.borrow();
-    let mut band = el().size(w, depth + scallop).a11y_hidden();
+    let mut band = el().size(w, DEPTH + SCALLOP).a11y_hidden();
     for (layer, drop, ink) in [(0u32, 14.0, brand::cloud_back()), (1, 0.0, brand::cloud_front())] {
-        let ink = ink.alpha(alpha);
-        band = band.child(el().size(w, depth + drop).fill(ink).absolute(0.0, 0.0));
+        band = band.child(el().size(w, DEPTH + drop).fill(ink).absolute(0.0, 0.0));
         for i in 0..n {
-            let d = scallop * (0.9 + 0.25 * hash(i, 11 + layer));
-            let x = i as f32 * scallop * 0.82 - scallop * 0.4 + layer as f32 * scallop * 0.35;
+            let d = SCALLOP * (0.9 + 0.25 * hash(i, 11 + layer));
+            let x = i as f32 * SCALLOP * 0.82 - SCALLOP * 0.4 + layer as f32 * SCALLOP * 0.35;
             band = band.child(
                 el().size(d, d)
                     .radius(d / 2.0)
                     .fill(ink)
-                    .absolute(x, depth + drop - d * 0.55)
+                    .absolute(x, DEPTH + drop - d * 0.55)
                     .live_offset(&billows[(layer * n + i) as usize]),
             );
         }
@@ -553,7 +550,7 @@ pub(super) fn flood(s: &App, look: &Look) -> Option<El> {
     }
 
     sky = sky.child(
-        cloud_band(w, DEPTH, t, 1.0, &m.billows)
+        cloud_band(w, t, &m.billows)
             .key("flood-cloud")
             .absolute(0.0, 0.0)
             .live_offset(&m.cloud),

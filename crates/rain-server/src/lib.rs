@@ -8,11 +8,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
-use rain_core::{Session, Shared};
+use rain_core::Shared;
 use serde::Serialize;
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
 
+mod mutation;
 mod routes;
 
 pub use routes::lock::{Lock, lock_path, pid_alive, read_lock, token_for_port};
@@ -104,6 +105,16 @@ pub fn start(shared: Arc<Shared>, preferred: Option<u16>) -> io::Result<ServerHa
 }
 
 pub fn start_with(shared: Arc<Shared>, opts: ServerOptions) -> io::Result<ServerHandle> {
+    start_initialized(shared, opts, |_| Ok(()))
+}
+
+/// Initialize the session before serving requests, passing `true` for a read-only window.
+/// Another owner or a lock failure makes the window read-only. Initialization errors release any acquired lock.
+pub fn start_initialized(
+    shared: Arc<Shared>,
+    opts: ServerOptions,
+    initialize: impl FnOnce(bool) -> io::Result<()>,
+) -> io::Result<ServerHandle> {
     let (servers, port) = bind(opts.preferred)?;
     let token = new_token();
     let mut lock = opts.session_file.as_deref().map(lock_path);
@@ -156,6 +167,7 @@ pub fn start_with(shared: Arc<Shared>, opts: ServerOptions) -> io::Result<Server
         servers,
         stopping: Arc::default(),
     };
+    initialize(running.read_only)?;
     let ctx = Arc::new(Ctx {
         port,
         shared,
@@ -402,27 +414,9 @@ impl Drop for Slot {
     }
 }
 
-impl Ctx {
-    /// Serialises the session for saving; call it under the session's lock and pass the result
-    /// to [`Ctx::write`] once the lock is let go, so the window never waits on the disk.
-    pub(crate) fn save(&self, s: &Session) -> Option<rain_comments::Snapshot> {
-        let path = self.session_file.as_ref()?;
-        rain_comments::SessionFile::snapshot(path, s)
-            .map_err(|e| eprintln!("Rain: saving {} failed: {e}", path.display()))
-            .ok()
-    }
-
-    pub(crate) fn write(&self, saved: Option<rain_comments::Snapshot>) {
-        if let (Some(snap), Some(path)) = (saved, &self.session_file)
-            && let Err(e) = snap.write()
-        {
-            eprintln!("Rain: saving {} failed: {e}", path.display());
-        }
-    }
-}
-
 /// One parsed request, as every route module sees it.
 pub(crate) struct Req<'a> {
+    operation: Option<mutation::Operation>,
     pub(crate) method: &'a Method,
     pub(crate) path: &'a str,
     pub(crate) query: &'a BTreeMap<String, String>,
@@ -522,6 +516,10 @@ fn handle(ctx: &Ctx, mut req: Request) {
         },
         _ => None,
     };
+    let operation = match mutation::Operation::parse(&req, body.as_deref().unwrap_or_default(), markdown, trusted) {
+        Ok(op) => op,
+        Err(reply) => return respond(req, reply),
+    };
     let serving = ctx.stopping.read().unwrap_or_else(|e| e.into_inner());
     if *serving {
         drop(serving);
@@ -537,6 +535,7 @@ fn handle(ctx: &Ctx, mut req: Request) {
     let reply = routes::route(
         ctx,
         &Req {
+            operation,
             method: req.method(),
             path,
             query: &query,

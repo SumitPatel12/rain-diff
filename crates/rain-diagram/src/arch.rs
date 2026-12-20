@@ -324,13 +324,15 @@ enum Face {
 
 #[derive(Clone, Copy, Debug)]
 enum X {
-    At(f32),
+    Start,
+    End,
     Corridor(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Y {
-    At(f32),
+    Start,
+    End,
     Band(usize),
 }
 
@@ -457,13 +459,13 @@ pub fn architecture(graph: &OverviewGraph, scoped: &Scoped, title: &str) -> Layo
 fn plan<'g>(edge: &'g GraphEdge, a: usize, b: usize, cards: &[Card], band_count: usize) -> Plan<'g> {
     let (ca, cb) = (&cards[a], &cards[b]);
     let band_under = |row: usize| Y::Band(row.min(band_count.saturating_sub(1)));
+    let corridor = |c| vec![(X::Corridor(c), Y::Start), (X::Corridor(c), Y::End)];
     if a == b {
-        let c = ca.lane + 1;
         return Plan {
             edge,
             from: (a, Face::Right),
             to: (b, Face::Right),
-            via: vec![(X::Corridor(c), Y::At(f32::NAN)), (X::Corridor(c), Y::At(f32::NAN))],
+            via: corridor(ca.lane + 1),
         };
     }
     if ca.lane == cb.lane {
@@ -488,7 +490,8 @@ fn plan<'g>(edge: &'g GraphEdge, a: usize, b: usize, cards: &[Card], band_count:
             let via = if same_x {
                 Vec::new()
             } else {
-                vec![(X::At(f32::NAN), band_under(ca.row)), (X::At(f32::NAN), band_under(ca.row))]
+                let band = band_under(ca.row);
+                vec![(X::Start, band), (X::End, band)]
             };
             return Plan {
                 edge,
@@ -497,12 +500,11 @@ fn plan<'g>(edge: &'g GraphEdge, a: usize, b: usize, cards: &[Card], band_count:
                 via,
             };
         }
-        let c = ca.lane + 1;
         return Plan {
             edge,
             from: (a, Face::Right),
             to: (b, Face::Right),
-            via: vec![(X::Corridor(c), Y::At(f32::NAN)), (X::Corridor(c), Y::At(f32::NAN))],
+            via: corridor(ca.lane + 1),
         };
     }
     let rightward = ca.lane < cb.lane;
@@ -518,7 +520,7 @@ fn plan<'g>(edge: &'g GraphEdge, a: usize, b: usize, cards: &[Card], band_count:
             edge,
             from: (a, fa),
             to: (b, fb),
-            via: vec![(X::Corridor(near_a), Y::At(f32::NAN)), (X::Corridor(near_a), Y::At(f32::NAN))],
+            via: corridor(near_a),
         };
     }
     let band = if cb.row > 0 { Y::Band(cb.row - 1) } else { band_under(cb.row) };
@@ -527,10 +529,10 @@ fn plan<'g>(edge: &'g GraphEdge, a: usize, b: usize, cards: &[Card], band_count:
         from: (a, fa),
         to: (b, fb),
         via: vec![
-            (X::Corridor(near_a), Y::At(f32::NAN)),
+            (X::Corridor(near_a), Y::Start),
             (X::Corridor(near_a), band),
             (X::Corridor(near_b), band),
-            (X::Corridor(near_b), Y::At(f32::NAN)),
+            (X::Corridor(near_b), Y::End),
         ],
     }
 }
@@ -616,30 +618,17 @@ fn route_all(layout: &mut Layout, plans: &[Plan], cards: &[Card], corridors: &[(
     for (i, p) in plans.iter().enumerate() {
         let (s, t) = (ports[&(i, true)], ports[&(i, false)]);
         let mut pts = vec![s];
-        let n = p.via.len();
-        for (k, (x, y)) in p.via.iter().enumerate() {
+        for (x, y) in &p.via {
             let prev = *pts.last().unwrap_or(&s);
             let x = match x {
                 X::Corridor(c) => cx.get(&(*c, i)).copied().unwrap_or(prev[0]),
-                X::At(v) if v.is_nan() => {
-                    if k + 1 == n {
-                        t[0]
-                    } else {
-                        prev[0]
-                    }
-                }
-                X::At(v) => *v,
+                X::Start => s[0],
+                X::End => t[0],
             };
             let y = match y {
                 Y::Band(b) => by.get(&(*b, i)).copied().unwrap_or(prev[1]),
-                Y::At(v) if v.is_nan() => {
-                    if k + 1 == n {
-                        t[1]
-                    } else {
-                        prev[1]
-                    }
-                }
-                Y::At(v) => *v,
+                Y::Start => s[1],
+                Y::End => t[1],
             };
             pts.push([x, y]);
         }
@@ -713,4 +702,34 @@ pub(crate) fn pill_on(points: &[[f32; 2]], label: &str) -> [f32; 4] {
         [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
     });
     [mid[0] - w / 2.0, mid[1] - h / 2.0, w, h]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corners_align_with_the_start_and_end_ports() {
+        let edge: GraphEdge = serde_json::from_str(r#"{"id":"ab","from":"a","to":"b","kind":"call","delta":"added"}"#).unwrap();
+        let route = |lane| {
+            let cards = [
+                Card {
+                    rect: [0.0, 0.0, 40.0, 20.0],
+                    lane: 0,
+                    row: 0,
+                },
+                Card {
+                    rect: [100.0, 60.0, 40.0, 20.0],
+                    lane,
+                    row: 1,
+                },
+            ];
+            let mut layout = Layout::new(GraphLens::Architecture, "");
+            let plans = [plan(&edge, 0, 1, &cards, 1)];
+            route_all(&mut layout, &plans, &cards, &[(0.0, 0.0), (40.0, 100.0)], &[(20.0, 60.0)]);
+            layout.routes.remove(0).points
+        };
+        assert_eq!(route(0), [[20.0, 20.0], [20.0, 40.0], [120.0, 40.0], [120.0, 60.0]]);
+        assert_eq!(route(1), [[40.0, 10.0], [70.0, 10.0], [70.0, 70.0], [100.0, 70.0]]);
+    }
 }

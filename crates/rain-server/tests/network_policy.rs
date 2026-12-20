@@ -221,6 +221,10 @@ const SOCKET_FILES: &[(&str, &str)] = &[
         "crates/rain-server/src/routes/lock.rs",
         "asks 127.0.0.1 whether the window in a lock file still answers",
     ),
+    (
+        "crates/rain-app/src/tests/ask.rs",
+        "replays agent schedules against an ephemeral loopback Rain server",
+    ),
     ("crates/rain-cli/src/client.rs", "calls a running window on localhost"),
     ("crates/rain-cli/src/sessions.rs", "its tests reserve a loopback port"),
     (
@@ -279,6 +283,12 @@ fn only_the_listed_files_touch_sockets_and_only_pictures_leave_loopback() {
         seen.push(rel);
     }
     assert_eq!(seen.len(), SOCKET_FILES.len(), "a SOCKET_FILES entry no longer applies: {seen:?}");
+
+    let schedules = std::fs::read_to_string(root.join("crates/rain-app/src/tests/ask.rs")).unwrap();
+    assert!(schedules.contains(".proxy(None)"));
+    assert!(schedules.contains("rain_server::start(a.shared.clone(), Some(0))"));
+    assert!(schedules.contains("server.url"));
+    assert!(!schedules.contains("https://") && !schedules.contains("http://"));
 
     let client = std::fs::read_to_string(root.join("crates/rain-cli/src/client.rs")).unwrap();
     assert!(client.contains(".proxy(None)"), "the client must not use a proxy");

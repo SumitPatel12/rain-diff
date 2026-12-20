@@ -12,7 +12,7 @@ use rain_comments::ui::suggestion_block;
 use rain_core::command::Command;
 use rain_core::comments::{BRIEF_PATH, MAP_PATH, NOTE_PATH_PREFIX, PR_PATH};
 use rain_core::{Anchor, Answer, AnswerStatus, Draft, Event, EventKind, Target, TargetKind, Thread, ThreadKind};
-use rain_diffview::{LineRange, LineRef, SpanSelection};
+use rain_diffview::{Annotation, LineRange, LineRef, SpanSelection};
 use rune::Tx;
 use serde_json::{Value, json};
 
@@ -39,8 +39,8 @@ pub struct ComposerUi {
     pub(crate) height: Option<f32>,
     /// Open on an artifact rather than a line.
     pub artifact: Option<ArtifactComposer>,
-    /// The new inline thread that took the editor's place under a line.
-    pub(crate) posted: Option<String>,
+    /// Keep the replacement card first until the reviewer leaves its line.
+    pub(super) posted: Option<Annotation>,
     /// The thread whose dismiss reasons are showing.
     pub dismissing: Option<String>,
     pub hovered: Option<String>,
@@ -52,8 +52,9 @@ pub struct ComposerUi {
 /// The mouse paths onto a selection in the diff: its toolbar and the right-click menu.
 #[derive(Clone, Debug, Default)]
 pub struct SelectionUi {
-    /// The toolbar shows while the diff has the span or lines it was raised for.
     pub toolbar: bool,
+    /// A posted selection still available to copy after the cursor moved away.
+    pub(crate) copy_only: Option<(usize, Anchor)>,
     /// Where a right-click on the diff opened the menu, in window points.
     pub menu: Option<(f32, f32)>,
     /// A text selection a scene asks for: the active diff's file, the line and its byte range.
@@ -292,12 +293,11 @@ impl App {
         self.shared.notify_waiters();
     }
 
-    /// Tells the answerers that `id` wants an answer: a question queues again; any thread gets
-    /// an `ask` event carrying the question and where it sits.
+    /// Queue a question on any thread and send its location to attached agents.
+    /// A follow-up waits for the running answer to finish.
     pub(crate) fn ask_agent(&mut self, id: &str, question: &str) {
         let Some(t) = ops::thread(&self.mirror, id).cloned() else { return };
-        // A running answer keeps its status; the follow-up waits for it to end.
-        if t.kind() == ThreadKind::Question && !self.ask.running().contains(&id) {
+        if !self.ask.follow_up(id, question) {
             let tid = id.to_owned();
             self.mutate(|s| {
                 if let Some(t) = s.threads.iter_mut().find(|t| t.id == tid) {
@@ -391,6 +391,7 @@ impl App {
     pub fn span_selected(&mut self, span: Option<&SpanSelection>) {
         self.composer_ui.sel.toolbar = span.is_some();
         if let Some(sp) = span {
+            self.composer_ui.sel.copy_only = None;
             self.status = format!(
                 "Selected {} char(s): c to comment, ? to ask about the selection",
                 sp.text.chars().count()
@@ -401,6 +402,9 @@ impl App {
     /// A click, shift-click or drag on the line numbers ended.
     pub fn lines_selected(&mut self, sel: Option<LineRange>) {
         self.composer_ui.sel.toolbar = sel.is_some();
+        if sel.is_some() {
+            self.composer_ui.sel.copy_only = None;
+        }
     }
 
     /// Whether the toolbar has a selection to act on and nothing covers it.
@@ -461,13 +465,16 @@ impl App {
         if let Some(l) = line {
             self.active_mut().set_cursor(Some(l));
         }
-        match cmd {
-            Command::Comment => self.comment_in(ComposerMode::Comment, tx),
-            Command::Ask => self.comment_in(ComposerMode::Question, tx),
+        let mode = match cmd {
+            Command::Comment => ComposerMode::Comment,
+            Command::Ask => ComposerMode::Question,
             _ => {
                 self.run(cmd, tx);
+                return;
             }
-        }
+        };
+        self.composer_ui.sel.copy_only = None;
+        self.comment_in(mode, tx);
     }
 
     /// The menu's Copy: the selection, else the right-clicked line.
@@ -577,7 +584,7 @@ fn scene(s: &mut App, name: &str) {
 fn seed_states(s: &mut App, orphan: bool) {
     let Some(first) = s.mirror.threads.first().cloned() else { return };
     let (repo, path, anchor) = (first.repo.clone(), first.file_path.clone(), first.anchor);
-    let started = rain_comments::clock::iso_from_millis(rain_comments::ui::iso_millis(&now_iso()).unwrap_or(0) - 12_000);
+    let started = rain_comments::clock::iso_from_millis(rain_comments::clock::now_ms() - 12_000);
     let ids: Vec<String> = s.mirror.threads.iter().map(|t| t.id.clone()).collect();
     s.mutate(|ss| {
         if let Some(id) = ids.get(1) {

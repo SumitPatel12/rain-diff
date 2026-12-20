@@ -13,11 +13,6 @@ use crate::theme::{TYPE, radius};
 /// Bodies longer than this many lines start clipped behind "Show all".
 pub(super) const CLIP_LINES: usize = 8;
 
-/// "Intent" for the overview's notes, else "Note".
-pub(super) fn note_label(n: &Note) -> String {
-    if n.is_overview() { "Intent".into() } else { "Note".into() }
-}
-
 /// ` · claude · L23–24`: who wrote it and where it sits.
 fn note_meta(n: &Note) -> String {
     let mut parts = Vec::new();
@@ -68,10 +63,6 @@ pub(super) fn drawn_lines(body: &str) -> usize {
     total
 }
 
-fn long(body: &str) -> bool {
-    drawn_lines(body) > CLIP_LINES
-}
-
 /// A small header button on a note: hover overlay, muted text.
 fn note_button(key: String, icon: &'static rune::Icon, label: Option<&str>, help: &str, k: &Kit) -> El {
     let mut g = Ghost::new(key).icon(icon).help(help).height(22.0);
@@ -85,24 +76,22 @@ fn note_button(key: String, icon: &'static rune::Icon, label: Option<&str>, help
 /// title, then the Markdown body; long bodies clip with a "Show all" toggle. Popped out, it
 /// collapses to "Open in a window · Bring back".
 pub(super) fn note_view(s: &App, n: &Note, k: &Kit) -> El {
+    let label = if n.is_overview() { "Intent" } else { "Note" };
     let version = (
-        note_label(n),
-        note_meta(n),
+        label,
+        &n.author,
         &n.title,
         &n.body,
-        n.anchor.is_some(),
+        n.anchor,
         s.note_popped(&n.id),
         s.note_expanded(&n.id),
         s.seen_scheme.get(),
     );
-    rune::memo(format!("note-{}", n.id), version, || build_note(s, n, k))
+    rune::memo(format!("note-{}", n.id), version, || build_note(s, n, label, k))
 }
 
-fn build_note(s: &App, n: &Note, k: &Kit) -> El {
+fn build_note(s: &App, n: &Note, label: &'static str, k: &Kit) -> El {
     let (_, r) = sr(k);
-    let label = note_label(n);
-    let id = n.id.clone();
-    let fold_key = format!("note:{}", n.id);
     let popped = s.note_popped(&n.id);
     let mut head = row()
         .key("note-head")
@@ -111,14 +100,14 @@ fn build_note(s: &App, n: &Note, k: &Kit) -> El {
         .gap(6.0)
         .items_center()
         .child(icons::draw(&icons::SPARK, 14.0, r.note))
-        .child(text(label.clone()).font(TYPE.label).color(r.note))
+        .child(text(label).font(TYPE.label).color(r.note))
         .child(text(note_meta(n)).font(TYPE.small).color(k.c.text_faint).truncate().shrink());
     if let Some(t) = n.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         head = head.child(text(t.to_owned()).font(TYPE.strong).color(k.c.text_base).truncate().shrink());
     }
     head = head.child(el().grow(1.0).a11y_hidden());
     if !popped {
-        let pop = id.clone();
+        let pop = n.id.clone();
         head = head.child(
             note_button(
                 format!("note-popout-{}", n.id),
@@ -131,15 +120,15 @@ fn build_note(s: &App, n: &Note, k: &Kit) -> El {
         );
     }
     if n.anchor.is_some() {
-        let fk = fold_key.clone();
+        let fold_key = format!("note:{}", n.id);
         head = head.child(
             note_button(format!("note-fold-{}", n.id), &icons::FOLD, None, "Fold into the gutter", k)
-                .on_activate(move |s: &mut App| s.toggle_fold(&fk)),
+                .on_activate(move |s: &mut App| s.toggle_fold(&fold_key)),
         );
     }
     let mut content = col().grow(1.0).shrink().min_w(0.0).gap(2.0).child(head);
     if popped {
-        let back = id.clone();
+        let back = n.id.clone();
         content = content.child(
             row()
                 .key("note-popped")
@@ -162,47 +151,46 @@ fn build_note(s: &App, n: &Note, k: &Kit) -> El {
                     .on_press(move |s: &mut App| s.bring_back_note(&back)),
                 ),
         );
-        return shell(format!("note-{}", n.id), &label, k, content);
+        return shell(format!("note-{}", n.id), label, k, content);
     }
     let md = Markdown::new(n.body.clone())
         .style(super::ui::md_style(k))
         .selectable(true)
         .build(k);
-    if long(&n.body) {
-        let open = s.note_expanded(&n.id);
-        let body = col().key("note-body").w_full().max_w(1000.0).child(md);
-        content = content.child(if open {
-            body
-        } else {
-            body.max_h(TYPE.ui.line_height * CLIP_LINES as f32).clip_fade(0.0, 0.0, 0.0, 24.0)
-        });
-        let more = id.clone();
+    let long = drawn_lines(&n.body) > CLIP_LINES;
+    let open = long && s.note_expanded(&n.id);
+    let mut body = col().key("note-body").w_full().max_w(1000.0).child(md);
+    if long && !open {
+        body = body.max_h(TYPE.ui.line_height * CLIP_LINES as f32).clip_fade(0.0, 0.0, 0.0, 24.0);
+    }
+    content = content.child(body);
+    if long {
+        let toggle = if open { "Show less" } else { "Show all" };
+        let more = n.id.clone();
         content = content.child(
             row().child(
                 note_button(
                     format!("note-more-{}", n.id),
                     if open { &icons::CHEV_U } else { &icons::CHEV_D },
-                    Some(if open { "Show less" } else { "Show all" }),
-                    if open { "Show less" } else { "Show all" },
+                    Some(toggle),
+                    toggle,
                     k,
                 )
                 .min_w(96.0)
                 .on_activate(move |s: &mut App| s.toggle_note_expanded(&more)),
             ),
         );
-    } else {
-        content = content.child(col().key("note-body").w_full().max_w(1000.0).child(md));
     }
-    shell(format!("note-{}", n.id), &label, k, content)
+    shell(format!("note-{}", n.id), label, k, content)
 }
 
 /// The note's card: its tint, ring and 4 point corners, with the rail at the left edge.
-fn shell(key: String, label: &str, k: &Kit, content: El) -> El {
+fn shell(key: String, label: &'static str, k: &Kit, content: El) -> El {
     let (_, r) = sr(k);
     row()
         .key(key)
         .role("note")
-        .label(label.to_owned())
+        .label(label)
         .w_full()
         .pl(14.0)
         .pr(8.0)

@@ -1,9 +1,8 @@
-//! A review session: threads, viewed files, drafts and the overview, shared between the UI
-//! thread and the HTTP routes.
+//! Review state shared by the window and HTTP routes.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -13,10 +12,6 @@ use crate::diff::Side;
 use crate::notes::Note;
 use crate::overview::OverviewDocument;
 use crate::tags::Group;
-
-fn is_default<T: Default + PartialEq>(v: &T) -> bool {
-    *v == T::default()
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -172,9 +167,22 @@ pub struct SessionRepo {
     pub target: String,
 }
 
+/// Stores a successful request's fingerprint and JSON response so the same key can replay it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MutationReceipt {
+    pub key: String,
+    pub fingerprint: String,
+    pub response: String,
+    /// A retry must finish saving this receipt. A receipt read from disk is already saved.
+    #[serde(skip)]
+    pub pending: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Session {
+    #[serde(skip_serializing_if = "VecDeque::is_empty")]
+    pub receipts: VecDeque<MutationReceipt>,
     pub id: String,
     pub repos: Vec<SessionRepo>,
     pub threads: Vec<Thread>,
@@ -186,15 +194,14 @@ pub struct Session {
     pub overview_version: u64,
     /// Bumped on every change, so readers can tell what they last saw.
     pub version: u64,
-    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark
-    /// between a client's read and write doesn't turn its replace into a merge.
+    /// Comment routes use this version so marking a file viewed cannot make a thread edit stale.
     pub comments_version: u64,
     /// Agent notes; never part of comment readback.
     pub notes: Vec<Note>,
     pub notes_version: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefDoc>,
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub brief_version: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rounds: Vec<ReviewRound>,
@@ -202,16 +209,16 @@ pub struct Session {
     pub place: Option<ReadingPlace>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<AcceptedGroup>,
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub ui: SessionUi,
     /// The agent's presence as last seen; persisted so a reopened window can say when.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub presence: Presence,
     /// Verify by hand items the reviewer ticked, by their text.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub verified: Vec<String>,
     /// The reviewer's edits to the Verify checklist and how its card was left.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(skip_serializing_if = "crate::is_default")]
     pub verify: crate::verify::VerifyList,
 }
 
@@ -244,11 +251,10 @@ fn copy_each<T: Clone + PartialEq>(to: &mut Vec<T>, from: &[T]) -> bool {
 }
 
 impl Session {
-    /// Makes this session equal `from`, copying only the parts that differ, so a reader's copy
-    /// follows a change at the cost of that change. The overview is taken to change only with
-    /// `overview_version`.
+    /// Copy only changed fields. Update the overview when its presence or version changes.
     pub fn copy_from(&mut self, from: &Session) -> Copied {
         let Session {
+            receipts,
             id,
             repos,
             threads,
@@ -275,6 +281,7 @@ impl Session {
         if self.overview_version != *overview_version || self.overview.is_some() != overview.is_some() {
             self.overview.clone_from(overview);
         }
+        copy(&mut self.receipts, receipts);
         copy(&mut self.id, id);
         copy_each(&mut self.repos, repos);
         copy_each(&mut self.viewed, viewed);
@@ -422,6 +429,26 @@ struct EventRing {
     buf: VecDeque<Event>,
 }
 
+/// The matching events and unfiltered head from a single read of the event ring.
+pub struct EventBatch {
+    pub head: u64,
+    /// The ring has already discarded an event after the requested sequence.
+    pub gap: bool,
+    pub events: Vec<Event>,
+}
+
+impl EventRing {
+    fn floor(&self) -> u64 {
+        self.seq - self.buf.len() as u64
+    }
+
+    fn after(&self, since: u64) -> impl Iterator<Item = &Event> {
+        let floor = self.floor();
+        let offset = since.clamp(floor, self.seq) - floor;
+        self.buf.range(offset as usize..)
+    }
+}
+
 /// `(repo, path, anchor)` → the anchored text of the loaded diff.
 pub type ExcerptSource = Box<dyn Fn(&str, &str, &Anchor) -> Option<CodeSnapshot> + Send + Sync>;
 /// A brief → the `check` object of `GET /api/brief`.
@@ -468,10 +495,27 @@ impl Shared {
         }
     }
 
-    /// Queues a request for the UI thread and wakes it.
-    pub fn push_request(&self, r: UiRequest) {
-        self.requests.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+    /// Return `false` at 64 queued requests, except for reload and close, which always succeed and coalesce.
+    pub fn push_request(&self, r: UiRequest) -> bool {
+        let mut queue = lock(&self.requests);
+        if matches!(r, UiRequest::Reload | UiRequest::Close) {
+            if queue.contains(&r) {
+                return true;
+            }
+        } else if queue.len() >= 64 {
+            return false;
+        }
+        queue.push(r);
+        drop(queue);
         self.notify();
+        true
+    }
+
+    /// Drain reload and close requests in order, leaving navigation queued until loading finishes.
+    pub fn take_controls(&self) -> Vec<UiRequest> {
+        lock(&self.requests)
+            .extract_if(.., |r| matches!(r, UiRequest::Reload | UiRequest::Close))
+            .collect()
     }
 
     /// The queued requests, oldest first, leaving the queue empty.
@@ -499,8 +543,7 @@ impl Shared {
         self.diff.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
-    /// Runs `f` on the published file lists without copying them. Never take the session lock
-    /// inside `f`: callers take that one first.
+    /// Borrow the published file lists. Acquire the session lock before this call if `f` needs it.
     pub fn with_diff_files<R>(&self, f: impl FnOnce(Option<&[RepoFiles]>) -> R) -> R {
         f(self.diff.lock().unwrap_or_else(|e| e.into_inner()).as_deref())
     }
@@ -522,8 +565,7 @@ impl Shared {
         self.changed.notify_all();
     }
 
-    /// Blocks until the session `version` is above `since` or `timeout` passes; the session as
-    /// it is then (locked), and whether the version moved past `since`.
+    /// Waits up to `timeout`, returning the locked session and whether its version passed `since`.
     pub fn wait_change(&self, since: u64, timeout: Duration) -> (MutexGuard<'_, Session>, bool) {
         let (s, _) = self
             .changed
@@ -533,16 +575,16 @@ impl Shared {
         (s, moved)
     }
 
-    /// Appends `e` with the next `seq` (overwriting the one given), drops the oldest past
-    /// [`EVENT_RING_CAP`], wakes [`Shared::wait_events`] callers and returns the seq.
+    /// Assigns and returns the next sequence, evicts at [`EVENT_RING_CAP`] and wakes waiting readers.
     pub fn push_event(&self, mut e: Event) -> u64 {
         let mut ring = lock(&self.events);
-        ring.seq += 1;
+        ring.seq = ring.seq.checked_add(1).expect("event sequence exhausted");
         e.seq = ring.seq;
-        ring.buf.push_back(e);
-        while ring.buf.len() > EVENT_RING_CAP {
+        if ring.buf.len() == EVENT_RING_CAP {
             ring.buf.pop_front();
         }
+        ring.buf.push_back(e);
+        debug_assert_eq!(ring.buf.front().unwrap().seq, ring.floor() + 1);
         let seq = ring.seq;
         drop(ring);
         self.event_added.notify_all();
@@ -556,27 +598,42 @@ impl Shared {
 
     /// Some event after `since` has dropped off the ring, so a reader resuming there missed it.
     pub fn events_lost_since(&self, since: u64) -> bool {
-        lock(&self.events).buf.front().is_some_and(|e| e.seq > since + 1)
+        since < lock(&self.events).floor()
     }
 
     /// Events after `since` whose kind is in `kinds` (every kind when empty), oldest first.
     pub fn events_since(&self, since: u64, kinds: &[EventKind]) -> Vec<Event> {
         lock(&self.events)
-            .buf
-            .iter()
-            .filter(|e| e.seq > since && (kinds.is_empty() || kinds.contains(&e.kind)))
+            .after(since)
+            .filter(|e| kinds.is_empty() || kinds.contains(&e.kind))
             .cloned()
             .collect()
     }
 
     /// Blocks until an event after `since` matches `keep` or `timeout` passes; the matches.
     pub fn wait_events(&self, since: u64, timeout: Duration, keep: impl Fn(&Event) -> bool) -> Vec<Event> {
-        let pick = |r: &EventRing| -> Vec<Event> { r.buf.iter().filter(|e| e.seq > since && keep(e)).cloned().collect() };
-        let (ring, _) = self
-            .event_added
-            .wait_timeout_while(lock(&self.events), timeout, |r| pick(r).is_empty())
-            .unwrap_or_else(|e| e.into_inner());
-        pick(&ring)
+        self.poll_events(since, timeout, keep).events
+    }
+
+    /// Reads matches, head and gap together. Use a zero timeout for a snapshot.
+    /// The filter runs under the ring lock and must stay stable for the duration of the poll.
+    pub fn poll_events(&self, since: u64, timeout: Duration, keep: impl Fn(&Event) -> bool) -> EventBatch {
+        let start = Instant::now();
+        let mut cursor = since;
+        let mut ring = lock(&self.events);
+        loop {
+            let events: Vec<_> = ring.after(cursor).filter(|e| keep(e)).cloned().collect();
+            let remaining = timeout.saturating_sub(start.elapsed());
+            if !events.is_empty() || remaining.is_zero() {
+                return EventBatch {
+                    head: ring.seq,
+                    gap: since < ring.floor(),
+                    events,
+                };
+            }
+            cursor = cursor.max(ring.seq);
+            (ring, _) = self.event_added.wait_timeout(ring, remaining).unwrap_or_else(|e| e.into_inner());
+        }
     }
 
     /// The window installs a reader of its loaded diff, so imports can snapshot at post time.
@@ -839,6 +896,23 @@ mod tests {
         assert_eq!(shared.take_requests()[1], UiRequest::Reload);
     }
 
+    #[test]
+    fn controls_survive_a_full_queue_and_coalesce_while_loading() {
+        let shared = Shared::default();
+        for i in 0..64 {
+            assert!(shared.push_request(UiRequest::GotoThread(i.to_string())));
+        }
+        for _ in 0..1000 {
+            assert!(!shared.push_request(UiRequest::GotoThread("overflow".into())));
+            assert!(shared.push_request(UiRequest::Reload));
+            assert!(shared.push_request(UiRequest::Close));
+        }
+        assert_eq!(shared.take_controls(), [UiRequest::Reload, UiRequest::Close]);
+        let pending = shared.take_requests();
+        assert_eq!(pending.len(), 64);
+        assert_eq!(pending[63], UiRequest::GotoThread("63".into()));
+    }
+
     const ROUND2: &str = include_str!("../../../fixtures/sessions/round2.json");
 
     #[test]
@@ -934,6 +1008,42 @@ mod tests {
         assert!(!shared.events_lost_since(3) && !shared.events_lost_since(600));
         let v = serde_json::to_value(&all[0]).unwrap();
         assert_eq!(v, serde_json::json!({"seq":4,"at":"","kind":"viewed"}));
+    }
+
+    #[test]
+    fn event_batches_match_a_linear_log_across_wraps() {
+        let shared = Shared::default();
+        let cap = EVENT_RING_CAP as u64;
+        for head in 0..=4 * cap {
+            if head > 0 {
+                let kind = if head % 7 == 0 { EventKind::Ask } else { EventKind::Viewed };
+                assert_eq!(shared.push_event(ev(kind, None)), head);
+            }
+            let floor = head.saturating_sub(cap);
+            for since in [floor.saturating_sub(1), floor, head.saturating_sub(3), head, u64::MAX] {
+                let batch = shared.poll_events(since, Duration::ZERO, |e| e.kind == EventKind::Ask);
+                assert_eq!(batch.head, head);
+                assert_eq!(batch.gap, since < floor);
+                assert_eq!(shared.events_lost_since(since), batch.gap);
+                let expected = (floor + 1..=head).filter(|&seq| seq > since && seq % 7 == 0);
+                assert!(batch.events.iter().map(|e| e.seq).eq(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn a_poll_checks_each_new_event_once() {
+        let shared = Shared::default();
+        for _ in 0..EVENT_RING_CAP {
+            shared.push_event(Event::default());
+        }
+        let checks = std::cell::Cell::new(0);
+        let events = shared.wait_events(shared.event_seq() - 3, Duration::from_secs(1), |_| {
+            checks.set(checks.get() + 1);
+            true
+        });
+        assert_eq!(events.len(), 3);
+        assert_eq!(checks.get(), 3);
     }
 
     #[test]

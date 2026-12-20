@@ -7,21 +7,16 @@ use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Kit, Placement, popover};
 
 use super::icons;
-use super::ui::{Activate, Ghost, outline, sr};
+use super::ui::{Activate, Ghost, hairline_bottom, outline, sr};
 use crate::app::App;
 use crate::theme::{TYPE, radius};
-
-/// Repos, tags and toggles the filter has on.
-fn chips_on(s: &App) -> usize {
-    let f = &s.tree.filter;
-    f.repos.len() + f.tags.len() + usize::from(f.unviewed_only) + usize::from(f.commented_only)
-}
 
 /// The funnel at the filter field's end, with a badge for how many toggles are on; it opens
 /// the toggles popover.
 pub(super) fn chips_button(s: &App, k: &Kit) -> El {
     let (_, r) = sr(k);
-    let on = chips_on(s);
+    let f = &s.tree.filter;
+    let on = f.repos.len() + f.tags.len() + usize::from(f.unviewed_only) + usize::from(f.commented_only);
     let mut b = Ghost::new("filter-chips-button")
         .icon(&icons::FUNNEL)
         .help("Filter by repo, tag, unviewed or comments")
@@ -144,12 +139,7 @@ pub(super) fn filter_bar(s: &App, k: &Kit) -> Option<El> {
                         s.clear_filter();
                     }),
             )
-            .child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(1.0)
-                    .fill(surf.hairline)
-                    .a11y_hidden(),
-            ),
+            .child(hairline_bottom(surf.hairline)),
     )
 }
 

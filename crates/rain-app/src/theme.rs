@@ -539,12 +539,7 @@ fn paint(kit: &mut Kit, t: &Tones, s: &Surfaces) {
     c.std_icon_invert = s.reader;
     c.std_icon_strong = fg;
     c.std_text = fg;
-    kit.ring = Some(ring);
-}
-
-/// Elevation rings in the palette's border rather than the neutral kit's grey.
-fn ring(c: &rune_kit::Palette) -> Color {
-    c.border_base
+    kit.ring = Some(|palette| palette.border_base);
 }
 
 pub fn look(scheme: Scheme) -> Look {

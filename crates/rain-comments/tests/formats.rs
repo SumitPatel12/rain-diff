@@ -62,7 +62,10 @@ fn repeated_import_changes_nothing() {
 fn import_dedupes_by_file_side_line_body() {
     let mut s = Session::default();
     let one = r#"{"type":"thread","filePath":"a.cs","position":{"side":"new","line":3},"body":"  Fix this.  ","author":"claude"}"#;
-    apply(&mut s, from_difit_json(one).unwrap(), "");
+    let direct = serde_json::from_str::<rain_core::CommentImport>(one).unwrap();
+    assert_eq!(from_difit_json(one).unwrap()[0].body().body, "Fix this.");
+    apply(&mut s, vec![direct], "");
+    assert_eq!(s.threads[0].messages[0].body, "Fix this.");
     let other_author = r#"{"type":"thread","filePath":"a.cs","position":{"side":"new","line":3},"body":"Fix this.","author":"someone"}"#;
     let r = apply(&mut s, from_difit_json(other_author).unwrap(), "");
     assert!(!r.changed, "same file|side|line|body is a duplicate whoever wrote it");

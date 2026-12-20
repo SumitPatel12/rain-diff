@@ -5,6 +5,7 @@ use rain_core::{Side, UiRequest};
 use serde_json::{Map, Value, json};
 use tiny_http::Method;
 
+use super::nonempty_text;
 use crate::{Ctx, Reply, Req, error, value};
 
 pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
@@ -29,11 +30,7 @@ fn state(ctx: &Ctx) -> Reply {
         .viewed
         .iter()
         .map(|v| {
-            let key = if v.repo.is_empty() {
-                v.file_path.clone()
-            } else {
-                format!("{}/{}", v.repo, v.file_path)
-            };
+            let key = rain_core::paths::join(&v.repo, &v.file_path);
             json!({ "key": key, "hash": v.diff_content_hash, "hunks": v.hunks })
         })
         .collect();
@@ -44,13 +41,7 @@ fn state(ctx: &Ctx) -> Reply {
     value(200, &Value::Object(out))
 }
 
-type Fields = Map<String, Value>;
-
-fn text<'a>(o: &'a Fields, k: &str) -> Option<&'a str> {
-    o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
-}
-
-fn side(o: &Fields, what: &str) -> Result<Side, Reply> {
+fn side(o: &Map<String, Value>, what: &str) -> Result<Side, Reply> {
     match o.get("side").and_then(Value::as_str) {
         None | Some("new") => Ok(Side::New),
         Some("old") => Ok(Side::Old),
@@ -67,12 +58,12 @@ fn goto(ctx: &Ctx, body: &str) -> Reply {
     let Ok(Value::Object(o)) = serde_json::from_str::<Value>(body) else {
         return error(400, "Invalid goto data");
     };
-    let request = if let Some(id) = text(&o, "threadId") {
+    let request = if let Some(id) = nonempty_text(o.get("threadId")) {
         if rain_comments::ops::thread(&ctx.shared.lock(), id).is_none() {
             return error(404, &format!("Thread not found: {id}"));
         }
         UiRequest::GotoThread(id.to_owned())
-    } else if let Some(path) = text(&o, "path") {
+    } else if let Some(path) = nonempty_text(o.get("path")) {
         let line = match o.get("line") {
             None | Some(Value::Null) => None,
             Some(v) => match line(v) {
@@ -92,7 +83,13 @@ fn goto(ctx: &Ctx, body: &str) -> Reply {
     } else {
         return error(400, "Invalid goto data: give path or threadId");
     };
-    ctx.shared.push_request(request);
+    enqueue(ctx, request)
+}
+
+fn enqueue(ctx: &Ctx, request: UiRequest) -> Reply {
+    if !ctx.shared.push_request(request) {
+        return error(503, "Window queue full");
+    }
     value(200, &json!({ "success": true }))
 }
 
@@ -108,7 +105,7 @@ fn highlight(ctx: &Ctx, body: &str) -> Reply {
     let Ok(Value::Object(o)) = serde_json::from_str::<Value>(body) else {
         return error(400, "Invalid highlight data");
     };
-    let Some(path) = text(&o, "path") else {
+    let Some(path) = nonempty_text(o.get("path")) else {
         return error(400, "Invalid highlight field: path");
     };
     let Some(lines) = pair(o.get("lines")) else {
@@ -125,12 +122,14 @@ fn highlight(ctx: &Ctx, body: &str) -> Reply {
             None => return error(400, "Invalid highlight field: step"),
         },
     };
-    ctx.shared.push_request(UiRequest::Highlight {
-        path: rain_core::paths::normalize(path),
-        lines,
-        side,
-        caption: text(&o, "caption").map(str::to_owned),
-        step,
-    });
-    value(200, &json!({ "success": true }))
+    enqueue(
+        ctx,
+        UiRequest::Highlight {
+            path: rain_core::paths::normalize(path),
+            lines,
+            side,
+            caption: nonempty_text(o.get("caption")).map(str::to_owned),
+            step,
+        },
+    )
 }

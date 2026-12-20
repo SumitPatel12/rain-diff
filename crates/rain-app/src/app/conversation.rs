@@ -292,6 +292,7 @@ impl App {
     pub fn toggle_conversation_filter(&mut self, which: &str) {
         let f = &mut self.conversation.filter;
         match which {
+            "all" => *f = ConvFilter::default(),
             "waiting" => f.waiting = !f.waiting,
             "agent" => {
                 f.agent = !f.agent;
@@ -804,11 +805,11 @@ mod tests {
         assert_eq!(kept, [ids[&Section::Yours].clone()]);
         a.toggle_conversation_filter("agent");
         assert!(!a.conversation.filter.mine, "agent and mine exclude each other");
-        a.conversation.filter = ConvFilter::default();
+        a.toggle_conversation_filter("all");
         a.toggle_conversation_filter("waiting");
         assert_eq!(a.conversation_section(Section::Waiting).len(), 1);
         assert!(a.conversation_section(Section::Settled).is_empty());
-        a.conversation.filter = ConvFilter::default();
+        a.toggle_conversation_filter("all");
         for _ in 0..3 {
             a.toggle_conversation_filter("state");
         }

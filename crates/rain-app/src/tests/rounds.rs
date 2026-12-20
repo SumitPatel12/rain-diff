@@ -397,3 +397,75 @@ fn the_reload_message_counts_what_moved() {
     };
     assert_eq!(c.message(), "Reloaded · 3 moved · 1 addressed? · 2 orphaned");
 }
+
+#[test]
+fn finish_refuses_an_unseen_target_and_an_identically_named_reload() {
+    let mut a = app(story(), true);
+    a.open_finish();
+    a.review.verdict = Some(Verdict::Approve);
+    a.load_now();
+    assert!(!a.record_round());
+    a.repos[0].resolved_target = "first".into();
+    a.open_finish();
+    a.review.verdict = Some(Verdict::Approve);
+    a.shared.lock().repos = vec![rain_core::SessionRepo {
+        id: a.repos[0].id.clone(),
+        target: "second".into(),
+        ..Default::default()
+    }];
+    assert!(!a.record_round());
+    assert!(a.shared.lock().rounds.is_empty());
+}
+
+#[test]
+fn an_overview_published_between_load_and_install_wins() {
+    let mut a = app(story(), true);
+    let data = crate::load::load(&a.launch, &a.shared, &|_| {}).unwrap();
+    {
+        let mut s = a.shared.lock();
+        s.overview.as_mut().unwrap().repos[0].dir = "Updated".into();
+        s.version += 1;
+        s.overview_version += 1;
+    }
+    a.install(data);
+    assert_eq!(a.overview.unwrap().document.repos[0].dir, "Updated");
+}
+
+#[test]
+fn a_candidate_load_cannot_publish_files_targets_or_triage_before_install() {
+    let (dir, base) = two_change_repo();
+    let mut a = repo_app_from(&dir, &base, Arc::default(), false);
+    let old = a.shared.lock().repos.clone();
+    let before = a.shared.triage();
+    let files = a.shared.diff_files().unwrap()[0].files.clone();
+    std::fs::write(dir.join("new.rs"), "hello\n").unwrap();
+    git(&dir, &["add", "new.rs"]);
+    git(&dir, &["commit", "-qm", "three"]);
+    let data = crate::load::load(&a.launch, &a.shared, &|_| {}).unwrap();
+    assert_eq!(old, a.shared.lock().repos);
+    assert_eq!(before, a.shared.triage());
+    assert_eq!(files, a.shared.diff_files().unwrap()[0].files);
+    a.install(data);
+    assert_eq!(a.shared.lock().repos[0].target, rev(&dir, "HEAD"));
+    assert_ne!(before, a.shared.triage());
+    assert!(a.shared.diff_files().unwrap()[0].files.iter().any(|p| p == "new.rs"));
+}
+
+#[test]
+fn same_named_checkouts_fail_before_exposing_ambiguous_keys() {
+    let mut launch = Launch::default();
+    for _ in 0..2 {
+        let (dir, base) = two_change_repo();
+        launch.repos.push(RepoLaunch {
+            dir,
+            base,
+            target: "HEAD".into(),
+            ..Default::default()
+        });
+    }
+    let shared = Shared::default();
+    let err = crate::load::load(&launch, &shared, &|_| {}).err().unwrap();
+    assert!(err.contains("Duplicate repository id"), "{err}");
+    assert!(!shared.has_diff_files());
+    assert!(shared.lock().repos.is_empty());
+}

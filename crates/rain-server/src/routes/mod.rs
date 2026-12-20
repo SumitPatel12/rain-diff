@@ -13,9 +13,14 @@ pub(crate) mod review;
 pub(crate) mod state;
 pub(crate) mod triage;
 
+use serde_json::Value;
 use tiny_http::Method;
 
 use crate::{Ctx, Reply, Req, error};
+
+fn nonempty_text(value: Option<&Value>) -> Option<&str> {
+    value?.as_str().map(str::trim).filter(|s| !s.is_empty())
+}
 
 type Route = fn(&Ctx, &Req) -> Option<Reply>;
 

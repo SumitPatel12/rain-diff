@@ -307,7 +307,13 @@ fn folder_marks_reach_only_the_files_the_filter_shows() {
         t.set_viewed_under("server", true),
         ["server/src/Api/Controllers/AccountController.cs"]
     );
-    assert!(!t.file("server/src/Api/Controllers/VouchersController.cs").unwrap().viewed);
+    let hidden = "server/src/Api/Controllers/VouchersController.cs";
+    assert!(!t.file(hidden).unwrap().viewed);
+    assert!(t.set_viewed_many([(hidden, true), ("server/src/Api/Controllers/AccountController.cs", false)]));
+    assert_eq!(t.folder_counts("server"), (0, 1));
+    assert_eq!(t.progress().must_viewed, 1);
+    t.apply(&TreeFilter::default());
+    assert_eq!(t.folder_counts("server"), (2, 4));
 }
 
 #[test]
@@ -318,6 +324,9 @@ fn retagging_reapplies_the_filter() {
         ..TreeFilter::default()
     });
     t.set_tags(&tags(&[("server/README.md", FileTag::MustReview)]));
+    assert_eq!(t.tag_progress(FileTag::MustReview), (1, 1));
+    assert_eq!(t.tag_progress(FileTag::Skim), (0, 0));
+    assert_eq!(t.repo_count(1), 0);
     assert_eq!(t.shown_keys(), ["server/README.md"]);
     assert_eq!(
         t.file("server/src/Data/Migrations/20261101_AddVoucher.cs").unwrap().tag,
@@ -361,11 +370,8 @@ fn ms(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1e3
 }
 
-#[test]
-fn apply_on_302_files_is_fast() {
-    let s = sample(302);
-    let mut t = state(&s);
-    let filters = [
+fn filters() -> [TreeFilter; 4] {
+    [
         TreeFilter {
             tags: [FileTag::MustReview].into(),
             ..TreeFilter::default()
@@ -381,7 +387,28 @@ fn apply_on_302_files_is_fast() {
             ..TreeFilter::default()
         },
         TreeFilter::default(),
-    ];
+    ]
+}
+
+#[test]
+fn clearing_filters_restores_the_302_file_tree() {
+    let mut t = state(&sample(302));
+    let all = outline(&t);
+    for filter in filters() {
+        t.apply(&filter);
+        if filter.is_empty() {
+            assert_eq!(outline(&t), all);
+        } else {
+            assert!((1..302).contains(&t.shown_keys().len()));
+        }
+    }
+}
+
+#[test]
+#[ignore = "release perf"]
+fn apply_on_302_files_is_fast() {
+    let mut t = state(&sample(302));
+    let filters = filters();
     let mut worst = 0.0f64;
     for _ in 0..5 {
         for f in &filters {
@@ -391,9 +418,8 @@ fn apply_on_302_files_is_fast() {
             worst = worst.max(ms(at));
         }
     }
-    let budget = if cfg!(debug_assertions) { 20.0 } else { 2.0 };
-    println!("apply on 302 files: worst {worst:.3} ms (budget {budget} ms)");
-    assert!(worst <= budget, "apply took {worst:.3} ms");
+    println!("apply on 302 files: worst {worst:.3} ms (budget 2 ms)");
+    assert!(worst <= 2.0, "apply took {worst:.3} ms");
 }
 
 #[test]

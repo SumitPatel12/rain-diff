@@ -1,5 +1,4 @@
-//! The Brief (`rain-brief/v1`): the agent's narrative of a change, in sections with stable ids so
-//! reviewers can comment on them and the comments survive a rewrite.
+//! The Brief (`rain-brief/v1`) gives each section a stable ID so comments survive a rewrite.
 
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +84,17 @@ pub struct TourStep {
     pub cite: Cite,
 }
 
+impl TourStep {
+    fn from_how(index: usize, how: &How, cite: &Cite) -> Self {
+        Self {
+            id: format!("tour.{}", index + 1),
+            title: how.title.clone(),
+            text: how.text.clone(),
+            cite: cite.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BriefDoc {
@@ -127,8 +137,7 @@ pub struct SectionRef<'a> {
 }
 
 impl BriefDoc {
-    /// Assign stable section IDs without changing an author's explicit anchors.
-    /// Opening sections use `plain-language` and `core-logic`. Numbered sections start at one.
+    /// Fill missing section IDs, preserving authored anchors and numbering from one.
     pub fn assign_ids(&mut self) {
         fn fill(id: &mut String, v: String) {
             if id.is_empty() {
@@ -247,6 +256,30 @@ impl BriefDoc {
         out
     }
 
+    /// Count authored steps, falling back to one per `how` cite.
+    pub fn tour_step_count(&self) -> usize {
+        if self.tour.is_empty() {
+            self.how.iter().map(|h| h.cites.len()).sum()
+        } else {
+            self.tour.len()
+        }
+    }
+
+    /// Get one zero-based step in [tour order](Self::tour_steps).
+    pub fn tour_step(&self, index: usize) -> Option<TourStep> {
+        if !self.tour.is_empty() {
+            return self.tour.get(index).cloned();
+        }
+        let mut offset = index;
+        for how in &self.how {
+            if let Some(cite) = how.cites.get(offset) {
+                return Some(TourStep::from_how(index, how, cite));
+            }
+            offset -= how.cites.len();
+        }
+        None
+    }
+
     /// The tour as given, else one step per `how[]` cite titled by its section.
     pub fn tour_steps(&self) -> Vec<TourStep> {
         if !self.tour.is_empty() {
@@ -256,12 +289,7 @@ impl BriefDoc {
             .iter()
             .flat_map(|h| h.cites.iter().map(move |c| (h, c)))
             .enumerate()
-            .map(|(i, (h, c))| TourStep {
-                id: format!("tour.{}", i + 1),
-                title: h.title.clone(),
-                text: h.text.clone(),
-                cite: c.clone(),
-            })
+            .map(|(i, (h, c))| TourStep::from_how(i, h, c))
             .collect()
     }
 }
@@ -306,5 +334,24 @@ mod tests {
         assert_eq!(steps[0].id, "tour.1");
         assert_eq!(steps[0].cite, doc.how[0].cites[0]);
         assert!(doc.cites().iter().any(|(id, _)| *id == "how.2"));
+    }
+
+    #[test]
+    fn indexed_steps_match_the_authored_and_implicit_tours() {
+        let mut doc: BriefDoc = serde_json::from_str(SAMPLE).unwrap();
+        doc.tour[0].id = "intro".into();
+        doc.how.insert(1, How::default());
+        let check = |doc: &BriefDoc| {
+            let steps = doc.tour_steps();
+            assert_eq!(doc.tour_step_count(), steps.len());
+            for (i, step) in steps.iter().enumerate() {
+                assert_eq!(doc.tour_step(i).as_ref(), Some(step));
+            }
+            assert_eq!(doc.tour_step(steps.len()), None);
+        };
+        check(&doc);
+        doc.tour.clear();
+        check(&doc);
+        check(&BriefDoc::default());
     }
 }

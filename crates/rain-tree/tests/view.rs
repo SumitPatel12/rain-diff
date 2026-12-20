@@ -12,6 +12,7 @@ struct App {
     tree: TreeState,
     icons: FileIcons,
     opened: Vec<String>,
+    selected: Option<Vec<String>>,
     viewed: Vec<(String, bool)>,
     groups: Vec<FileTag>,
     filters: Vec<TreeFilter>,
@@ -19,15 +20,16 @@ struct App {
 
 fn view(s: &App, _: &mut Cx<App>) -> El {
     let k = Kit::neutral(true);
-    col().size(420.0, 600.0).child(
-        TreeView::new(|s: &App| &s.tree, |s: &mut App| &mut s.tree)
-            .file_icons(|s: &App| &s.icons)
-            .on_open(|s: &mut App, key, _| s.opened.push(key.to_owned()))
-            .on_viewed(|s: &mut App, key, on, _| s.viewed.push((key.to_owned(), on)))
-            .on_mark_group_viewed(|s: &mut App, tag, _| s.groups.push(tag))
-            .on_filter_change(|s: &mut App, f, _| s.filters.push(f.clone()))
-            .build(s, &k),
-    )
+    let mut tree = TreeView::new(|s: &App| &s.tree, |s: &mut App| &mut s.tree)
+        .file_icons(|s: &App| &s.icons)
+        .on_open(|s: &mut App, key, _| s.opened.push(key.to_owned()))
+        .on_viewed(|s: &mut App, key, on, _| s.viewed.push((key.to_owned(), on)))
+        .on_mark_group_viewed(|s: &mut App, tag, _| s.groups.push(tag))
+        .on_filter_change(|s: &mut App, f, _| s.filters.push(f.clone()));
+    if s.selected.is_some() {
+        tree = tree.on_select(|s, key, _| s.selected.as_mut().unwrap().push(key.to_owned()));
+    }
+    col().size(420.0, 600.0).child(tree.build(s, &k))
 }
 
 fn runtime(n: usize) -> Runtime<App> {
@@ -41,6 +43,7 @@ fn runtime_with(tree: TreeState) -> Runtime<App> {
         tree,
         icons: FileIcons::default(),
         opened: Vec::new(),
+        selected: None,
         viewed: Vec::new(),
         groups: Vec::new(),
         filters: Vec::new(),
@@ -171,6 +174,8 @@ fn keys_move_open_toggle_viewed_and_focus_the_filter() {
     assert_eq!(rt.state.tree.file(&file).unwrap().viewed, !before, "Space toggles viewed");
     assert_eq!(rt.state.viewed.last(), Some(&(file.clone(), !before)));
     assert!(rt.state.opened.is_empty(), "Space doesn't open");
+    press(&mut rt, Key::Text("v".into()));
+    assert_eq!(rt.state.viewed.last(), Some(&(file.clone(), before)));
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.opened, [file.as_str()]);
     press(&mut rt, Key::Text("j".into()));
@@ -179,6 +184,19 @@ fn keys_move_open_toggle_viewed_and_focus_the_filter() {
     assert_eq!(rt.state.tree.model.cursor(), Some(file.as_str()), "k moves back up");
     press(&mut rt, Key::Text("f".into()));
     assert!(rt.state.tree.filter_edit.focused, "f focuses the filter box");
+}
+
+#[test]
+fn keyboard_selection_reports_only_cursor_changes() {
+    let mut rt = runtime(40);
+    rt.update(|s, tx| {
+        s.selected = Some(Vec::new());
+        tx.focus(TREE_KEY, true);
+    });
+    settle(&mut rt);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected.as_ref().unwrap().as_slice(), ["server"]);
 }
 
 #[test]
@@ -308,6 +326,9 @@ fn no_repo_chips_with_a_single_repo() {
 fn every_row_chip_and_checkbox_has_a_label() {
     let rt = runtime(300);
     let tree = rt.accessibility_json();
+    let p = rt.state.tree.progress();
+    let label = format!("{}/{} viewed, Must review {}/{}", p.viewed, p.total, p.must_viewed, p.must_total);
+    assert!(named(&tree, &label).is_some());
     let mut checked = 0;
     for role in ["tree-item", "check-box", "button", "text-input", "search-input"] {
         for n in with_role(&tree, role) {

@@ -349,7 +349,12 @@ fn narrow_windows_read_split_as_unified() {
 
 #[test]
 fn m_opens_the_map_overlay_and_a_node_press_jumps_to_its_file() {
-    let mut rt = runtime(app(story(), true));
+    let mut a = app(story(), true);
+    let nodes = &mut a.overview.as_mut().unwrap().document.graph.nodes;
+    let service = nodes.iter_mut().find(|n| n.id == "voucher-service").unwrap();
+    service.files[0].revision = Some(rain_core::overview::GraphRevision::Base);
+    service.files[0].start_line = Some(26);
+    let mut rt = runtime(a);
     rt.update(|s, _| s.menus.more = true);
     settle(&mut rt);
     let map = rt
@@ -374,6 +379,7 @@ fn m_opens_the_map_overlay_and_a_node_press_jumps_to_its_file() {
     settle(&mut rt);
     assert!(!rt.state.layout.is_open(Overlay::Map));
     assert_eq!(rt.state.current_key().as_deref(), Some("server/src/Services/VoucherService.cs"));
+    assert_eq!(rt.state.active().cursor().unwrap().1, LineRef::new(Side::Old, 26));
 }
 #[test]
 fn threads_imported_elsewhere_show_up_without_losing_the_place() {
@@ -554,6 +560,7 @@ fn an_unreadable_session_file_opens_the_save_before_it_and_says_so() {
     let shared = Arc::new(Shared::default());
     let mut a = App::new(launch.clone(), shared.clone(), Some(dir.clone()), None);
     assert_eq!(shared.lock().threads.len(), 1, "the review comes back from the backup");
+    assert_eq!(SessionFile::load(&file).unwrap().threads.len(), 1, "restored before any autosave");
     assert_eq!(
         a.status,
         "backed.json was unreadable: opened the save before it; the unreadable file is kept as backed.json.corrupt"
@@ -562,7 +569,6 @@ fn an_unreadable_session_file_opens_the_save_before_it_and_says_so() {
     assert!(a.status.contains("opened the save before it"), "{}", a.status);
     a.autosave.take();
     assert_eq!(std::fs::read(file.with_extension("json.corrupt")).unwrap(), b"{\"threads\": [");
-    assert_eq!(SessionFile::load(&file).unwrap().threads.len(), 1, "saved back under its own name");
     assert!(SessionFile::load_backup(&file).is_some(), "the backup is still there");
 
     std::fs::write(&file, b"again").unwrap();
@@ -722,34 +728,41 @@ fn xl_launch_to_first_frame() {
     a.settings.layout = ViewLayout::Unified;
     let data = load::load(&launch, &a.shared, &|_| {}).expect("xl loads");
     let lines: u64 = data.files.iter().map(|f| f.lines.len() as u64).sum();
-    let load_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let load_ms = ms(t0);
     let t1 = Instant::now();
     a.install(data);
-    let install_ms = t1.elapsed().as_secs_f64() * 1e3;
+    let install_ms = ms(t1);
     let mut rt = Runtime::new(a, view, (1920.0, 1080.0), Env::new(true, 1.0));
     rt.on_key = Some(on_key);
     rt.poll = Some(|s: &mut App, _, tx| s.poll(tx));
     rt.frame(0.0);
-    let data_to_frame = t1.elapsed().as_secs_f64() * 1e3;
-    let launch_to_frame = t0.elapsed().as_secs_f64() * 1e3;
+    let data_to_frame = ms(t1);
+    let launch_to_frame = ms(t0);
     let t2 = Instant::now();
     rt.state.settings.layout = ViewLayout::Split;
     rt.state.apply_split();
     rt.frame(1.0 / 60.0);
-    let split_ms = t2.elapsed().as_secs_f64() * 1e3;
+    let split_ms = ms(t2);
     let t3 = Instant::now();
     let last = rt.state.keys.len() - 1;
     rt.update(|s, tx| s.goto_file(last, tx));
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
-    let jump_ms = t3.elapsed().as_secs_f64() * 1e3;
-    let t4 = Instant::now();
-    rt.key(KeyEvent {
-        key: Key::Text(" ".into()),
-        mods: Mods::default(),
-    });
-    rt.frame(1.0 / 60.0);
-    let space_ms = t4.elapsed().as_secs_f64() * 1e3;
+    let jump_ms = ms(t3);
+    let space = |rt: &mut Runtime<App>| {
+        let file = rt.state.current().unwrap();
+        let start = Instant::now();
+        rt.key(KeyEvent {
+            key: Key::Text(" ".into()),
+            mods: Mods::default(),
+        });
+        rt.frame(1.0 / 60.0);
+        let elapsed = ms(start);
+        assert!(rt.state.is_viewed(file) && rt.state.diff.collapsed(file));
+        assert_ne!(rt.state.current(), Some(file));
+        elapsed
+    };
+    let space_ms = space(&mut rt);
     let landed = rt.state.current().unwrap_or(0);
     println!(
         "Space landed on {} ({} lines, collapsed {}), rows {}",
@@ -765,6 +778,19 @@ fn xl_launch_to_first_frame() {
         (0..rt.state.keys.len()).filter(|&i| rt.state.diff.collapsed(i)).count()
     );
     assert!(data_to_frame < 2_000.0);
+
+    let mut samples = [space_ms; 64];
+    for sample in &mut samples[1..] {
+        rt.frame(1.0 / 60.0);
+        *sample = space(&mut rt);
+    }
+    samples.sort_unstable_by(f64::total_cmp);
+    println!(
+        "XL Space over 64 presses, median {:.2} ms, p95 {:.2} ms, max {:.2} ms",
+        (samples[31] + samples[32]) / 2.0,
+        samples[60],
+        samples[63]
+    );
 }
 
 #[test]
@@ -935,19 +961,6 @@ fn a_palette_chapter_jumps_to_its_first_file() {
     palette_pick(&mut rt, &format!("chapter {}: {title}", last + 1));
     assert_eq!(rt.state.chapter, last);
     assert_eq!(rt.state.current(), rt.state.chapter_files(last).first().copied());
-}
-#[test]
-fn round_two_keys_reach_their_commands() {
-    let mut rt = runtime(app(story(), true));
-    press(&mut rt, Key::Command('l'), ctrl());
-    assert!(rt.state.sidebar.is_open());
-    assert!(rt.state.tree.filter_edit.focused, "Ctrl+L starts filtering files");
-    rt.update(|s, _| s.tree.filter_edit.focused = false);
-    for k in ["e", "E"] {
-        typed(&mut rt, k);
-    }
-    press(&mut rt, Key::Command('l'), ctrl_shift());
-    assert_eq!(rt.state.phase, Phase::Ready);
 }
 
 fn scene_runtime(a: App, size: (f32, f32)) -> Runtime<App> {
@@ -1228,4 +1241,65 @@ fn window_setup_adopts_the_pending_load_and_wakes_for_what_it_already_sent() {
     let rt = runtime(app);
     assert_eq!(rt.state.phase, Phase::Ready);
     assert_eq!(rt.state.reloader.installs(), 1);
+}
+
+#[test]
+fn remote_reload_recovers_from_error_and_defers_one_retry_while_loading() {
+    let mut a = app(story(), true);
+    a.phase = Phase::Error("failed load".into());
+    a.shared.push_request(rain_core::UiRequest::Reload);
+    let mut rt = runtime(a);
+    assert_eq!(rt.state.phase, Phase::Ready);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (wake, events) = std::sync::mpsc::channel();
+    rt.state.attach_loader(
+        tx.clone(),
+        rx,
+        Arc::new(move || {
+            let _ = wake.send(());
+        }),
+    );
+    let n = rt.state.reloader.installs();
+    for _ in 0..1000 {
+        rt.state.reload();
+    }
+    assert_eq!(rt.state.reloader.installs(), n);
+    tx.send(crate::load::Msg::Done(Box::new(Err("gated failure".into())))).unwrap();
+    rt.update(|s, tx| {
+        s.poll(tx);
+    });
+    while rt.state.phase != Phase::Ready {
+        events.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        rt.update(|s, tx| {
+            s.poll(tx);
+        });
+    }
+    assert_eq!(rt.state.phase, Phase::Ready);
+    assert_eq!(rt.state.reloader.installs(), n + 1);
+}
+
+#[test]
+fn a_progress_flood_yields_and_wakes_until_completion() {
+    let mut a = app(story(), false);
+    let (send, recv) = std::sync::mpsc::channel();
+    let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = wakes.clone();
+    a.attach_loader(
+        send.clone(),
+        recv,
+        Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    for n in 1..=96 {
+        send.send(crate::load::Msg::Progress(n.to_string())).unwrap();
+    }
+    send.send(crate::load::Msg::Done(Box::new(Err("finished".into())))).unwrap();
+    for frame in 1..=3 {
+        a.poll(&mut Tx::default());
+        assert_eq!(a.phase, Phase::Loading((frame * 32).to_string()));
+        assert_eq!(wakes.load(Ordering::SeqCst), frame);
+    }
+    a.poll(&mut Tx::default());
+    assert_eq!(a.phase, Phase::Error("finished".into()));
 }

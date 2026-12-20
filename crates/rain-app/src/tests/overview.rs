@@ -113,6 +113,20 @@ fn the_shipped_review_has_an_inline_diagram_in_brief() {
     assert!(live(&rt, "overview-diagram-canvas"));
     assert!(!live(&rt, "overview-more-diagrams"));
     assert_eq!(super::counts::idle_counts(&mut rt, 10).commits, 0);
+    rt.update(|s, _| {
+        s.mutate(|session| {
+            let nodes = &mut session.overview.as_mut().unwrap().graph.nodes;
+            nodes.iter_mut().find(|n| n.id == "voucher-service").unwrap().label = "VoucherStorage".into();
+            session.overview_version += 1;
+            session.version += 1;
+        });
+    });
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("VoucherStorage"))
+    );
     tap(&mut rt, "overview-diagram-preview");
     assert!(live(&rt, "diagram-canvas"));
     assert_eq!(rt.state.map_layout(rt.state.diagram.target).unwrap().title, "Saving a voucher");
@@ -406,32 +420,19 @@ fn the_no_brief_card_promises_only_what_the_page_shows() {
 
 #[test]
 fn facts_and_map_sit_beside_the_text_on_a_wide_window_and_below_it_on_a_narrow_one() {
-    let wide = sized_runtime(
-        {
-            let mut a = app(story(), true);
-            a.mutate(|s| {
-                s.brief = Some(story_brief());
-                s.bump_brief();
-            });
-            a.set_reader_tab(ReaderTab::Overview);
-            a
-        },
-        (1920.0, 1080.0),
-    );
+    let overview = |size| {
+        let mut a = app(story(), true);
+        a.mutate(|s| {
+            s.brief = Some(story_brief());
+            s.bump_brief();
+        });
+        a.set_reader_tab(ReaderTab::Overview);
+        sized_runtime(a, size)
+    };
+    let wide = overview((1920.0, 1080.0));
     assert!(wide.find("overview-side").is_some());
     assert!(wide.find("overview-map").is_some());
-    let narrow = sized_runtime(
-        {
-            let mut a = app(story(), true);
-            a.mutate(|s| {
-                s.brief = Some(story_brief());
-                s.bump_brief();
-            });
-            a.set_reader_tab(ReaderTab::Overview);
-            a
-        },
-        (1366.0, 768.0),
-    );
+    let narrow = overview((1366.0, 768.0));
     assert!(narrow.find("overview-side").is_none());
     assert!(rect(&narrow, "overview-cards")[1] >= rect(&narrow, "brief-sections")[1] + rect(&narrow, "brief-sections")[3]);
 }
