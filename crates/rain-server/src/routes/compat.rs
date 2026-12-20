@@ -198,8 +198,16 @@ fn post_comments(ctx: &Ctx, req: &Req) -> Reply {
     })
 }
 
-/// Sets a thread's state; `false` when it already had it. `sha` and `reason` replace the old ones.
-fn set_state(s: &mut Session, id: &str, state: ThreadState, sha: Option<&str>, reason: Option<rain_core::DismissReason>) -> Option<bool> {
+/// Update the thread and emit one state event only when its disposition changes.
+fn set_state(
+    ctx: &Ctx,
+    s: &mut Session,
+    id: &str,
+    state: ThreadState,
+    sha: Option<&str>,
+    reason: Option<rain_core::DismissReason>,
+    author: Option<&str>,
+) -> Option<bool> {
     let t = s.threads.iter_mut().find(|t| t.id == id)?;
     let reason = if state == ThreadState::Dismissed { reason } else { None };
     let sha = if state == ThreadState::Addressed { sha } else { None };
@@ -213,24 +221,17 @@ fn set_state(s: &mut Session, id: &str, state: ThreadState, sha: Option<&str>, r
     t.state_at = Some(now.clone());
     t.updated_at = now;
     s.bump_comments();
+    let data = json!({ "state": state, "sha": sha });
+    push(ctx, EventKind::State, author.map(str::to_owned), Some(id.to_owned()), data);
     Some(true)
-}
-
-fn state_changed(ctx: &Ctx, s: &Session, id: &str, by: Option<String>) {
-    let state = s.threads.iter().find(|t| t.id == id).map(|t| (t.state, t.state_sha.clone()));
-    let data = state.map_or(Value::Null, |(st, sha)| json!({ "state": st, "sha": sha }));
-    push(ctx, EventKind::State, by, Some(id.to_owned()), data);
 }
 
 /// `DELETE /api/comments/:id`: difit deletes; Rain resolves (same reply), keeping the history.
 /// The thread leaves the default readback; `?all=1` still shows it.
 fn resolve(ctx: &Ctx, req: &Req, id: &str) -> Reply {
     ctx.change(req, |s| {
-        let Some(changed) = set_state(s, id, ThreadState::Resolved, None, None) else {
+        if set_state(ctx, s, id, ThreadState::Resolved, None, None, None).is_none() {
             return error(404, &format!("Thread not found: {id}"));
-        };
-        if changed {
-            state_changed(ctx, s, id, None);
         }
         let version = s.comments_version;
         value(200, &json!({ "success": true, "threadId": id, "version": version }))
@@ -257,12 +258,11 @@ fn post_state(ctx: &Ctx, req: &Req, id: &str) -> Reply {
         return error(400, "Dismissing needs a reason");
     }
     ctx.change(req, |s| {
-        let Some(changed) = set_state(s, id, state, nonempty_text(o.get("sha")), reason) else {
+        let sha = nonempty_text(o.get("sha"));
+        let author = nonempty_text(o.get("author"));
+        let Some(changed) = set_state(ctx, s, id, state, sha, reason, author) else {
             return error(404, &format!("Thread not found: {id}"));
         };
-        if changed {
-            state_changed(ctx, s, id, nonempty_text(o.get("author")).map(str::to_owned));
-        }
         let version = s.comments_version;
         value(
             200,
