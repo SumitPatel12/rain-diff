@@ -32,7 +32,7 @@ impl App {
             });
             if !t.outdated && shown {
                 let annotation = (f, t.anchor, t.id.clone());
-                if self.composer_ui.posted.as_ref() == Some(&t.id) {
+                if self.composer_ui.posted.as_ref().is_some_and(|p| p.id == t.id) {
                     all.insert(usize::from(self.composer.is_some()), annotation);
                 } else {
                     all.push(annotation);
@@ -407,7 +407,11 @@ impl App {
                 ops::stamp_commit(s, &id);
                 id
             });
-            self.composer_ui.posted = Some(id.clone());
+            if let Some(local) = self.local(c.file) {
+                let posted = Annotation::new(c.file, c.anchor, id.clone());
+                self.active_mut().set_cursor(Some((local, posted.at())));
+                self.composer_ui.posted = Some(posted);
+            }
             id
         };
         if kind == ThreadKind::Question {
@@ -421,6 +425,27 @@ impl App {
             "Comment saved"
         };
         self.after_send(id, msg);
+    }
+
+    pub(super) fn leave_posted_line(&mut self) -> bool {
+        let Some(p) = &self.composer_ui.posted else { return false };
+        if self
+            .active()
+            .cursor()
+            .is_some_and(|(f, at)| self.global(f) == p.file && at == p.at())
+        {
+            return false;
+        }
+        let stacked = self
+            .diff
+            .annotations()
+            .iter()
+            .any(|a| a.file == p.file && a.at() == p.at() && a.id != p.id);
+        self.composer_ui.posted = None;
+        if stacked {
+            self.rebuild_annotations();
+        }
+        stacked
     }
 
     fn after_send(&mut self, id: String, msg: &str) {

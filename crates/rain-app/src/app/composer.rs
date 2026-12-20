@@ -12,7 +12,7 @@ use rain_comments::ui::suggestion_block;
 use rain_core::command::Command;
 use rain_core::comments::{BRIEF_PATH, MAP_PATH, NOTE_PATH_PREFIX, PR_PATH};
 use rain_core::{Anchor, Answer, AnswerStatus, Draft, Event, EventKind, Target, TargetKind, Thread, ThreadKind};
-use rain_diffview::{LineRange, LineRef, SpanSelection};
+use rain_diffview::{Annotation, LineRange, LineRef, SpanSelection};
 use rune::Tx;
 use serde_json::{Value, json};
 
@@ -39,8 +39,8 @@ pub struct ComposerUi {
     pub(crate) height: Option<f32>,
     /// Open on an artifact rather than a line.
     pub artifact: Option<ArtifactComposer>,
-    /// The new inline thread that took the editor's place under a line.
-    pub(crate) posted: Option<String>,
+    /// Keep the replacement card first until the reviewer leaves its line.
+    pub(super) posted: Option<Annotation>,
     /// The thread whose dismiss reasons are showing.
     pub dismissing: Option<String>,
     pub hovered: Option<String>,

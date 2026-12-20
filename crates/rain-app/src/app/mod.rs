@@ -622,6 +622,7 @@ impl App {
                 tx.scroll_to_y("overview", y);
             }
             changed |= self.peek_tick(Instant::now());
+            changed |= self.leave_posted_line();
             changed |= self.selection_poll(tx);
             changed |= self.apply_requests(tx);
             changed |= self.rounds_poll(tx);

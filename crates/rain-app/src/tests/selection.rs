@@ -311,10 +311,13 @@ fn a_remote_reply_keeps_the_editor_still_and_send_uses_its_place() {
         side: Side::New,
         line: 100,
     };
-    let old_id = {
+    let [first, second] = {
         let mut session = rt.state.shared.lock();
-        ops::add_thread(&mut session, "", "v.rs", anchor, "Earlier comment", None, None)
+        ["First", "Second"].map(|body| ops::add_thread(&mut session, "", "v.rs", anchor, body, None, None))
     };
+    fn order(app: &App) -> Vec<&str> {
+        app.active().annotations().iter().map(|a| a.id.as_str()).collect()
+    }
     rt.update(move |s, tx| {
         let at = LineRef::new(Side::New, 100);
         let diff = s.active_mut();
@@ -326,18 +329,32 @@ fn a_remote_reply_keeps_the_editor_still_and_send_uses_its_place() {
     typed(&mut rt, "c");
     let offset = rt.state.active().scroll_offset();
     let editor = el(&rt, "composer").rect;
-    ops::reply(&mut rt.state.shared.lock(), &old_id, "A remote reply", Some("Reviewer")).unwrap();
+    typed(&mut rt, "New comment");
+    ops::reply(&mut rt.state.shared.lock(), &first, "A remote reply", Some("Reviewer")).unwrap();
     settle(&mut rt);
     assert_eq!(rt.state.active().scroll_offset(), offset);
     assert_eq!(el(&rt, "composer").rect, editor);
 
-    typed(&mut rt, "New comment");
+    assert_eq!(rt.state.composer_edit.text, "New comment");
     press(&mut rt, Key::Enter, ctrl());
     let sent = rt.state.shared.lock().threads.last().unwrap().id.clone();
     let card = el(&rt, &format!("a.{sent}")).rect;
-    assert!(live(&rt, &format!("a.{old_id}")));
+    assert!(live(&rt, &format!("a.{first}")));
     assert!((card[1] - (editor[1] - 6.0)).abs() <= 1.0, "{card:?} replaces {editor:?}");
     assert_eq!(rt.state.active().scroll_offset(), offset);
+    ops::reply(&mut rt.state.shared.lock(), &second, "Another reply", Some("Reviewer")).unwrap();
+    settle(&mut rt);
+    assert_eq!(el(&rt, &format!("a.{sent}")).rect, card);
+    assert_eq!(order(&rt.state), [sent.as_str(), first.as_str(), second.as_str()]);
+
+    typed(&mut rt, "kj");
+    assert_eq!(rt.state.active().cursor(), Some((0, LineRef::new(Side::New, 100))));
+    assert_eq!(order(&rt.state), [first.as_str(), second.as_str(), sent.as_str()]);
+    rt.state.autosave.take();
+    let dir = rt.state.session_path.as_ref().unwrap().parent().unwrap().to_owned();
+    let mut reopened = App::new(rt.state.launch.clone(), Arc::default(), Some(dir), None);
+    reopened.load_now();
+    assert_eq!(order(&rt.state), order(&reopened));
 }
 
 #[test]
