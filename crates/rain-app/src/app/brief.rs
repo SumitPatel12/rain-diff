@@ -231,9 +231,9 @@ impl App {
         let shown: Arc<Shown> = Arc::new(self.shown_lines());
         self.brief.shown = shown.clone();
         self.brief.check.replace(None);
-        let keys = Arc::new(self.keys.clone());
-        let noise = Arc::new(self.brief.noise.clone());
-        let targets: Vec<_> = repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect();
+        let keys = self.keys.clone();
+        let noise = self.brief.noise.clone();
+        let targets = Self::brief_targets(repos);
         Box::new(move |doc| {
             let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
             let c = rain_overview::brief::check(
@@ -268,9 +268,9 @@ impl App {
             .collect()
     }
 
-    /// `(repo id, loaded target sha)` per repo, as the session records them.
-    fn brief_targets(&self) -> Vec<(String, String)> {
-        self.mirror.repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect()
+    /// Pair each repository ID with the commit loaded for its review.
+    fn brief_targets(repos: &[rain_core::SessionRepo]) -> Vec<(String, String)> {
+        repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect()
     }
 
     /// Validate the Brief once per revision and loaded diff. Unrelated comments reuse the result.
@@ -283,7 +283,7 @@ impl App {
         }
         let shown = &self.brief.shown;
         let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(shown, k, side, l);
-        let targets = self.brief_targets();
+        let targets = Self::brief_targets(&self.mirror.repos);
         let check = Rc::new(rain_overview::brief::check(
             doc,
             &CheckInput {
@@ -585,10 +585,11 @@ impl App {
     /// "Refresh brief": asks the agent, through the event stream, for a brief against the diff on
     /// screen.
     pub fn refresh_brief(&mut self, _tx: &mut Tx) {
-        let shas: Vec<serde_json::Value> = self
-            .brief_targets()
-            .into_iter()
-            .map(|(repo, sha)| serde_json::json!({ "repo": repo, "sha": sha }))
+        let shas: Vec<_> = self
+            .mirror
+            .repos
+            .iter()
+            .map(|r| serde_json::json!({ "repo": r.id, "sha": r.target }))
             .collect();
         self.shared.push_event(Event {
             at: rain_comments::clock::now_iso(),
