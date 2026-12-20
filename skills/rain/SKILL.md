@@ -9,9 +9,10 @@ Rain is a desktop diff reviewer. A flow hands it a diff plus comment drafts, the
 
 ## Quickstart for agents
 
-Never hand over a bare diff: in order, `open` → `brief set` (plain language, core logic, how, a tour; docs §4) → `brief check` until it exits 0 (fix and set again) → `overview validate` until it exits 0 (then pass it with `-Overview` or `overview set`) → the watcher below. While the window has no brief, `rain open --background` prints `next: send a brief …` on stderr; a `brief-missing` event means the same.
-
-**Unsure what you owe the reviewer? Run `& $r next --session <s>` first.** One read-only call lists everything waiting on you, in the order to take it up: `question` (claim it, then answer), `reply` (the reviewer had the last word), `claimed` (you claimed it and never replied), `verdict` (a finished round you have not answered), `brief` (missing or stale). Each thread line carries `[id <threadId>]` for `comment claim` / `comment reply` / `comment set-state`, where it sits and the reviewer's last text. Exit 0 = something waits, exit 2 = `nothing waiting`. Use it when you attach to a session that already has history, after your context was compacted, after a `"gap": true`, and before you tell the user you are done. `--format json` gives the same list plus `seq`, the value to pass to the watcher as `-Since` (docs §6.4).
+1. Open the review. Start [the watcher](#stay-attached-while-the-user-reviews) immediately, including when reusing a window. Handle any pending questions before writing the Brief.
+2. Give every review a Brief with plain language, core logic, details and a tour. Send it with `brief set`. Once `health` reports `diffLoaded: true`, run `brief check`. Correct problems, resend and check again. The opening hint and the `brief-missing` event both refer to this same document.
+3. Add a Map when requested or when the change meets the [overview criteria](references/overview-guide.md#1-when-to-write-one). Validate it before passing `-Overview` at open or using `overview set` later.
+4. Before finishing, run `& $r next --session <s>` and handle outstanding work. Use the same check after a break or context reset.
 
 ## Configuration
 
@@ -64,30 +65,31 @@ Send the full Brief with `& $r brief set '<abs path>.md' --session <s>` after `o
 
 **Overview graph.** Follow the [Overview guide](references/overview-guide.md). Validate with `& $r overview validate <abs path>` and fix any issues reported on exit 1. Pass the file with `-Overview` or `overview set`. The graph powers the Map, per-file risk and intent notes. Match each repo ID to its folder using `repos[].dir`. Include a compact graph view that explains one part of the change for the inline preview. Add a `diagrams` block for animated Map views (guide §7a). Usually include a tour and choose other diagrams when they add useful context. Keep graph data out of comment readback.
 
-## Stay attached while the user reviews (live loop)
+## Stay attached while the user reviews
 
-Right after opening, start the watcher **in the background** (`run_in_background`):
-`pwsh -NoProfile -File <skill dir>/rain-watch.ps1 -Session <s>`
-It holds `rain watch --for agent`, so the window shows the agent as attached, and exits only when something needs you:
-- **exit 0** — JSON events. For each:
-  - `ask` (`data.threadId`, `data.question`, `data.filePath`, `data.excerpt`): the user asked a question and expects an answer now.
-    - **Claim it at once**, before reading any code: `& $r comment claim --session <s> --thread <threadId>`. A claimed question is yours: `claude -p` stays off it until you reply (up to `ask.timeoutSec`, 120 s), even while your watcher is down. For the one you answer yourself, also `& $r presence working --on <threadId> --session <s>`.
-    - Main thread free: answer it. Read the code it points at, then `& $r comment reply --session <s> --thread <threadId> --body '…'` — ≤150 words, cite `path:line`, say when the answer isn't in the code you read. Don't edit files to answer. Without an id, `comment reply` and `comment resolve` take `--file <repo>/<path> --line N` (or `--lines a-b`), or `--file <path> --repo <id>`; in a one-repo session the bare `<path>` works too (docs §5.4).
-    - Main thread busy with another question, or several asks in one batch: spawn one helper agent per extra question, in the background, with a self-contained brief: the question, `threadId`, file and excerpt, the session name, the review's intent, and a summary of anything already discussed. Each helper claims its thread, reads the code and replies with `comment reply --thread <id>`.
-    - Restart the watcher straight away, so you never stop listening. `& $r presence idle --session <s>` once every answer is posted.
-    - `claude -p` is only the fallback, for a question nobody claims within `ask.handoffSec` (20 s) or nobody answers within `ask.timeoutSec`. If you answer one it is running, it stops and your answer stands. If the thread already shows `answer.by: launcher` with a status other than `failed`, skip it.
-    - No `threadId` and `data.request: "brief"`: the user pressed *Ask the agent to write one* on the Overview. Write the Brief (Plain language, Core logic, How and Verify as above; docs §4; "How it works" needs `### Step` headings or `brief set` rejects it) and `& $r brief set '<abs path>' --session <s>`; no reply.
-  - `brief-missing`: you have been attached about 2 minutes and no brief is set (sent once). Write the Brief now and `& $r brief set '<abs path>' --session <s>`, then `brief check` until clean; no reply.
-  - `submitted` (`data.verdict`): the user pressed Finish review. Treat it as "done" — go to readback.
-  - `"gap": true`: events fell off Rain's ring while you weren't watching; run `& $r next --session <s>` and handle what it lists before going on.
-  Then restart the watcher with `-Since <seq>` from the output.
-- **exit 3** — the window closed. Do the readback if you haven't (`get` fails once the window is gone; ask the user to reopen with the same `-Session`, which restores their threads).
-- The user saying "done" in chat also ends the review. Stop the background watcher you started (its shell id) when the loop ends.
-- If the watcher was down for a while (you were busy, or it was never started), `& $r next --session <s>` shows the questions and replies that arrived meanwhile; handle them, then start the watcher again.
+Run `pwsh -NoProfile -File <skill dir>/rain-watch.ps1 -Session <s>` in the background. On first use it checks `next --format json` for pending work. An empty result starts `watch --for agent` at that exact sequence number. The wait keeps the agent attached. The pending list covers all work, even with a custom event filter.
 
-If you aren't attached, Rain answers questions itself after 20 s with a local `claude -p` (after the user allows it once), so a gap in the loop is never fatal.
+On exit 0, read the JSON and restart the watcher with `-Since <seq>` from that result as soon as you take the work. Zero is a valid sequence number. Use a separate cursor for each `-Kinds` filter. Omit `-Since` after a window restarts.
 
-## Readback — merge into the calling flow's artifact
+| Result | What to do |
+|---|---|
+| `items` | Handle the pending list in order. Claim a `question`, respond to a `reply`, finish or release a `claimed` question, read a `verdict`, or send a missing or stale `brief`. See [the agent guide](../../docs/agent.md) §6.4. |
+| `events` | Handle every matching event. Answer an `ask` as below. On `submitted`, read the finished round and move to readback. |
+| `gap: true` | Some events expired. Read `& $r next --format json --session <s>` even if the event list is empty. Reconcile surviving events with the pending work by thread and round. Handle each once, then resume at the **new** `seq` from `next`. |
+
+A `brief-missing` event or an `ask` with `data.request: "brief"` and no thread requests a Brief. Send the full document and check it. In Markdown, give each step under `## How it works` a `###` heading. This request needs no comment reply.
+
+**Answering questions**
+
+1. Take the thread ID from the pending item or `ask.data.threadId`. Claim it immediately with `& $r comment claim --session <s> --thread <id>`. Check the result before answering. Skip questions already answered or being handled by the launcher. For your own answer, run `& $r presence working --on <id> --session <s>`.
+2. Keep listening while you read the cited code. For an event use `data.question`, `data.filePath` and `data.excerpt`. Read the thread for full context when a pending item has shortened text. If several questions arrive together, give each extra question to a helper with the session, thread ID, question, file, excerpt and discussion context. Each helper claims its own thread before answering.
+3. Reply with `& $r comment reply --session <s> --thread <id> --body '…'`. Use at most 150 words, cite `path:line` and say when the evidence is incomplete. Leave the code alone. Once every answer is posted, run `& $r presence idle --session <s>`.
+
+**Fallback.** An attached agent normally has 20 seconds (`ask.handoffSec`) to claim the next question. Queued questions wait their turn. A claim lasts up to `ask.timeoutSec` (default 120 seconds). When the agent is unavailable, the configured launcher can start immediately if enabled and permitted. It can also take over after a missed deadline. The default command is `claude -p`. Check the thread for an answer or a failed attempt before retrying.
+
+**Stopping.** The helper retries temporary connection failures. Exit 1 reports a command error. Read the diagnostic and correct the cause. Exit 3 means the session has no running window. If you still need readback, use the same session name when reopening. Stop the background watcher when the review ends, including when the user says they are done in chat.
+
+## Read back the review
 
 Read `rain-comments.json` (`{"version","threads":[…]}`). Per thread: `messages[0]` is the original, later messages are replies; `repo` names the repo in a multi-repo window; `filePath` is repo-relative. To read one repo's threads yourself, `& $r comment get --session <s> --format json --all --repo <id>`; in a one-repo window that also lists the threads the user started there (their `repo` is empty).
 

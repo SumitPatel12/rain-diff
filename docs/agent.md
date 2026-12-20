@@ -453,18 +453,34 @@ Map threads follow the node id, then its label (`moved(label)`); note threads fo
   `"gap":true` means events after `since` fell off the ring. Run `rain next` (§6.4) before going on.
   `--format text`: `seq N: K event(s)`, then `#<seq> <kind> <thread> by <author> <data>` per line.
 
-Loop:
+Start with a snapshot of pending work. Use its sequence number for the first wait so
+a question that arrives during setup is included. A timeout can advance the cursor,
+and a gap can occur even on an empty response. This example uses a single filter.
+
 ```powershell
-$seq = (& $r watch --kinds reply --timeout 1 --session review-ACME-1 | ConvertFrom-Json).seq
+$session = 'review-ACME-1'
+$kinds = 'ask,submitted,brief-missing'
+$batch = $null
 while ($true) {
-  $out = & $r watch --for agent --kinds reply,ask,state,disposition,submitted --since $seq --timeout 60 --session review-ACME-1
-  if ($LASTEXITCODE -eq 2) { continue }          # nothing yet: wait again
-  if ($LASTEXITCODE -ne 0) { break }             # window closed, or an error
-  $e = $out | ConvertFrom-Json
-  $seq = $e.seq
-  foreach ($ev in $e.events) { <# react: answer asks, fix, reply, set-state #> }
+  if ($null -eq $batch -or $batch.gap) {
+    $out = & $r next --format json --session $session
+    if ($LASTEXITCODE -notin 0, 2) { break }
+    $pending = $out | ConvertFrom-Json
+    # On a gap, reconcile $batch.events with $pending.items by thread and round.
+    foreach ($item in $pending.items) { <# Handle outstanding work once (§6.4). #> }
+    $seq = $pending.seq
+  }
+  $out = & $r watch --for agent --kinds $kinds --since $seq --timeout 60 --session $session
+  if ($LASTEXITCODE -notin 0, 2) { break }
+  $batch = $out | ConvertFrom-Json
+  $seq = $batch.seq
+  if ($batch.gap) { continue }
+  foreach ($event in $batch.events) { <# Take each event, then resume the wait. #> }
 }
 ```
+
+After a window restarts, begin again with `next`. For a watcher with retries and explicit
+exit codes, see [rain-watch.ps1](../skills/rain/rain-watch.ps1).
 
 ### 6.1 Questions (Comment vs Question mode)
 The reviewer's composer has two modes. **Comment** posts a review comment; nothing is expected of

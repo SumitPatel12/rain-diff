@@ -1,17 +1,29 @@
 <#
-Wait on a Rain session as the attached agent until something needs the agent, then print it and exit.
-Run it in the background while the user reviews; one wake per actionable event.
-  exit 0 : events printed as JSON ({"seq","gap","events":[…]}); handle them, then rerun with -Since <seq>.
-           "gap":true means events were lost off the ring: run `rain next --session <s>` first.
-  exit 3 : the window closed (or the session has no window)
-Kinds: ask (answer now), submitted (the user pressed Finish review), brief-missing (set a brief), plus any -Kinds given.
-Rain binary: $env:RAIN_EXE, else the per-OS install path of install-rain.ps1, else Rain on PATH.
+.SYNOPSIS
+Return pending work or wait as the attached agent for matching Rain events.
+.PARAMETER Session
+The session name used to open the window.
+.PARAMETER Since
+Resume from the seq returned for this window and filter. Omit it on first use
+or after the window reopens to check pending work with Rain next.
+.PARAMETER Kinds
+Comma-separated event kinds for Rain watch. Keep a separate cursor for each filter.
+.OUTPUTS
+Exit 0 prints one JSON document from Rain next (items) or Rain watch (events).
+Handle it, then pass its seq as -Since. If gap is true, run Rain next first
+to recover missed work and resume from the sequence it returns.
+Exit 1 reports a command failure. Exit 3 means the session has no running window.
+.EXAMPLE
+pwsh -NoProfile -File ./rain-watch.ps1 -Session review-ACME-1 -Since 41
+Wait for the next matching event after sequence 41.
 #>
 param(
     [Parameter(Mandatory)] [string]$Session,
-    [string]$Since,
+    [Nullable[uint64]]$Since,
     [string]$Kinds = 'ask,submitted,brief-missing'
 )
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 
 function Resolve-RainExe {
     if ($env:RAIN_EXE) { return $env:RAIN_EXE }
@@ -22,23 +34,36 @@ function Resolve-RainExe {
     return $default
 }
 $rain = Resolve-RainExe
-if (-not (Test-Path $rain)) { Write-Output "Rain not found at $rain (set RAIN_EXE)"; exit 3 }
+if (-not (Test-Path $rain)) { throw "Rain not found at $rain (set RAIN_EXE)" }
 
-# Runs one watch call; stdout's last JSON line is the result, stderr only explains a failure.
-function Invoke-Watch([string[]]$watchArgs) {
-    $lines = @(& $rain watch @watchArgs --session $Session 2>&1 | ForEach-Object { "$_" })
-    $json = $lines | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1
-    [pscustomobject]@{ Code = $LASTEXITCODE; Json = $json; Doc = if ($json) { $json | ConvertFrom-Json }; Text = $lines -join ' ' }
-}
-
-if (-not $Since) {
-    $first = Invoke-Watch @('--kinds', $Kinds, '--timeout', '1')
-    if (-not $first.Doc) { Write-Output "window gone: $($first.Text)"; exit 3 }
-    $Since = $first.Doc.seq
-}
+$retries = 0
 while ($true) {
-    $w = Invoke-Watch @('--for', 'agent', '--kinds', $Kinds, '--since', $Since, '--timeout', '60')
-    if ($w.Code -notin 0, 2 -or -not $w.Doc) { Write-Output "window gone: $($w.Text)"; exit 3 }
-    if ($w.Doc.events -or $w.Doc.gap) { Write-Output $w.Json; exit 0 }
-    $Since = $w.Doc.seq
+    $request = if ($null -eq $Since) {
+        @('next', '--format', 'json')
+    } else {
+        @('watch', '--for', 'agent', '--kinds', $Kinds, '--since', $Since, '--timeout', '60')
+    }
+    $text = (& $rain @request --session $Session 2>&1) -join "`n"
+    if ($LASTEXITCODE -eq 0) { Write-Output $text; exit 0 }
+
+    # Rain returns 2 for an empty read. Argument errors also exit 2, with plain text.
+    if ($LASTEXITCODE -eq 2 -and $text -match '^\s*\{') {
+        $result = $text | ConvertFrom-Json
+        if ($result.gap) { Write-Output $text; exit 0 }
+        $Since = $result.seq
+        $retries = 0
+        continue
+    }
+
+    # A missing or stale lock can be brief while the window restarts.
+    $closed = $text -match '^Error: (No Rain is open for session |Rain for session .+ is not running \(stale lock )'
+    $transport = $text -match '^Error: (Cannot connect to Rain server|timeout:)'
+    if ($retries -ge 2 -or -not ($closed -or $transport)) {
+        Write-Error $text -ErrorAction Continue
+        if ($closed) { exit 3 }
+        exit 1
+    }
+    if ($closed) { $Since = $null }
+    $retries++
+    Start-Sleep -Milliseconds (250 * $retries)
 }
