@@ -466,20 +466,16 @@ impl App {
         if let Some(l) = line {
             self.active_mut().set_cursor(Some(l));
         }
-        match cmd {
-            Command::Comment | Command::Ask => {
-                self.composer_ui.sel.copy_only = None;
-                let mode = if cmd == Command::Ask {
-                    ComposerMode::Question
-                } else {
-                    ComposerMode::Comment
-                };
-                self.comment_in(mode, tx);
-            }
+        let mode = match cmd {
+            Command::Comment => ComposerMode::Comment,
+            Command::Ask => ComposerMode::Question,
             _ => {
                 self.run(cmd, tx);
+                return;
             }
-        }
+        };
+        self.composer_ui.sel.copy_only = None;
+        self.comment_in(mode, tx);
     }
 
     /// The menu's Copy: the selection, else the right-clicked line.
