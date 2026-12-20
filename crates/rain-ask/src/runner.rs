@@ -214,8 +214,8 @@ pub fn spawn(req: Request) -> io::Result<Handle> {
             let _ = w.write_all(input.as_bytes());
         }
     })?;
-    let out = reader(child.stdout.take());
-    let err = reader(child.stderr.take());
+    let out = reader(child.stdout.take(), ANSWER_BYTES);
+    let err = reader(child.stderr.take(), DIAGNOSTIC_BYTES);
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();
     let (tx, rx) = channel();
@@ -223,14 +223,8 @@ pub fn spawn(req: Request) -> io::Result<Handle> {
         let deadline = Instant::now() + req.timeout;
         let (code, timed_out, cancelled) = watch(&mut child, &tree, &flag, deadline);
         drop(tree);
-        let take = |r: Receiver<Vec<u8>>| String::from_utf8_lossy(&r.recv_timeout(Duration::from_secs(2)).unwrap_or_default()).into_owned();
-        let outcome = Outcome {
-            code,
-            stdout: take(out),
-            stderr: take(err),
-            timed_out,
-            cancelled,
-        };
+        let take = |r: Receiver<io::Result<Capture>>| r.recv_timeout(Duration::from_secs(2)).ok().and_then(Result::ok);
+        let outcome = captured(code, timed_out, cancelled, take(out), take(err));
         if let Some(p) = &req.log {
             write_log(p, &req.argv, &outcome);
         }
@@ -259,14 +253,61 @@ fn watch(child: &mut Child, tree: &Tree, cancel: &AtomicBool, deadline: Instant)
     }
 }
 
-fn reader<R: Read + Send + 'static>(src: Option<R>) -> Receiver<Vec<u8>> {
+const ANSWER_BYTES: usize = 1024 * 1024;
+const DIAGNOSTIC_BYTES: usize = 64 * 1024;
+
+struct Capture {
+    text: String,
+    exceeded: bool,
+}
+
+fn capture(mut stream: impl Read, limit: usize) -> io::Result<Capture> {
+    let mut bytes = Vec::new();
+    stream.by_ref().take((limit + 1) as u64).read_to_end(&mut bytes)?;
+    let exceeded = bytes.len() > limit;
+    if exceeded {
+        bytes.truncate(limit);
+        io::copy(&mut stream, &mut io::sink())?;
+    }
+    Ok(Capture {
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        exceeded,
+    })
+}
+
+fn captured(code: Option<i32>, timed_out: bool, cancelled: bool, out: Option<Capture>, err: Option<Capture>) -> Outcome {
+    let mut stderr = match err {
+        Some(e) if e.exceeded => format!("{}\n[stderr truncated]", e.text),
+        Some(e) => e.text,
+        None => "Could not read stderr".into(),
+    };
+    let stdout = match out {
+        Some(c) if !c.exceeded => c.text,
+        other => {
+            let reason = if other.is_some() {
+                "Answer exceeds 1 MiB"
+            } else {
+                "Could not read answer"
+            };
+            stderr = format!("{reason}\n{stderr}");
+            String::new()
+        }
+    };
+    Outcome {
+        code,
+        stdout,
+        stderr,
+        timed_out,
+        cancelled,
+    }
+}
+
+fn reader<R: Read + Send + 'static>(src: Option<R>, limit: usize) -> Receiver<io::Result<Capture>> {
     let (tx, rx) = channel();
     let _ = thread::Builder::new().name("rain-ask-read".into()).spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut r) = src {
-            let _ = r.read_to_end(&mut buf);
+        if let Some(r) = src {
+            let _ = tx.send(capture(r, limit));
         }
-        let _ = tx.send(buf);
     });
     rx
 }
@@ -503,6 +544,22 @@ fn resolve(prog: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_limits_drain_both_pipes_and_never_post_a_partial_answer() {
+        let exact = capture(io::repeat(b'a').take(ANSWER_BYTES as u64), ANSWER_BYTES).unwrap();
+        assert!(captured(Some(0), false, false, Some(exact), None).answered());
+        let mut stdout = io::repeat(b'a').take(ANSWER_BYTES as u64 + 1);
+        let mut stderr = io::repeat(b'b').take(8 * DIAGNOSTIC_BYTES as u64);
+        let out = capture(&mut stdout, ANSWER_BYTES).unwrap();
+        let err = capture(&mut stderr, DIAGNOSTIC_BYTES).unwrap();
+        assert_eq!((stdout.limit(), stderr.limit()), (0, 0));
+        assert_eq!(err.text.len(), DIAGNOSTIC_BYTES);
+        let result = captured(Some(0), false, false, Some(out), Some(err));
+        assert!(!result.answered());
+        assert!(result.error().contains("exceeds"));
+        assert!(result.stderr.ends_with("[stderr truncated]"));
+    }
 
     #[test]
     fn templates_fill_placeholders_and_spread_repos() {

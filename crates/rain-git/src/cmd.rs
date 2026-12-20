@@ -120,7 +120,8 @@ impl Streaming {
         let stderr = child.stderr.take().map(|mut e| {
             std::thread::spawn(move || {
                 let mut buf = Vec::new();
-                let _ = e.read_to_end(&mut buf);
+                let _ = e.by_ref().take(64 * 1024).read_to_end(&mut buf);
+                let _ = std::io::copy(&mut e, &mut std::io::sink());
                 buf
             })
         });

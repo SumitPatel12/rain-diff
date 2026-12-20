@@ -2,7 +2,8 @@
 //! file's language, whole-text line indexes for expanding context, and change blocks for pairing
 //! removed lines with the added lines that replace them.
 
-use rain_core::diff::{FileDiff, Hunk, LineKind, Side};
+use rain_core::diff::{FileDiff, Hunk, LineKind, Side, display_columns};
+use std::sync::Arc;
 
 /// The first line number `h` covers on `side` (its start, or the line after it when it covers
 /// none there).
@@ -56,11 +57,13 @@ pub fn language(path: &str) -> Option<&str> {
 /// Each line's byte range in a whole text, without its line break.
 #[derive(Debug, Default)]
 pub(crate) struct LineIndex {
+    pub text: Arc<str>,
+    pub columns: u32,
     lines: Vec<(u32, u32)>,
 }
 
 impl LineIndex {
-    pub(crate) fn new(text: &str) -> LineIndex {
+    pub(crate) fn new(text: Arc<str>) -> LineIndex {
         let mut lines = Vec::new();
         let mut start = 0;
         for (i, _) in text.match_indices('\n') {
@@ -72,13 +75,17 @@ impl LineIndex {
             let end = if text.ends_with('\r') { text.len() - 1 } else { text.len() };
             lines.push((start as u32, end as u32));
         }
-        LineIndex { lines }
+        let columns = lines
+            .iter()
+            .map(|&(a, b)| display_columns(crate::drawn_part(&text[a as usize..b as usize])))
+            .max()
+            .unwrap_or(0);
+        LineIndex { text, columns, lines }
     }
 
-    /// Line `n` (1-based) of `text`, the text this index was built from.
-    pub(crate) fn line<'a>(&self, text: &'a str, n: u32) -> Option<&'a str> {
+    pub(crate) fn line(&self, n: u32) -> Option<&str> {
         let &(a, b) = self.lines.get((n as usize).checked_sub(1)?)?;
-        text.get(a as usize..b as usize)
+        self.text.get(a as usize..b as usize)
     }
 
     pub(crate) fn len(&self) -> u32 {

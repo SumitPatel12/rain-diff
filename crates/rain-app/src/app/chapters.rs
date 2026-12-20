@@ -2,7 +2,6 @@
 //! full diff) and chapters, which are a grouping of files now, not a reading mode.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use rain_diffview::DiffState;
 use rune::Tx;
@@ -22,7 +21,7 @@ impl Subset {
     /// `LARGE_FILE_LINES` lines or with a very wide line start collapsed. Whole files and opened ranges carry over from
     /// `prev` for the files it held, else from the full diff.
     pub fn new(app: &App, files: Vec<usize>, prev: Option<&Subset>) -> Subset {
-        let mut diff = DiffState::new(files.iter().map(|&g| Arc::clone(&app.diff.files()[g])).collect());
+        let mut diff = app.diff.subset(&files);
         diff.set_repo_ids(app.repos.iter().map(|r| r.id.clone()).collect());
         diff.set_moves(app.moves.clone(), files.iter().map(|&g| g as u32).collect());
         if let Some(palette) = app.hl_palette {

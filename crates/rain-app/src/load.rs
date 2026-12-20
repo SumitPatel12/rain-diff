@@ -15,7 +15,55 @@ use rain_triage::Triage;
 
 pub const LARGE_FILE_LINES: usize = 20_000;
 
+pub(crate) struct Publication {
+    pub(crate) repos: Vec<rain_core::SessionRepo>,
+    files: Vec<rain_core::RepoFiles>,
+    triage: serde_json::Value,
+    overview_version: Option<u64>,
+    anchors: Option<(u64, Vec<rain_core::Thread>, Vec<rain_core::Thread>)>,
+    notes: Option<(u64, Vec<rain_core::Note>)>,
+    imports: Vec<Vec<rain_core::CommentImport>>,
+}
+
+impl Publication {
+    pub(crate) fn publish(self, shared: &Shared, s: &mut rain_core::Session, overview: Option<&Loaded>, repos: &[RepoInfo]) {
+        if let Some(l) = overview
+            && self.overview_version == Some(s.overview_version)
+            && s.overview.as_ref() != Some(&l.document)
+        {
+            s.overview = Some(l.document.clone());
+            s.overview_version += 1;
+            s.version += 1;
+        }
+        if let Some((seen, base, anchored)) = self.anchors {
+            if s.comments_version == seen {
+                s.threads = anchored;
+                s.bump_comments();
+            } else if rain_comments::ops::merge_anchors(s, &base, &anchored) > 0 {
+                s.bump_comments();
+            }
+        }
+        if let Some((seen, notes)) = self.notes
+            && s.notes_version == seen
+        {
+            s.notes = notes;
+            s.bump_notes();
+        }
+        if !self.repos.is_empty() && s.repos != self.repos {
+            s.repos = self.repos;
+            s.version += 1;
+        }
+        let default_repo = if repos.len() > 1 { &repos[0].id } else { "" };
+        for batch in self.imports {
+            rain_comments::apply(s, batch, default_repo);
+        }
+        shared.set_diff_files(self.files);
+        shared.set_triage(self.triage);
+    }
+}
+
 pub struct Data {
+    pub(crate) publication: Publication,
     pub repos: Vec<RepoInfo>,
     /// In reading order.
     pub files: Vec<FileDiff>,
@@ -50,14 +98,6 @@ pub enum Msg {
     Progress(String),
     Done(Box<Result<Data, String>>),
     Warm,
-    /// A file's whole texts, by file key, for expanding its unchanged ranges.
-    Texts {
-        key: String,
-        old: Option<Arc<str>>,
-        new: Option<Arc<str>>,
-    },
-    /// Several [`Msg::Texts`] to install together, so the rows are laid out once for them all.
-    Batch(Vec<Msg>),
     /// Git's answer for the since-round lens, for the install it was asked under.
     Lens {
         round: u32,
@@ -65,22 +105,6 @@ pub enum Msg {
         announce: bool,
         maps: crate::app::LineMaps,
     },
-}
-
-/// Reads both sides of a file whole (what `git show` would print), for [`Msg::Texts`].
-pub fn read_texts(dir: &Path, r: &Resolved, f: &FileDiff, key: String) -> Msg {
-    use rain_core::{FileStatus, Side};
-    let read = |side, path: &str| {
-        rain_git::blob(dir, r.rev(side), path)
-            .ok()
-            .map(|b| Arc::<str>::from(String::from_utf8_lossy(&b).as_ref()))
-    };
-    let old_path = f.old_path.as_deref().unwrap_or(&f.path);
-    Msg::Texts {
-        key,
-        old: (f.status != FileStatus::Added).then(|| read(Side::Old, old_path)).flatten(),
-        new: (f.status != FileStatus::Deleted).then(|| read(Side::New, &f.path)).flatten(),
-    }
 }
 
 fn ms(since: Instant) -> f64 {
@@ -95,8 +119,7 @@ fn leaf(dir: &Path) -> String {
 }
 
 /// The overview from `--overview`, else the one the session already holds. Issues are
-/// formatted for the banner; a valid document passed on the command line also goes into the
-/// session so the HTTP routes and the next run see it.
+/// formatted for the banner. Only installation publishes a command-line document.
 fn load_overview(launch: &Launch, shared: &Shared) -> (Option<Loaded>, Vec<String>) {
     let fmt = |issues: Vec<rain_core::overview::Issue>| {
         issues
@@ -106,15 +129,7 @@ fn load_overview(launch: &Launch, shared: &Shared) -> (Option<Loaded>, Vec<Strin
     };
     if let Some(path) = &launch.overview {
         return match rain_overview::load(path) {
-            Ok(l) => {
-                let mut s = shared.lock();
-                if s.overview.as_ref() != Some(&l.document) {
-                    s.overview = Some(l.document.clone());
-                    s.overview_version += 1;
-                    s.version += 1;
-                }
-                (Some(l), Vec::new())
-            }
+            Ok(l) => (Some(l), Vec::new()),
             Err(issues) => (None, fmt(issues)),
         };
     }
@@ -260,6 +275,7 @@ fn load_repo(i: usize, rl: &RepoLaunch, launch: &Launch, overview: Option<&Loade
 /// Loads everything for `launch`, reporting progress through `progress`. Blocking.
 pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Result<Data, String> {
     let t0 = Instant::now();
+    let overview_version = launch.overview.as_ref().map(|_| shared.lock().overview_version);
     let (overview, overview_issues) = load_overview(launch, shared);
     let overview_ms = ms(t0);
     let t1 = Instant::now();
@@ -296,21 +312,28 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
     };
     let diff_ms = ms(t1);
     progress(format!("{} files", files.len()));
-    shared.set_diff_files(
-        repos
-            .iter()
-            .enumerate()
-            .map(|(i, r)| {
-                let mine = || files.iter().filter(move |f| f.repo as usize == i);
-                rain_core::RepoFiles {
-                    id: r.id.clone(),
-                    files: mine().map(|f| f.path.clone()).collect(),
-                    generated: mine().filter(|f| f.generated).map(|f| f.path.clone()).collect(),
-                    formatting_only: formatting.get(i).cloned().unwrap_or_default(),
-                }
-            })
-            .collect(),
-    );
+    let mut ids = HashSet::new();
+    for repo in &repos {
+        if !ids.insert(&repo.id) {
+            return Err(format!(
+                "Duplicate repository id '{}'. Open these checkouts separately or give their folders distinct names.",
+                repo.id
+            ));
+        }
+    }
+    let diff_files = repos
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let mine = || files.iter().filter(move |f| f.repo as usize == i);
+            rain_core::RepoFiles {
+                id: r.id.clone(),
+                files: mine().map(|f| f.path.clone()).collect(),
+                generated: mine().filter(|f| f.generated).map(|f| f.path.clone()).collect(),
+                formatting_only: formatting.get(i).cloned().unwrap_or_default(),
+            }
+        })
+        .collect();
 
     let keys: Vec<String> = files.iter().map(|f| f.display_path(&repos)).collect();
     let mut tags: BTreeMap<String, FileTag> = BTreeMap::new();
@@ -389,10 +412,8 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
     for it in &triage.items {
         tags.entry(it.key.clone()).or_insert_with(|| it.group.tag());
     }
-    if let Ok(serde_json::Value::Object(mut v)) = serde_json::to_value(&triage) {
-        v.insert("diffLoaded".into(), true.into());
-        shared.set_triage(serde_json::Value::Object(v));
-    }
+    let mut triage_json = serde_json::to_value(&triage).map_err(|e| e.to_string())?;
+    triage_json["diffLoaded"] = true.into();
 
     let order: Vec<&str> = triage.items.iter().map(|i| i.key.as_str()).collect();
     let pos: BTreeMap<&str, usize> = order.iter().enumerate().map(|(i, k)| (*k, i)).collect();
@@ -423,7 +444,7 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         files,
         ignore_whitespace: launch.ignore_whitespace,
     };
-    {
+    let publication = {
         let rev_of = |repo: usize, side| {
             let r = resolved.get(repo)?.as_ref()?;
             rain_git::side_commit(r, side).map(str::to_owned)
@@ -443,27 +464,12 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         let seen = work.comments_version;
         let notes_seen = work.notes_version;
         let base = work.threads.clone();
-        if rain_comments::ops::reanchor_batched(&mut work, &set, rev_of, line_maps) > 0 {
-            let mut s = shared.lock();
-            if s.comments_version == seen {
-                s.threads = std::mem::take(&mut work.threads);
-                s.bump_comments();
-            } else if rain_comments::ops::merge_anchors(&mut s, &base, &work.threads) > 0 {
-                s.bump_comments();
-            }
-            drop(s);
-            shared.notify_waiters();
-        }
-        if rain_comments::ops::reanchor_notes(&mut work, &set, rev_of) > 0 {
-            let mut s = shared.lock();
-            if s.notes_version == notes_seen {
-                s.notes = std::mem::take(&mut work.notes);
-                s.bump_notes();
-            }
-            drop(s);
-            shared.notify_waiters();
-        }
-        let mut s = shared.lock();
+        let anchors = (rain_comments::ops::reanchor_batched(&mut work, &set, rev_of, line_maps) > 0).then_some((
+            seen,
+            base,
+            std::mem::take(&mut work.threads),
+        ));
+        let notes = (rain_comments::ops::reanchor_notes(&mut work, &set, rev_of) > 0).then_some((notes_seen, work.notes));
         let repos: Vec<rain_core::SessionRepo> = set
             .repos
             .iter()
@@ -475,29 +481,29 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
                 target: r.resolved_target.clone(),
             })
             .collect();
-        if !repos.is_empty() && s.repos != repos {
-            s.repos = repos;
-            s.version += 1;
-        }
-        let default_repo = if set.repos.len() == 1 {
-            String::new()
-        } else {
-            set.repos[0].id.clone()
-        };
+        let mut batches = Vec::new();
         for path in &launch.comments {
             match std::fs::read_to_string(path)
                 .map_err(|e| e.to_string())
                 .and_then(|j| rain_comments::from_difit_json(&j))
             {
-                Ok(imports) => {
-                    rain_comments::apply(&mut s, imports, &default_repo);
-                }
+                Ok(imports) => batches.push(imports),
                 Err(e) => progress(format!("comments {}: {e}", path.display())),
             }
         }
-    }
+        Publication {
+            repos,
+            files: diff_files,
+            triage: triage_json,
+            overview_version,
+            anchors,
+            notes,
+            imports: batches,
+        }
+    };
     let files = std::mem::take(&mut set.files);
     Ok(Data {
+        publication,
         repos: set.repos,
         files,
         keys,
@@ -521,7 +527,8 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
 /// Runs [`load`] and warms the highlighter on a thread, sending results to `tx` and calling
 /// `wake` after each message.
 pub fn spawn(launch: Launch, shared: Arc<Shared>, tx: std::sync::mpsc::Sender<Msg>, wake: Arc<dyn Fn() + Send + Sync>) {
-    let _ = std::thread::Builder::new().name("rain-loader".into()).spawn(move || {
+    let on_failure = (tx.clone(), wake.clone());
+    if let Err(error) = std::thread::Builder::new().name("rain-loader".into()).spawn(move || {
         let send = |m: Msg| {
             let _ = tx.send(m);
             wake();
@@ -542,7 +549,11 @@ pub fn spawn(launch: Launch, shared: Arc<Shared>, tx: std::sync::mpsc::Sender<Ms
             rain_syntax::warm();
         }
         send(Msg::Warm);
-    });
+    }) {
+        let (tx, wake) = on_failure;
+        let _ = tx.send(Msg::Done(Box::new(Err(format!("Cannot start loader: {error}")))));
+        wake();
+    }
 }
 
 /// Whether a loaded file is coloured by syntect, which is worth warming before colour goes on.

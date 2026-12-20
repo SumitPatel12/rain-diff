@@ -1,5 +1,4 @@
-//! difit's comment imports (`comment add`, `--comment`, `POST /api/comment-imports`) and the
-//! thread upsert of `POST /api/comments`.
+//! Import comments via `comment add`, `--comment` or `POST /api/comment-imports`, and merge threads via `POST /api/comments`.
 
 use std::collections::HashMap;
 
@@ -112,8 +111,7 @@ fn trimmed_body(import: &mut CommentImport) -> &mut ImportBody {
     fields
 }
 
-/// The thread dedupe key difit launch scripts use:`file|side|line-or-start-end|body`,
-/// with a span's columns added so two spans on the same lines stay apart.
+/// Build difit's thread key `file|side|line-or-start-end|body`. Span keys also include columns.
 pub fn thread_key(file_path: &str, anchor: &Anchor, body: &str) -> String {
     format!("{file_path}|{}|{body}", position_key(anchor))
 }
@@ -136,17 +134,43 @@ fn position_key(a: &Anchor) -> String {
     }
 }
 
-/// The thread sits at `path`/`anchor` now, or was posted there before its code moved.
-fn at_position(t: &Thread, path: &str, anchor: &Anchor) -> bool {
-    t.file_path == path && (&t.anchor == anchor || t.original.as_ref() == Some(anchor))
+/// Thread indices in session order, including threads created earlier in this batch.
+#[derive(Default)]
+struct BatchIndex {
+    ids: HashMap<String, usize>,
+    positions: HashMap<(String, Anchor), Vec<usize>>,
+}
+
+impl BatchIndex {
+    fn add(&mut self, i: usize, t: &Thread) {
+        self.ids.entry(t.id.clone()).or_insert(i);
+        let anchors = std::iter::once(t.anchor).chain(t.original.filter(|a| *a != t.anchor));
+        for a in anchors {
+            self.positions.entry((t.file_path.clone(), a)).or_default().push(i);
+        }
+    }
+}
+
+/// Match the current or original anchor, scanning small batches without an index.
+fn at_position<'a>(
+    index: Option<&'a BatchIndex>,
+    threads: &'a [Thread],
+    path: &'a str,
+    anchor: Anchor,
+) -> impl DoubleEndedIterator<Item = usize> + 'a {
+    let indexed = index.and_then(|idx| idx.positions.get(&(path.to_owned(), anchor)));
+    let scan = if index.is_none() { threads.len() } else { 0 };
+    indexed.into_iter().flatten().copied().chain((0..scan).filter(move |&i| {
+        let t = &threads[i];
+        t.file_path == path && (t.anchor == anchor || t.original == Some(anchor))
+    }))
 }
 
 fn author_of(a: Option<&str>) -> &str {
     a.map_or("", str::trim)
 }
 
-/// difit's `messageMatchesImport`: same id, or same author and body (and `createdAt` when the
-/// import names one).
+/// Match by ID or by author, body and, when supplied, `createdAt`.
 fn message_matches(m: &Message, b: &ImportBody) -> bool {
     if b.id.as_deref().is_some_and(|id| id == m.id) {
         return true;
@@ -156,7 +180,7 @@ fn message_matches(m: &Message, b: &ImportBody) -> bool {
         && b.created_at.as_ref().is_none_or(|c| *c == m.created_at)
 }
 
-/// Appends `b` to `t` unless `t` already holds it; whether it did.
+/// Append the reply and return `true` unless the thread already contains it.
 fn append_reply(t: &mut Thread, b: &mut ImportBody, created: String, updated: String) -> bool {
     if t.messages.iter().any(|m| message_matches(m, b)) {
         return false;
@@ -224,17 +248,28 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
     let mut warnings = Vec::new();
     let mut changed = false;
     let sole = sole_repo(s).map(str::to_owned);
+    let mut index = (count >= 8).then(|| {
+        let mut index = BatchIndex::default();
+        for (i, t) in s.threads.iter().enumerate() {
+            index.add(i, t);
+        }
+        index
+    });
     for mut imp in imports {
+        let by_id = |id: &str| match &index {
+            Some(idx) => idx.ids.get(id).copied(),
+            None => s.threads.iter().position(|t| t.id == id),
+        };
         let is_thread = matches!(imp, CommentImport::Thread(_));
         let b = trimmed_body(&mut imp);
         let created = b.created_at.clone().unwrap_or_else(now_iso);
         let updated = b.updated_at.take().unwrap_or_else(|| created.clone());
         if !is_thread && let Some(id) = b.thread_id.as_deref() {
-            let Some(t) = s.threads.iter_mut().find(|t| t.id == id) else {
+            let Some(i) = by_id(id) else {
                 warnings.push(format!("No thread with id {id}."));
                 continue;
             };
-            changed |= append_reply(t, b, created, updated);
+            changed |= append_reply(&mut s.threads[i], b, created, updated);
             continue;
         }
         let named = Some(b.repo.as_deref().unwrap_or(repo)).filter(|r| !r.is_empty());
@@ -248,13 +283,13 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
         };
         let sole = sole.as_deref();
         if is_thread {
-            let dup = s.threads.iter().any(|t| {
-                b.id.as_deref().is_some_and(|id| id == t.id)
-                    || (t.messages.first().map_or("", |m| m.body.as_str()) == b.body
-                        && places
-                            .iter()
-                            .any(|(r, p)| same_repo(sole, &t.repo, r) && at_position(t, p, &anchor)))
-            });
+            let dup = b.id.as_deref().and_then(by_id).is_some()
+                || places.iter().any(|(r, p)| {
+                    at_position(index.as_ref(), &s.threads, p, anchor).any(|i| {
+                        let t = &s.threads[i];
+                        same_repo(sole, &t.repo, r) && t.messages.first().map_or("", |m| m.body.as_str()) == b.body
+                    })
+                });
             if dup {
                 continue;
             }
@@ -306,17 +341,18 @@ fn apply_inner(s: &mut Session, imports: Vec<CommentImport>, repo: &str, excerpt
                 answer: b.answer.take().or_else(|| asks.then(Answer::default)),
                 ..Thread::default()
             });
+            if let Some(idx) = &mut index {
+                let i = s.threads.len() - 1;
+                idx.add(i, &s.threads[i]);
+            }
             changed = true;
             continue;
         }
         let target = places.iter().find_map(|(r, p)| {
-            s.threads
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| same_repo(sole, &t.repo, r) && at_position(t, p, &anchor))
+            at_position(index.as_ref(), &s.threads, p, anchor)
+                .filter(|&i| same_repo(sole, &s.threads[i].repo, r))
                 .rev()
-                .max_by(|x, y| x.1.updated_at.cmp(&y.1.updated_at))
-                .map(|(i, _)| i)
+                .max_by_key(|&i| &s.threads[i].updated_at)
         });
         let Some(i) = target else {
             warnings.push(format!(
@@ -470,4 +506,63 @@ pub fn post(s: &mut Session, threads: &[Thread], base_version: Option<u64>) -> P
 /// [`post`]; whether the base was stale.
 pub fn post_threads(s: &mut Session, threads: Vec<Thread>, base_version: Option<u64>) -> bool {
     post(s, &threads, base_version).merged
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    use rain_core::Side;
+
+    #[test]
+    fn indexed_batches_match_single_imports_including_replay_and_moved_spans() {
+        for n in [16, 32, 64] {
+            let mut batch = Vec::new();
+            for i in 0..n {
+                let body = ImportBody {
+                    id: Some(format!("t{i}")),
+                    file_path: "repo/a.rs".to_owned(),
+                    anchor: Some(Anchor::Span {
+                        side: Side::New,
+                        start_line: i + 1,
+                        end_line: i + 1,
+                        start_col: 2,
+                        end_col: 4,
+                    }),
+                    body: format!("body {i}"),
+                    created_at: Some("2025-01-01".into()),
+                    ..Default::default()
+                };
+                batch.push(CommentImport::Thread(body.clone()));
+                batch.push(CommentImport::Thread(ImportBody { id: None, ..body.clone() }));
+                batch.push(CommentImport::Reply(ImportBody {
+                    id: Some(format!("r{i}")),
+                    body: "reply".into(),
+                    ..body
+                }));
+            }
+            let mut indexed = Session::default();
+            indexed.repos.push(rain_core::SessionRepo {
+                id: "repo".into(),
+                ..Default::default()
+            });
+            let mut linear = indexed.clone();
+            for round in 0..2 {
+                if round == 1 {
+                    for s in [&mut indexed, &mut linear] {
+                        s.threads[0].original = Some(s.threads[0].anchor);
+                        s.threads[0].anchor = Anchor::default();
+                    }
+                }
+                let result = apply(&mut indexed, batch.clone(), "");
+                let warnings: Vec<_> = batch
+                    .iter()
+                    .flat_map(|item| apply(&mut linear, vec![item.clone()], "").warnings)
+                    .collect();
+                assert_eq!(result.warnings, warnings);
+                assert_eq!(indexed.threads, linear.threads);
+                assert_eq!(indexed.threads.len(), n as usize);
+                assert_eq!(result.changed, round == 0);
+            }
+        }
+    }
 }

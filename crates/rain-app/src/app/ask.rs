@@ -107,6 +107,18 @@ impl AskState {
             .map(|i| i + 1)
     }
 
+    pub(super) fn follow_up(&mut self, id: &str, question: &str) -> bool {
+        let Some(p) = self
+            .pending
+            .iter_mut()
+            .find(|p| p.thread == id && matches!(p.phase, Phase::Running { .. }))
+        else {
+            return false;
+        };
+        p.again = Some(question.to_owned());
+        true
+    }
+
     pub fn running(&self) -> Vec<&str> {
         self.pending
             .iter()
@@ -199,30 +211,20 @@ impl App {
         if rune::is_headless() || self.ask.spawner.is_none() {
             return false;
         }
-        let mut changed = false;
-        if !self.ask.started {
-            self.ask.started = true;
-            // What the session held at start-up is the owning window's to fail or ask again.
-            if !self.launch.read_only {
-                changed |= self.fail_orphaned_runs();
-                changed |= self.resume_waiting(now);
-            }
+        let asks = self.shared.poll_events(self.ask.seq, Duration::ZERO, |e| e.kind == EventKind::Ask);
+        self.ask.seq = asks.head;
+        let mut changed = self.sync_session();
+        let first = !std::mem::replace(&mut self.ask.started, true);
+        if first && !self.launch.read_only {
+            changed |= self.fail_orphaned_runs();
         }
-        // Head first, then the events up to it, then the session: imports change the session
-        // before they push their events, so every thread an event names is in the mirror.
-        let head = self.shared.event_seq();
-        let asks: Vec<_> = self
-            .shared
-            .events_since(self.ask.seq, &[EventKind::Ask])
-            .into_iter()
-            .filter(|e| e.seq <= head)
-            .collect();
-        self.ask.seq = self.ask.seq.max(head);
-        changed |= self.sync_session();
-        for e in asks {
-            let Some(id) = e.thread.clone() else { continue };
+        for e in asks.events {
+            let Some(id) = e.thread else { continue };
             let question = e.data.get("question").and_then(|q| q.as_str()).unwrap_or_default().to_owned();
             changed |= self.take_ask(&id, question, now);
+        }
+        if (first || asks.gap) && !self.launch.read_only {
+            changed |= self.resume_waiting(now);
         }
         let mut i = 0;
         while i < self.ask.pending.len() {
@@ -239,9 +241,10 @@ impl App {
         }
         changed |= self.launch_waiting();
         self.keep_presence();
+        let running = self.ask.pending.iter().filter(|p| matches!(p.phase, Phase::Running { .. })).count();
         let counts = AskCounts {
-            running: self.ask.running().len(),
-            queued: self.ask.pending.len() - self.ask.running().len(),
+            running,
+            queued: self.ask.pending.len() - running,
         };
         if counts != self.ask.counts {
             self.ask.counts = counts;
@@ -280,7 +283,7 @@ impl App {
             .mirror
             .threads
             .iter()
-            .filter(|t| matches!(t.state, ThreadState::Open | ThreadState::Addressed))
+            .filter(|t| !self.ask.is_tracking(&t.id))
             .filter(|t| {
                 t.answer.as_ref().is_some_and(|a| {
                     a.status == AnswerStatus::Queued || (a.status == AnswerStatus::Answering && a.by.as_deref() == Some("attached"))
@@ -379,15 +382,14 @@ impl App {
         let Some(t) = ops::thread(&self.mirror, id).cloned() else {
             return false;
         };
-        if let Some(p) = self.ask.pending.iter_mut().find(|p| p.thread == id) {
-            if matches!(p.phase, Phase::Running { .. }) {
-                p.again = Some(question);
-                return true;
-            }
-            self.ask.pending.retain(|p| p.thread != id);
+        if !matches!(t.state, ThreadState::Open | ThreadState::Addressed) || !t.answer.as_ref().is_some_and(|a| a.status.pending()) {
+            return false;
         }
-        if t.answer.as_ref().is_none_or(|a| !a.status.pending()) {
-            self.set_answer(id, |a| *a = Answer::default());
+        if let Some(p) = self.ask.pending.iter_mut().find(|p| p.thread == id) {
+            if !matches!(p.phase, Phase::Running { .. }) && !question.is_empty() {
+                p.question = question;
+            }
+            return false;
         }
         let question = if question.trim().is_empty() { last_question(&t) } else { question };
         let attached = self.attached();
@@ -471,7 +473,12 @@ impl App {
                 unreachable!()
             };
             let Some(out) = job.try_wait() else { return Some(false) };
-            self.finish(&id, out);
+            if !self.finish(&id, out) {
+                if ops::thread(&self.mirror, &id).is_some_and(ops::claimed) {
+                    return self.agent_overtook(i, &id, true, now);
+                }
+                return None;
+            }
             let q = self.ask.pending[i].again.take()?;
             let t = ops::thread(&self.mirror, &id)?.clone();
             self.ask.pending[i].question = if q.trim().is_empty() { last_question(&t) } else { q };
@@ -481,6 +488,11 @@ impl App {
         }
         if status == Some(AnswerStatus::Answered) {
             return None;
+        }
+        if claimed && matches!(self.ask.pending[i].phase, Phase::Waiting | Phase::NoAnswerer) {
+            self.ask.pending[i].phase = Phase::Attached;
+            self.ask.pending[i].since = now;
+            return Some(true);
         }
         let attached = self.attached();
         let working_on_it = claimed
@@ -680,6 +692,8 @@ impl App {
                 .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
                 .collect::<String>()
         };
+        let logs = super::retention::answer_dir();
+        let wake = self.wake.clone();
         let req = Request {
             argv: rain_ask::redact::deny_reads(runner::argv(&template, &subs), &self.settings.ask.redact),
             // Not the repo: a `.cmd` shim would find a planted `node.cmd` there. `--add-dir`
@@ -688,28 +702,52 @@ impl App {
             env,
             stdin: prompt,
             timeout: Duration::from_secs(self.settings.ask.timeout_sec.max(1)),
-            log: Some(
-                rain_comments::store::data_dir()
-                    .join("logs")
-                    .join(format!("ask-{}-{}.log", safe(&session), safe(id))),
-            ),
-            on_done: self.wake.clone(),
+            log: Some(logs.join(format!("ask-{}-{}.log", safe(&session), safe(id)))),
+            on_done: Some(std::sync::Arc::new(move || {
+                if let Some(wake) = &wake {
+                    wake();
+                }
+                super::retention::ANSWERS.sweep(&logs);
+            })),
         };
         let spawned = match self.ask.spawner.as_mut() {
             Some(s) => s(req),
             None => return,
         };
         let name = short_name(&t);
+        let failed = spawned.as_ref().err().map(|e| format!("could not start the ask command: {e}"));
+        let accepted = self.mutate(|s| {
+            let Some(live) = s.threads.iter_mut().find(|x| x.id == id) else {
+                return false;
+            };
+            if live.answer != t.answer || !matches!(live.state, ThreadState::Open | ThreadState::Addressed) {
+                return false;
+            }
+            let answer = live.answer.get_or_insert_default();
+            answer.by = Some("launcher".into());
+            answer.error.clone_from(&failed);
+            if failed.is_some() {
+                answer.status = AnswerStatus::Failed;
+                answer.ended_at = Some(now_iso());
+            } else {
+                answer.status = AnswerStatus::Answering;
+                answer.started_at = Some(now_iso());
+                answer.ended_at = None;
+            }
+            s.bump_comments();
+            true
+        });
+        if !accepted {
+            if let Ok(mut job) = spawned {
+                job.cancel();
+            }
+            self.ask.pending.remove(i);
+            self.take_ask(id, String::new(), Instant::now());
+            return;
+        }
         match spawned {
             Ok(job) => {
                 self.ask.pending[i].phase = Phase::Running { job };
-                self.set_answer(id, |a| {
-                    a.status = AnswerStatus::Answering;
-                    a.by = Some("launcher".into());
-                    a.started_at = Some(now_iso());
-                    a.ended_at = None;
-                    a.error = None;
-                });
                 self.answer_event(id, json!({"status": "answering", "by": "launcher"}));
                 self.push_toast(
                     format!("ask-{id}"),
@@ -718,63 +756,71 @@ impl App {
                 );
                 self.status = format!("Claude is answering {name}…");
             }
-            Err(e) => {
+            Err(_) => {
                 self.ask.pending.remove(i);
-                let msg = format!("could not start the ask command: {e}");
-                self.set_answer(id, |a| {
-                    a.status = AnswerStatus::Failed;
-                    a.by = Some("launcher".into());
-                    a.ended_at = Some(now_iso());
-                    a.error = Some(msg.clone());
-                });
+                let msg = failed.expect("spawn error");
                 self.answer_event(id, json!({"status": "failed", "error": msg}));
                 self.status = format!("Question {name}: {msg}");
             }
         }
     }
 
-    fn finish(&mut self, id: &str, out: rain_ask::Outcome) {
+    fn finish(&mut self, id: &str, out: rain_ask::Outcome) -> bool {
         self.dismiss_toast(&format!("ask-{id}"));
         let name = ops::thread(&self.mirror, id).map(short_name).unwrap_or_default();
-        if out.cancelled {
-            return;
-        }
-        let end = now_iso();
-        if out.answered() {
-            let body = out.stdout.trim().to_owned();
-            let tid = id.to_owned();
-            let msg = self.mutate(|s| ops::reply(s, &tid, &body, Some("claude")));
-            let first = ops::thread(&self.mirror, id)
-                .and_then(|t| t.answer.as_ref())
-                .is_none_or(|a| a.status != AnswerStatus::Answered || a.message_id == msg);
-            if first {
-                self.set_answer(id, |a| {
-                    a.status = AnswerStatus::Answered;
-                    a.by = Some("launcher".into());
-                    a.ended_at = Some(end.clone());
-                    a.error = None;
-                    a.message_id.clone_from(&msg);
-                });
-            }
-            self.answer_event(id, json!({"status": "answered", "by": "launcher", "messageId": msg}));
-            self.status = format!("Answered {name}");
-            return;
-        }
-        let (status, error) = if out.timed_out {
-            (AnswerStatus::Timeout, format!("no answer in {} s", self.settings.ask.timeout_sec))
+        let (status, error) = if out.answered() {
+            (AnswerStatus::Answered, None)
+        } else if out.cancelled {
+            (AnswerStatus::Cancelled, None)
+        } else if out.timed_out {
+            (
+                AnswerStatus::Timeout,
+                Some(format!("no answer in {} s", self.settings.ask.timeout_sec)),
+            )
         } else {
-            (AnswerStatus::Failed, out.error())
+            (AnswerStatus::Failed, Some(out.error()))
         };
-        self.set_answer(id, |a| {
-            a.status = status;
-            a.ended_at = Some(end);
-            a.error = Some(error.clone());
+        let committed = self.mutate(|s| {
+            let i = s.threads.iter().position(|t| t.id == id)?;
+            let t = &s.threads[i];
+            let a = t.answer.as_ref()?;
+            if !matches!(t.state, ThreadState::Open | ThreadState::Addressed)
+                || a.status != AnswerStatus::Answering
+                || a.by.as_deref() != Some("launcher")
+            {
+                return None;
+            }
+            let msg = if status == AnswerStatus::Answered {
+                ops::reply(s, id, out.stdout.trim(), Some("claude"))
+            } else {
+                s.bump_comments();
+                None
+            };
+            let answer = s.threads[i].answer.as_mut()?;
+            answer.status = status;
+            answer.by = Some("launcher".into());
+            answer.ended_at = Some(now_iso());
+            answer.error.clone_from(&error);
+            answer.message_id.clone_from(&msg);
+            Some(msg)
         });
-        self.answer_event(id, json!({"status": status.label(), "error": error}));
-        self.status = match status {
-            AnswerStatus::Timeout => format!("Question {name} timed out · Retry on its card"),
-            _ => format!("Question {name} failed: {error}"),
-        };
+        let Some(msg) = committed else { return false };
+        if let Some(error) = error {
+            self.answer_event(id, json!({"status": status.label(), "error": error}));
+            self.status = if status == AnswerStatus::Timeout {
+                format!("Question {name} timed out · Retry on its card")
+            } else {
+                format!("Question {name} failed: {error}")
+            };
+        } else {
+            self.answer_event(id, json!({"status": status.label(), "by": "launcher", "messageId": msg}));
+            self.status = if out.cancelled {
+                "Answer cancelled".into()
+            } else {
+                format!("Answered {name}")
+            };
+        }
+        true
     }
 
     /// Shows the launcher as the agent working on the running question; gives the dot back to

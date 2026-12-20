@@ -391,7 +391,8 @@ impl<S: 'static> DiffView<S> {
         let look = Look::new(k, self.fills, self.colors, st.metrics());
         let wrap = st.wraps();
         let key = self.key.clone();
-        if let Some(r) = rune::memo::layout(&format!("{key}/scroll")) {
+        let viewport = rune::memo::layout(&format!("{key}/scroll"));
+        if let Some(r) = viewport {
             st.set_viewport(r[2], look.adv);
         }
         st.set_scroll_key(&key);
@@ -426,12 +427,15 @@ impl<S: 'static> DiffView<S> {
         let list = list
             .virtual_rows(count, v.look.m.line, keys(v.d.get.clone()), move |s: &S, i| build.row(s, i))
             .virtual_rows_version(st.keys_rev)
-            .virtual_row_index(row_index(v.d.get.clone()))
-            .virtual_row_estimates({
-                let get = v.d.get.clone();
-                move |s: &S, i| get(s).tall_estimate(i)
-            })
-            .virtual_row_estimates_version(st.estimates_rev())
+            .virtual_row_index(row_index(v.d.get.clone()));
+        let list = if st.needs_estimates(viewport.is_some()) {
+            let estimate = st.row_estimates();
+            list.virtual_row_estimates_erased(move |_, i| estimate(i))
+                .virtual_row_estimates_version(st.estimates_rev())
+        } else {
+            list
+        };
+        let list = list
             // Deferred overscan adds a second commit per wheel step.
             .virtual_fill(rune::VirtualFill::Eager)
             // A quarter viewport between remounts: the scroll pass carries fewer offscreen rows.
@@ -932,6 +936,7 @@ impl<S: 'static> View<S> {
     fn row(&self, s: &S, i: usize) -> El {
         let st = (self.d.get)(s);
         let r = st.rows[i];
+        st.mount_tall_row(r);
         let dim = st.dimmed(i);
         let lit = |e: El| if dim { e.child(self.dim_scrim()) } else { e };
         match r {

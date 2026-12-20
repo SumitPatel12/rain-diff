@@ -1,16 +1,19 @@
 //! Whole-file diffs: every unchanged line of a file, or of every file, opened around its changes.
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+mod reader;
+
+use reader::{BATCH, Budget, Completion, Job, Readers, Reservation};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rain_core::{FileDiff, FileStatus};
-use rain_diffview::FileTexts;
-use rain_git::Resolved;
+use rain_diffview::PreparedTexts;
+
 use rune::Tx;
 
 use super::App;
-use crate::load::{self, LARGE_FILE_LINES, Msg};
+use crate::load::LARGE_FILE_LINES;
 
 /// Why a file can't be opened whole, as the status line says it.
 fn not_wholeable(f: &FileDiff) -> Option<&'static str> {
@@ -22,22 +25,84 @@ fn not_wholeable(f: &FileDiff) -> Option<&'static str> {
     }
 }
 
-/// Git reads expand-all runs at once: each is a `git` process, so a few overlap well.
-const READERS: usize = 4;
+const FRAME_BYTES: usize = 2 * 1024 * 1024;
 
-/// Files in expand-all's first batch; each later batch is twice the one before, so the first
-/// files open at once and the rows are laid out a handful of times however many files there are.
-const FIRST_BATCH: usize = 4;
+struct Series {
+    total: usize,
+    pending: BTreeSet<usize>,
+    skipped: String,
+    failed: usize,
+    limited: usize,
+}
 
-/// One file's whole texts to read: its repo folder and revisions, the file, its key.
-type Job = (PathBuf, Resolved, Arc<FileDiff>, String);
+#[derive(Default)]
+pub(crate) struct WholeFiles {
+    budget: Arc<Budget>,
+    installed: HashMap<usize, Reservation>,
+    waiting: VecDeque<usize>,
+    tickets: HashMap<usize, Arc<AtomicBool>>,
+    readers: Option<Readers>,
+    incoming: usize,
+    ready: VecDeque<Completion>,
+    series: Option<Series>,
+}
 
-/// What expand-all's readers share: where the texts go, how many are read, and the batch filling.
-struct Out {
-    sender: std::sync::mpsc::Sender<Msg>,
-    read: usize,
-    batch: Vec<Msg>,
-    size: usize,
+impl WholeFiles {
+    pub(super) fn clear(&mut self) {
+        for (_, stop) in self.tickets.drain() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        self.ready.clear();
+        self.waiting.clear();
+        self.installed.clear();
+        self.series = None;
+    }
+
+    fn cancel(&mut self, g: usize) {
+        if let Some(stop) = self.tickets.remove(&g) {
+            if let Some(series) = &mut self.series
+                && series.pending.remove(&g)
+            {
+                series.total -= 1;
+            }
+            self.ready.retain(|r| r.file != g);
+            stop.store(true, Ordering::Relaxed);
+            self.waiting.retain(|&f| f != g);
+        }
+        self.installed.remove(&g);
+    }
+
+    fn enqueue(&mut self, g: usize, priority: bool) {
+        if self.tickets.contains_key(&g) {
+            return;
+        }
+        self.tickets.insert(g, Arc::default());
+        if priority {
+            self.waiting.push_front(g);
+        } else {
+            self.waiting.push_back(g);
+        }
+    }
+
+    fn next_frame(&mut self) -> Vec<Completion> {
+        let mut bytes = 0;
+        let mut count = 0;
+        for item in self.ready.iter().take(BATCH) {
+            let cost = item.result.as_ref().map_or(0, |t| t.charge.bytes);
+            if count > 0 && bytes + cost > FRAME_BYTES {
+                break;
+            }
+            bytes += cost;
+            count += 1;
+        }
+        self.ready.drain(..count).collect()
+    }
+}
+
+impl Drop for WholeFiles {
+    fn drop(&mut self) {
+        self.clear();
+    }
 }
 
 impl App {
@@ -49,20 +114,24 @@ impl App {
     }
 
     /// The way back from `E`: every file of every diff folds to its changes, opened context too,
-    /// with one rebuild each. The texts read stay, so opening a file again is instant.
+    /// releasing the texts and their line indexes.
     pub fn collapse_all_context(&mut self, tx: &mut Tx) {
         let a = self.active();
         let n = (0..a.files().len())
             .filter(|&l| a.whole(l) || a.opened(l).is_some_and(|o| o.revealed.iter().any(|&r| r != (0, 0))))
             .count();
-        if n == 0 {
+        if n == 0 && self.whole.installed.is_empty() && self.whole.tickets.is_empty() {
             self.status = "Already only the changes".into();
             return;
         }
+        // Removing the texts also folds their rows. Clear the intent afterwards to avoid a second layout.
+        let dropped = self.whole.installed.keys().map(|&g| (g, PreparedTexts::default())).collect();
+        self.set_texts_everywhere(dropped);
         self.diff.set_whole_where(false, |_| true);
         for v in self.subsets_mut() {
             v.diff.set_whole_where(false, |_| true);
         }
+        self.whole.clear();
         if let Some(l) = self.active().cursor().map(|(f, _)| f) {
             self.keep_cursor(l, tx);
         }
@@ -79,8 +148,11 @@ impl App {
         let Some(local) = self.local(g) else { return };
         let Some(f) = self.diff.files().get(g).cloned() else { return };
         if self.is_whole(g) {
+            if self.diff.expandable(g) {
+                self.set_texts_everywhere(vec![(g, PreparedTexts::default())]);
+            }
             self.set_whole_everywhere(g, false);
-            self.set_texts_everywhere(vec![(g, None, None)]);
+            self.whole.cancel(g);
             self.status = format!("{}: changes only", f.path);
             self.keep_cursor(local, tx);
             return;
@@ -103,13 +175,12 @@ impl App {
         } else {
             self.fetch_texts(local);
         }
-        if f.lines.len() > LARGE_FILE_LINES {
+        if f.lines.len() > LARGE_FILE_LINES && self.whole.tickets.contains_key(&g) {
             self.status = format!("{} lines: opening takes about a second", group(f.lines.len()));
         }
     }
 
-    /// `E`: opens every file of the active diff whole, reading their texts one after another;
-    /// files over [`LARGE_FILE_LINES`] lines are skipped.
+    /// `E` opens the active diff in groups, skipping patches over [`LARGE_FILE_LINES`].
     pub fn expand_all_context(&mut self, _tx: &mut Tx) {
         let a = self.active();
         let mut picked: Vec<usize> = Vec::new();
@@ -147,65 +218,180 @@ impl App {
         for v in self.subsets_mut() {
             v.diff.set_whole_where(true, pick);
         }
-        let jobs: Vec<Job> = picked
-            .iter()
-            .filter(|&&g| self.diff.needs_texts(g))
-            .filter_map(|&g| self.job(g))
-            .collect();
-        let n = picked.len();
-        let done = format!("Whole file: {n} file{} open{skipped}", if n == 1 { "" } else { "s" });
-        if jobs.is_empty() {
-            self.status = done;
+        let total = picked.len();
+        let pending: BTreeSet<_> = picked.into_iter().filter(|&g| self.diff.needs_texts(g)).collect();
+        for &g in &pending {
+            self.whole.enqueue(g, false);
+        }
+        self.whole.series = Some(Series {
+            total,
+            pending,
+            skipped,
+            failed: 0,
+            limited: 0,
+        });
+        self.status = format!("Whole file 0/{total}");
+        self.dispatch_texts();
+    }
+
+    pub fn fetch_texts(&mut self, local: usize) {
+        let g = self.global(local);
+        if !self.has_repo(g) {
+            self.status = "No repository to read the whole file from".into();
             return;
         }
-        let total = jobs.len();
-        match (self.texts_tx.clone(), self.wake.clone()) {
-            (Some(sender), Some(wake)) => {
-                self.status = format!("Whole file 0/{total}");
-                let _ = std::thread::Builder::new().name("rain-whole".into()).spawn(move || {
-                    let queue = Mutex::new(jobs.into_iter());
-                    let out = Mutex::new(Out {
-                        sender,
-                        read: 0,
-                        batch: Vec::new(),
-                        size: FIRST_BATCH,
-                    });
-                    std::thread::scope(|sc| {
-                        for _ in 0..READERS.min(total) {
-                            sc.spawn(|| {
-                                loop {
-                                    let Some((dir, resolved, f, key)) = queue.lock().ok().and_then(|mut q| q.next()) else {
-                                        return;
-                                    };
-                                    let msg = load::read_texts(&dir, &resolved, &f, key);
-                                    let Ok(mut o) = out.lock() else { return };
-                                    o.read += 1;
-                                    o.batch.push(msg);
-                                    if o.batch.len() >= o.size || o.read == total {
-                                        let batch = std::mem::take(&mut o.batch);
-                                        o.size *= 2;
-                                        let _ = o.sender.send(Msg::Batch(batch));
-                                    }
-                                    let _ = o.sender.send(Msg::Progress(format!("Whole file {}/{total}", o.read)));
-                                    wake();
-                                }
-                            });
+        if self.diff.expandable(g) {
+            return;
+        }
+        self.status = format!("Reading {}", self.diff.files()[g].path);
+        self.whole.enqueue(g, true);
+        self.dispatch_texts();
+    }
+
+    fn dispatch_texts(&mut self) {
+        // Cancelled jobs still occupy worker slots, but don't delay a fresh group if there's room.
+        if self.whole.tickets.len() != self.whole.waiting.len() {
+            return;
+        }
+        if self.whole.waiting.is_empty() {
+            self.finish_series();
+            return;
+        }
+        if let Some(wake) = self.wake.clone() {
+            if self.whole.readers.is_none() {
+                match Readers::start(wake) {
+                    Ok(pool) => self.whole.readers = Some(pool),
+                    Err(e) => {
+                        while let Some(g) = self.whole.waiting.pop_front() {
+                            self.whole.tickets.remove(&g);
+                            self.set_whole_everywhere(g, false);
                         }
-                    });
-                    if let Ok(o) = out.lock() {
-                        let _ = o.sender.send(Msg::Progress(done));
+                        self.whole.series = None;
+                        self.status = format!("Could not start file readers: {e}");
+                        return;
                     }
-                    wake();
-                });
+                }
             }
-            _ => {
-                let texts = jobs
-                    .into_iter()
-                    .map(|(dir, resolved, f, key)| load::read_texts(&dir, &resolved, &f, key));
-                self.install_texts_many(texts.collect());
-                self.status = done;
+            while self.whole.incoming < BATCH {
+                let Some(g) = self.whole.waiting.pop_front() else { break };
+                let job = self.job(g);
+                let readers = self.whole.readers.as_ref().unwrap();
+                if readers.jobs.try_send(job).is_ok() {
+                    self.whole.incoming += 1;
+                } else {
+                    self.whole.cancel(g);
+                    self.set_whole_everywhere(g, false);
+                    self.status = "File reader unavailable".into();
+                }
+            }
+        } else {
+            let mut done = Vec::new();
+            while let Some(g) = self.whole.waiting.pop_front() {
+                done.push(self.job(g).run());
+            }
+            self.apply_texts(done);
+            self.finish_series();
+        }
+    }
+
+    fn finish_series(&mut self) {
+        if let Some(series) = self.whole.series.take() {
+            let n = series.total.saturating_sub(series.failed);
+            let mut skipped = series.skipped;
+            if series.limited != 0 {
+                skipped.push_str(&format!(", {} skipped (memory limit)", series.limited));
+            }
+            if series.failed > series.limited {
+                skipped.push_str(&format!(", {} unreadable", series.failed - series.limited));
+            }
+            self.status = format!("Whole file: {n} file{} open{skipped}", if n == 1 { "" } else { "s" });
+        }
+    }
+
+    pub(super) fn poll_texts(&mut self, tx: &mut Tx) -> bool {
+        if self.whole.incoming == 0 && self.whole.tickets.is_empty() && self.whole.series.is_none() {
+            return false;
+        }
+        let Some(readers) = &self.whole.readers else { return false };
+        for result in readers.results.try_iter().take(BATCH) {
+            self.whole.incoming -= 1;
+            if !result.cancel.load(Ordering::Relaxed) {
+                self.whole.ready.push_back(result);
             }
         }
+        if self.whole.tickets.len() != self.whole.waiting.len() + self.whole.ready.len() {
+            return false;
+        }
+        if self.whole.ready.is_empty() {
+            self.dispatch_texts();
+            return false;
+        }
+        self.whole.ready.make_contiguous().sort_unstable_by_key(|item| item.file);
+        let frame = self.whole.next_frame();
+        let changed = self.apply_texts(frame);
+        if changed && self.composer.as_ref().is_some_and(|c| self.diff.expandable(c.file)) {
+            self.mount_waiting_composer(tx);
+        }
+        if self.whole.ready.is_empty() {
+            self.dispatch_texts();
+        } else if let Some(wake) = &self.wake {
+            wake();
+        }
+        changed
+    }
+
+    fn apply_texts(&mut self, results: Vec<Completion>) -> bool {
+        let mut texts = Vec::new();
+        let mut changed = false;
+        for result in results {
+            let g = result.file;
+            if !self
+                .whole
+                .tickets
+                .get(&g)
+                .is_some_and(|current| Arc::ptr_eq(current, &result.cancel))
+            {
+                continue;
+            }
+            self.whole.tickets.remove(&g);
+            let series = self.whole.series.as_mut().is_some_and(|s| s.pending.remove(&g));
+            let wanted = self.diff.needs_texts(g)
+                || self
+                    .subsets_mut()
+                    .any(|v| v.files.iter().position(|&x| x == g).is_some_and(|l| v.diff.needs_texts(l)));
+            if !wanted {
+                continue;
+            }
+            changed = true;
+            match result.result {
+                Ok(t) => {
+                    self.whole.installed.insert(g, t.charge);
+                    texts.push((g, t.prepared));
+                    self.status.clear();
+                }
+                Err(e) => {
+                    let limited = matches!(&e, rain_git::GitError::Io(err) if err.kind() == std::io::ErrorKind::FileTooLarge);
+                    self.set_whole_everywhere(g, false);
+                    self.status = if limited {
+                        format!("{}: whole-file memory limit reached", self.keys[g])
+                    } else {
+                        format!("Could not read {}: {e}", self.keys[g])
+                    };
+                    if series && let Some(series) = &mut self.whole.series {
+                        series.failed += 1;
+                        series.limited += usize::from(limited);
+                    }
+                }
+            }
+        }
+        self.set_texts_everywhere(texts);
+        if let Some(series) = &self.whole.series {
+            let remaining = series.pending.len();
+            if remaining > 0 {
+                self.status = format!("Whole file {}/{}", series.total.saturating_sub(remaining), series.total);
+            }
+        }
+        changed
     }
 
     pub(crate) fn whole_blocker(&self, g: usize) -> Option<&'static str> {
@@ -220,13 +406,42 @@ impl App {
         })
     }
 
-    /// What reading full-list file `g`'s texts needs, when its repo has a git folder.
-    fn job(&self, g: usize) -> Option<Job> {
-        let f = self.diff.files().get(g)?;
-        let r = f.repo as usize;
-        let resolved = self.resolved.get(r)?.clone()?;
-        let repo = self.repos.get(r).filter(|r| !r.dir.as_os_str().is_empty())?;
-        Some((repo.dir.clone(), resolved, Arc::clone(f), self.keys[g].clone()))
+    #[cfg(test)]
+    pub(crate) fn defer_read(&mut self, file: usize, fail: bool) -> impl FnOnce(&mut App) + use<> {
+        self.whole.enqueue(file, true);
+        assert_eq!(self.whole.waiting.pop_front(), Some(file));
+        let mut job = self.job(file);
+        if fail {
+            job.dir.push("absent");
+        }
+        let completed = job.run();
+        assert_eq!(completed.result.is_err(), fail);
+        move |app| {
+            app.apply_texts(vec![completed]);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text_usage(&self) -> usize {
+        self.whole.budget.used.load(Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn limit_texts(&mut self, bytes: usize) {
+        Arc::get_mut(&mut self.whole.budget).unwrap().limit = bytes;
+    }
+
+    fn job(&self, g: usize) -> Job {
+        let diff = self.diff.files()[g].clone();
+        let r = diff.repo as usize;
+        Job {
+            file: g,
+            cancel: self.whole.tickets[&g].clone(),
+            diff,
+            dir: self.repos[r].dir.clone(),
+            resolved: self.resolved[r].clone().expect("checked by has_repo"),
+            budget: self.whole.budget.clone(),
+        }
     }
 
     /// Marks full-list file `g` whole (or not) in the full diff and every subset holding it, so
@@ -242,18 +457,23 @@ impl App {
 
     /// Gives full-list files their texts in the main diff, and the subsets that show them the
     /// main diff's copies, so a file is copied at most once and each diff is laid out once.
-    pub(crate) fn set_texts_everywhere(&mut self, texts: Vec<FileTexts>) {
-        let files: Vec<usize> = texts.iter().map(|t| t.0).collect();
-        self.diff.set_texts_many(texts);
-        let shared: Vec<(usize, Arc<FileDiff>)> = files
-            .into_iter()
-            .filter_map(|g| Some((g, self.diff.files().get(g)?.clone())))
-            .collect();
-        for v in self.subsets_mut() {
-            let here = shared
+    fn set_texts_everywhere(&mut self, texts: Vec<(usize, PreparedTexts)>) {
+        if texts.is_empty() {
+            return;
+        }
+        if self.subset().is_none() {
+            self.diff.set_prepared_texts_many(texts);
+            return;
+        }
+        let files: std::collections::HashSet<usize> = texts.iter().map(|t| t.0).collect();
+        self.diff.set_prepared_texts_many(texts);
+        for v in self.board.single.iter_mut().chain(self.filter.subset.iter_mut()) {
+            let here = v
+                .files
                 .iter()
-                .filter_map(|(g, f)| Some((v.files.iter().position(|x| x == g)?, Arc::clone(f))));
-            v.diff.share_files(here.collect::<Vec<_>>());
+                .enumerate()
+                .filter_map(|(l, &g)| files.contains(&g).then_some((l, g)));
+            v.diff.share_texts_from(&self.diff, here);
         }
     }
 

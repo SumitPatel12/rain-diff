@@ -83,7 +83,13 @@ fn goto(ctx: &Ctx, body: &str) -> Reply {
     } else {
         return error(400, "Invalid goto data: give path or threadId");
     };
-    ctx.shared.push_request(request);
+    enqueue(ctx, request)
+}
+
+fn enqueue(ctx: &Ctx, request: UiRequest) -> Reply {
+    if !ctx.shared.push_request(request) {
+        return error(503, "Window queue full");
+    }
     value(200, &json!({ "success": true }))
 }
 
@@ -116,12 +122,14 @@ fn highlight(ctx: &Ctx, body: &str) -> Reply {
             None => return error(400, "Invalid highlight field: step"),
         },
     };
-    ctx.shared.push_request(UiRequest::Highlight {
-        path: rain_core::paths::normalize(path),
-        lines,
-        side,
-        caption: nonempty_text(o.get("caption")).map(str::to_owned),
-        step,
-    });
-    value(200, &json!({ "success": true }))
+    enqueue(
+        ctx,
+        UiRequest::Highlight {
+            path: rain_core::paths::normalize(path),
+            lines,
+            side,
+            caption: nonempty_text(o.get("caption")).map(str::to_owned),
+            step,
+        },
+    )
 }

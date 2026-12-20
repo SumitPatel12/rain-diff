@@ -119,6 +119,45 @@ Repeat 5–8 until `review get` shows a round with the verdict you need.
 - **CLI errors** print `Error: <text>` on stderr and exit 1; connection failures print
   `Error: Cannot connect to Rain server on port <port>. Is the server running?`.
 
+### Retrying HTTP writes
+
+Choose a fresh, non-secret operation ID before the first send. Save it alongside the request.
+Send it as one `Idempotency-Key` header of 1–128 visible ASCII characters. After a timeout,
+repeat the identical request with that same ID. For example, if you lost the response to
+the following request, repeat it with the original UUID. A second review needs a new UUID.
+
+```http
+POST /api/review HTTP/1.1
+Host: localhost:4967
+Content-Type: application/json
+Idempotency-Key: 12c8d701-822e-4a1a-af71-23ef02e973a4
+
+{"verdict":"approve"}
+```
+
+- Supported writes are POST to `/api/comment-imports`, `/api/comments`, comment state and claim,
+  `/api/notes` and `/api/review`, PUT to `/api/brief` and `/api/overview`, and DELETE for an
+  individual note or comment. Window controls and reads reject the header. The CLI uses
+  ordinary requests. The header is optional.
+- Each session keeps the last **128 successful keyed operations** in insertion order. A replay
+  returns the original success response without creating another event, changing state or
+  extending retention. It compares the method, URL including query, exact body bytes,
+  Markdown mode and whether the token was trusted. A valid different request with the same
+  key returns **409**. Normal request validation still applies. Rejected writes consume no slot.
+- A keyed comments POST omits the thread list. Use the comments read route for current state.
+  A keyed result over 8 KiB returns `success`, `responseOmitted` and `sessionVersion` on both
+  the first response and replays. Read the resource to obtain current details.
+- A **503** reporting an in-memory change means persistence failed. Retry with the same key
+  while the window is open. The next attempt saves the latest session. File-backed sessions
+  store receipts and changes in one snapshot. After eviction, a clean start, an older backup
+  restore or opening in a version that discards receipts, reconcile against current state before
+  retrying. Sessions without a file keep receipts only for the life of the process.
+
+Navigation requests can return **503** when the window queue is full. Retry after it drains.
+Reload and close coalesce and remain available on a failed load. Event cursors belong to one
+server process. Reset the cursor and reread state after a restart or a gap. An event reports a
+change in memory and can arrive before a disk write succeeds.
+
 ## 3. Triage — `rain triage`
 
 ```powershell
@@ -409,7 +448,9 @@ Map threads follow the node id, then its label (`moved(label)`); note threads fo
   `"changed":false`; keep its `seq`); exit 1 on errors.
 - HTTP: `GET /api/events?kinds=reply,ask[&since=<seq>][&for=agent][&author=claude][&timeout=]` →
   `{"version","seq","changed","gap","events":[{"seq","at","kind","author"?,"thread"?,"data"?}],"presence"}`.
-  `"gap":true` means events after `since` fell off the ring: run `rain next` (§6.4) before going on.
+  A reply with matches returns the last matching `seq`. On timeout the cursor advances through
+  the events checked by that filter and never moves backwards. Keep a separate cursor per filter.
+  `"gap":true` means events after `since` fell off the ring. Run `rain next` (§6.4) before going on.
   `--format text`: `seq N: K event(s)`, then `#<seq> <kind> <thread> by <author> <data>` per line.
 
 Loop:
@@ -642,6 +683,9 @@ what they have viewed (hunk-level).
   loaded sha).
 - **Log.** A `--background` window logs to `%LOCALAPPDATA%\Rain\logs\<session>-<pid>.log`: when it
   started and why it closed; no closing line means the process was killed.
+- Rain keeps answer runner diagnostics under `logs/answers/ask-<session>-<id>.log` in the Rain
+  data directory. It retains up to 128 files, 8 MiB total and 14 days of history. The
+  [retention policy](architecture/resource-budgets.md) leaves older logs in `logs/` alone.
 
 ## 10. Overview and the rest
 

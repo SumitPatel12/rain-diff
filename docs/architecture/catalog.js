@@ -683,107 +683,117 @@ const catalog = {
    "session.rs": [
     [
      "ReaderMode",
-     19,
+     18,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum ReaderMode {\n    /// Every file one under another.\n    #[default]\n    Stream,\n    /// One item at a time.\n    Single,\n}"
     ],
     [
      "LayoutMode",
-     30,
+     29,
      "/// Split or unified as the user chose it; `Auto` picks per window width.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum LayoutMode {\n    Auto,\n    #[default]\n    Split,\n    Unified,\n}"
     ],
     [
      "ReadingPlace",
-     40,
+     39,
      "/// Where the reviewer was, by file key and line rather than index, so it survives a reload.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ReadingPlace {\n    pub file: String,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub line: Option<u32>,\n    pub side: Side,\n    pub scroll: f32,\n    pub reader: ReaderMode,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub filter: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub chapter: Option<String>,\n}"
     ],
     [
      "AcceptedGroup",
-     56,
+     55,
      "/// A group marked viewed without reading, with the reason logged for the review record.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct AcceptedGroup {\n    pub group: Group,\n    pub files: Vec<String>,\n    pub reason: String,\n    pub at: String,\n    #[serde(skip_serializing_if = \"std::ops::Not::not\")]\n    pub undone: bool,\n}"
     ],
     [
      "Verdict",
-     67,
+     66,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Verdict {\n    Approve,\n    RequestChanges,\n    #[default]\n    Comment,\n}"
     ],
     [
      "ThreadOutcome",
-     77,
+     76,
      "/// A thread's outcome at the end of a round.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ThreadOutcome {\n    pub thread: String,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub disposition: Option<Disposition>,\n    pub state: ThreadState,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub dismiss_reason: Option<DismissReason>,\n}"
     ],
     [
      "ReviewRound",
-     89,
+     88,
      "/// One Finish review: what was decided against which shas.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct ReviewRound {\n    pub n: u32,\n    pub at: String,\n    pub verdict: Verdict,\n    pub summary: String,\n    pub shas: Vec<SessionRepo>,\n    pub viewed: Vec<ViewedRecord>,\n    pub dispositions: Vec<ThreadOutcome>,\n    pub questions_open: Vec<String>,\n    pub drafts_unsent: usize,\n    pub accepted: Vec<AcceptedGroup>,\n}"
     ],
     [
      "PresenceState",
-     104,
+     103,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum PresenceState {\n    #[default]\n    Offline,\n    Idle,\n    Working,\n    Blocked,\n    Done,\n    Failed,\n}"
     ],
     [
      "Presence",
-     130,
+     129,
      "/// What the attached agent last said it was doing.\n#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Presence {\n    pub state: PresenceState,\n    /// The thread or file it is working on.\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub on: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub reason: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub seen_at: Option<String>,\n}"
     ],
     [
      "SessionUi",
-     144,
+     143,
      "/// Per-session layout the user chose.\n#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct SessionUi {\n    pub reader: ReaderMode,\n    pub list_open: bool,\n    pub zoomed: bool,\n    pub brief_folded: bool,\n}"
     ],
     [
      "SessionRepo",
-     164,
+     163,
      "#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct SessionRepo {\n    pub id: String,\n    pub repository_id: String,\n    pub base: String,\n    pub target: String,\n}"
     ],
     [
+     "MutationReceipt",
+     171,
+     "#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub struct MutationReceipt {\n    pub key: String,\n    pub fingerprint: String,\n    pub response: String,\n    #[serde(skip)]\n    pub pending: bool,\n}"
+    ],
+    [
      "Session",
-     173,
-     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark\n    /// between a client's read and write doesn't turn its replace into a merge.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
+     181,
+     "#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct Session {\n    #[serde(skip_serializing_if = \"VecDeque::is_empty\")]\n    pub receipts: VecDeque<MutationReceipt>,\n    pub id: String,\n    pub repos: Vec<SessionRepo>,\n    pub threads: Vec<Thread>,\n    pub viewed: Vec<ViewedRecord>,\n    pub drafts: Vec<Draft>,\n    pub overview: Option<OverviewDocument>,\n    pub self_repo: Option<String>,\n    pub links: BTreeMap<String, String>,\n    pub overview_version: u64,\n    /// Bumped on every change, so readers can tell what they last saw.\n    pub version: u64,\n    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark\n    /// between a client's read and write doesn't turn its replace into a merge.\n    pub comments_version: u64,\n    /// Agent notes; never part of comment readback.\n    pub notes: Vec<Note>,\n    pub notes_version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub brief: Option<BriefDoc>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub brief_version: u64,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub rounds: Vec<ReviewRound>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub place: Option<ReadingPlace>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub accepted: Vec<AcceptedGroup>,\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub ui: SessionUi,\n    /// The agent's presence as last seen; persisted so a reopened window can say when.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub presence: Presence,\n    /// Verify by hand items the reviewer ticked, by their text.\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    pub verified: Vec<String>,\n    /// The reviewer's edits to the Verify checklist and how its card was left.\n    #[serde(skip_serializing_if = \"crate::is_default\")]\n    pub verify: crate::verify::VerifyList,\n}"
     ],
     [
      "Copied",
-     216,
+     226,
      "/// What [`Session::copy_from`] found different.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\npub struct Copied {\n    pub threads: bool,\n    pub drafts: bool,\n    pub notes: bool,\n}"
     ],
     [
      "UiRequest",
-     324,
+     336,
      "/// Something another thread asks the open window to do.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum UiRequest {\n    /// Show `path` (`<repo>/<path>` in multi-repo sessions), at `line` of `side` when given.\n    Goto {\n        path: String,\n        line: Option<u32>,\n        side: Side,\n    },\n    GotoThread(String),\n    /// Reload the diff, keeping the reading place.\n    Reload,\n    /// Save and close the window, as WM_CLOSE does.\n    Close,\n    /// Spotlight `lines` of `path` in the reader; `step` is `(i, n)` when a tour drives it.\n    Highlight {\n        path: String,\n        lines: (u32, u32),\n        side: Side,\n        caption: Option<String>,\n        step: Option<(u32, u32)>,\n    },\n    Focus,\n}"
     ],
     [
      "EventKind",
-     349,
+     361,
      "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum EventKind {\n    #[default]\n    Thread,\n    Reply,\n    Disposition,\n    State,\n    Viewed,\n    Ask,\n    Answer,\n    Submitted,\n    Reload,\n    Presence,\n    Brief,\n    Notes,\n    Overview,\n    /// An attached agent has had a while and set no brief.\n    #[serde(rename = \"brief-missing\")]\n    BriefMissing,\n}"
     ],
     [
      "Event",
-     372,
+     384,
      "/// One typed change, for `/api/events` readers that want deltas instead of a dump.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Event {\n    /// Assigned by [`Shared::push_event`]; strictly increasing from 1.\n    #[serde(default)]\n    pub seq: u64,\n    #[serde(default)]\n    pub at: String,\n    pub kind: EventKind,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub author: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thread: Option<String>,\n    #[serde(default, skip_serializing_if = \"serde_json::Value::is_null\")]\n    pub data: serde_json::Value,\n}"
     ],
     [
      "UiState",
-     393,
+     405,
      "/// What the window shows, published for `GET /api/state`.\n#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", default)]\npub struct UiState {\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub file: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub line: Option<u32>,\n    pub side: Side,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub selection: Option<(u32, u32)>,\n    pub mode: LayoutMode,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub filter: Option<String>,\n    pub zoomed: bool,\n    pub reader: ReaderMode,\n}"
     ],
     [
      "AskCounts",
-     410,
+     422,
      "/// Questions the answering runtime is working on, for `health` and `/api/state`.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\npub struct AskCounts {\n    pub running: usize,\n    pub queued: usize,\n}"
     ],
     [
      "EventRing",
-     416,
+     428,
      "#[derive(Default)]\nstruct EventRing {\n    seq: u64,\n    buf: VecDeque<Event>,\n}"
     ],
     [
+     "EventBatch",
+     434,
+     "/// One read of the ring. The head includes events excluded by the filter.\npub struct EventBatch {\n    pub head: u64,\n    pub gap: bool,\n    pub events: Vec<Event>,\n}"
+    ],
+    [
      "RepoFiles",
-     428,
+     459,
      "/// One repo's diff as the window loaded it: repo-relative paths. Kept in memory, never saved.\n#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct RepoFiles {\n    pub id: String,\n    pub files: Vec<String>,\n    pub generated: Vec<String>,\n    pub formatting_only: Vec<String>,\n}"
     ],
     [
      "Shared",
-     439,
+     470,
      "/// The session behind a mutex plus a hook that wakes the UI after another thread changes it.\n#[derive(Default)]\npub struct Shared {\n    pub session: Mutex<Session>,\n    wake: Mutex<Option<Wake>>,\n    requests: Mutex<Vec<UiRequest>>,\n    changed: Condvar,\n    diff: Mutex<Option<Vec<RepoFiles>>>,\n    events: Mutex<EventRing>,\n    event_added: Condvar,\n    excerpt_source: Mutex<Option<ExcerptSource>>,\n    brief_check: Mutex<Option<BriefCheck>>,\n    ui_state: Mutex<UiState>,\n    triage: Mutex<Option<serde_json::Value>>,\n    asks: Mutex<AskCounts>,\n    stale: std::sync::atomic::AtomicBool,\n}"
     ]
    ],
@@ -998,12 +1008,12 @@ const catalog = {
    "model.rs": [
     [
      "LineIndex",
-     58,
-     "/// Each line's byte range in a whole text, without its line break.\n#[derive(Debug, Default)]\npub(crate) struct LineIndex {\n    lines: Vec<(u32, u32)>,\n}"
+     59,
+     "/// Each line's byte range in a whole text, without its line break.\n#[derive(Debug, Default)]\npub(crate) struct LineIndex {\n    pub text: Arc<str>,\n    pub columns: u32,\n    lines: Vec<(u32, u32)>,\n}"
     ],
     [
      "Block",
-     92,
+     99,
      "/// A run of removed lines `d0..a0` followed by the added lines `a0..e` (indexes into\n/// [`FileDiff::lines`]); either run may be empty.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub(crate) struct Block {\n    pub(crate) d0: u32,\n    pub(crate) a0: u32,\n    pub(crate) e: u32,\n    /// Its lines pair by likeness (see [`crate::pairing`]), not in order.\n    pub(crate) by_text: bool,\n    /// Both runs are the same code laid out differently (see [`rain_core::formatting`]).\n    pub(crate) quiet: bool,\n}"
     ]
    ],
@@ -1156,7 +1166,7 @@ const catalog = {
     [
      "Row",
      267,
-     "/// One row of the virtual list. `i`, `del` and `add` index [`FileDiff::lines`].\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub(crate) enum Row {\n    /// A file's header.\n    File(u32),\n    /// A file with no lines to show: binary, or only renamed or re-moded.\n    Note(u32),\n    /// The unchanged range before hunk `gap` (the last one: after the last hunk), with its\n    /// expand buttons and the hunk's header.\n    Gap { f: u32, gap: u32 },\n    /// An unchanged line revealed from a range, by its old and new numbers.\n    Ctx { f: u32, old: u32, new: u32 },\n    /// One line. In split mode, one without a partner on the other side.\n    Line { f: u32, i: u32 },\n    /// Split mode: removed line `del` beside added line `add`.\n    Pair { f: u32, del: u32, add: u32 },\n}"
+     "/// One row of the virtual list. `i`, `del` and `add` index [`FileDiff::lines`].\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub(crate) enum Row {\n    /// A file's header.\n    File(u32),\n    /// A file with no lines to show: binary, or only renamed or re-moded.\n    Note(u32),\n    /// The unchanged range before hunk `gap` (the last one: after the last hunk), with its\n    /// expand buttons and the hunk's header.\n    Gap { f: u32, gap: u32 },\n    /// An unchanged line revealed from a range, by its old and new numbers.\n    Ctx { f: u32, old: u32, new: u32 },\n    /// One line. In split mode, one without a partner on the other side.\n    Line { f: u32, i: u32 },\n    /// Split mode: removed line `del` beside added line `add`.\n    Pair { f: u32, del: u32, add: u32 },\n}"
     ],
     [
      "Opened",
@@ -1186,26 +1196,36 @@ const catalog = {
     [
      "FileIdx",
      422,
-     "#[derive(Debug, Default)]\nstruct FileIdx {\n    side: [SideIndex; 2],\n    pairing: Pairing,\n    gaps: Vec<Gap>,\n    texts: [Option<LineIndex>; 2],\n    digits: u32,\n    /// Offset of this file's gaps in `gap_rows` and hunks in `hunk_line_rows`.\n    gap_base: u32,\n    hunk_base: u32,\n}"
+     "#[derive(Debug, Default)]\nstruct FileIdx {\n    side: [SideIndex; 2],\n    pairing: Pairing,\n    gaps: Vec<Gap>,\n    texts: [Option<Arc<LineIndex>>; 2],\n    digits: u32,\n    /// Offset of this file's gaps in `gap_rows` and hunks in `hunk_line_rows`.\n    gap_base: u32,\n    hunk_base: u32,\n}"
+    ],
+    [
+     "MeasuredRows",
+     439,
+     "#[derive(Default)]\nstruct MeasuredRows {\n    revision: (u64, [u32; 4]),\n    tall: HashSet<Row>,\n    extra: Vec<f32>,\n}"
+    ],
+    [
+     "PreparedTexts",
+     462,
+     "/// Immutable whole texts and their line indexes. Build these on the reader thread.\n#[derive(Clone, Debug, Default)]\npub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);"
     ],
     [
      "Landed",
-     452,
-     "/// What a batch of whole texts changed: any file at all, and the file an expansion waits for.\n#[derive(Default)]\nstruct Landed {\n    any: bool,\n    expand: bool,\n}"
+     476,
+     "/// What a batch of whole texts changed: any file at all, and the file an expansion waits for.\n#[derive(Default)]\nstruct Landed {\n    first: Option<usize>,\n    expand: bool,\n}"
     ],
     [
      "Place",
-     470,
+     494,
      "/// Where a row sits, independent of mode and expansion: used to keep the reader's place.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\nenum Place {\n    File(usize),\n    Line(usize, Side, u32),\n}"
     ],
     [
      "DiffState",
-     477,
-     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The character and whether `t` stops short of it. The repeat key sets the direction.\n    last_find: Option<(char, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Vec<(u32, f32)>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
+     501,
+     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The character and whether `t` stops short of it. The repeat key sets the direction.\n    last_find: Option<(char, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Rc<Vec<(u32, f32, f32)>>,\n    measured: Rc<RefCell<MeasuredRows>>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
     ],
     [
      "RowsOut",
-     2867,
+     3015,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -1227,37 +1247,37 @@ const catalog = {
     ],
     [
      "Look",
-     542,
+     546,
      "/// Colours and type, from the kit's palette (or a theme's [`DiffColors`]) so themes restyle them.\nstruct Look {\n    m: Metrics,\n    font: TextStyle,\n    number: TextStyle,\n    label: TextStyle,\n    strong: TextStyle,\n    small: TextStyle,\n    small_sans: TextStyle,\n    chip: TextStyle,\n    adv: f32,\n    bg: Color,\n    text: Color,\n    muted: Color,\n    faint: Color,\n    border: Color,\n    header_bg: Color,\n    between_bg: Color,\n    hover: Color,\n    add: Tints,\n    del: Tints,\n    gap_bg: Color,\n    /// The wash of a line that moved as it was: neither the add's nor the remove's.\n    moved: Color,\n    /// A moved block's label: its text and arrow, its pill, the pill's ring and its hover.\n    chip_text: Color,\n    chip_bg: Color,\n    chip_border: Color,\n    chip_hover: Color,\n    empty_bg: Color,\n    cursor_line: Color,\n    selected: Color,\n    selection: Color,\n    accent: Color,\n    on_accent: Color,\n    comment: Color,\n    ask: Color,\n    range_bar: Color,\n    span_mark: Color,\n    find_hit: Color,\n    find_current: Color,\n    syntax: SyntaxTheme,\n    /// Changes when anything above does, for memoised rows.\n    version: u64,\n}"
     ],
     [
      "Tints",
-     588,
+     592,
      "#[derive(Clone, Copy)]\nstruct Tints {\n    line: Color,\n    word: Color,\n    sign: Color,\n    count: Color,\n}"
     ],
     [
      "Cell",
-     745,
+     749,
      "/// One side's line in a row: what a cell draws.\n#[derive(Clone)]\nstruct Cell<'a> {\n    /// Its index in the file's lines (none for unchanged lines between hunks).\n    idx: Option<u32>,\n    kind: LineKind,\n    old: Option<u32>,\n    new: Option<u32>,\n    /// The drawn part of the line, and the bytes after it that aren't drawn.\n    text: &'a str,\n    more: usize,\n    changes: Vec<Range<usize>>,\n    no_newline: bool,\n    /// A line of a formatting-only block: drawn without the change's wash.\n    quiet: bool,\n    moved: Option<Moved<'a>>,\n}"
     ],
     [
      "Marks",
-     834,
+     838,
      "/// What a row draws beyond its lines, for the memo version: the cursor, comment ranges over\n/// its lines and span marks.\n#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]\nstruct Marks {\n    cursor: bool,\n    /// The block's side and bytes, on the cursor's row.\n    block: Option<(Side, u32, u32)>,\n    /// Visual mode's side and bytes on this row (charwise).\n    vis: Option<(Side, u32, u32)>,\n    /// The viewport's height on the cursor's row, which sizes its margin box.\n    room: u32,\n    /// The viewport's width on the cursor's row while lines wrap, which places its block.\n    wide: u32,\n    range: [bool; 2],\n    spans: u64,\n}"
     ],
     [
      "View",
-     863,
+     867,
      "struct View<S> {\n    d: DiffView<S>,\n    look: Look,\n    /// Visual mode's extent, worked out once a build.\n    vis: Option<VisualSpan>,\n    /// The cursor's row and the selection's rows, worked out once a build.\n    cursor_row: Option<u32>,\n    selected: Option<(u32, u32)>,\n    row_key: std::cell::Cell<String>,\n}"
     ],
     [
      "MarkPaint",
-     2209,
+     2214,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2218,
+     2223,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -1340,12 +1360,17 @@ const catalog = {
    "import.rs": [
     [
      "ImportResult",
-     13,
+     12,
      "#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct ImportResult {\n    /// Imports read (difit's `count`), whether or not they were new.\n    pub count: usize,\n    pub warnings: Vec<String>,\n    /// blake3 of the normalised imports, so a caller can tell a repeated import.\n    pub import_id: String,\n    pub changed: bool,\n}"
     ],
     [
+     "BatchIndex",
+     139,
+     "/// Thread indices in session order, including threads created earlier in this batch.\n#[derive(Default)]\nstruct BatchIndex {\n    ids: HashMap<String, usize>,\n    positions: HashMap<(String, Anchor), Vec<usize>>,\n}"
+    ],
+    [
      "PostResult",
-     449,
+     485,
      "#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct PostResult {\n    /// The client's base was stale.\n    pub merged: bool,\n    /// Threads whose posted state, kind or blocking flag differs from the stored copy, which is\n    /// newer and was kept.\n    pub conflicts: Vec<String>,\n}"
     ]
    ],
@@ -1382,59 +1407,64 @@ const catalog = {
     ],
     [
      "Pick",
-     667,
+     669,
      "enum Pick {\n    None,\n    One(Anchor),\n    Ambiguous,\n}"
     ],
     [
      "Spot",
-     710,
+     712,
      "/// Something anchored to code: a thread or a line note, as the ladder reads it.\nstruct Spot<'a> {\n    repo: &'a str,\n    path: &'a str,\n    anchor: Anchor,\n    snapshot: Option<&'a CodeSnapshot>,\n    commit: Option<&'a str>,\n    state: AnchorState,\n}"
     ],
     [
      "Step",
-     720,
+     722,
      "#[derive(Debug, PartialEq)]\nenum Step {\n    Keep,\n    /// First sight of its lines: take the snapshot.\n    Snapshot(CodeSnapshot, Option<String>),\n    Placed(Option<String>),\n    Moved {\n        anchor: Anchor,\n        how: AnchorHow,\n        commit: Option<String>,\n        path: Option<String>,\n    },\n    Outdated,\n    Orphaned(OrphanReason),\n}"
     ],
     [
      "Lookup",
-     735,
+     737,
      "enum Lookup<'d> {\n    Found(&'d FileDiff),\n    Renamed(&'d FileDiff),\n    Missing,\n    Unsure,\n}"
     ],
     [
      "StaleCite",
-     1181,
+     1183,
      "/// A brief cite that no longer points into the loaded diff.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct StaleCite {\n    /// The section (or tour step) the cite sits in.\n    pub section: String,\n    pub cite: Cite,\n    /// `file not in the diff` or `lines outside the diff`.\n    pub reason: &'static str,\n}"
     ],
     [
      "Owed",
-     1475,
+     1477,
      "/// What a thread waits on the agent for.\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]\npub enum Owed {\n    /// A question nobody holds, or one whose answer failed or timed out.\n    Question,\n    /// The user had the last word.\n    Reply,\n    /// The attached agent claimed the question and has not replied.\n    Claimed,\n}"
     ]
    ],
    "store.rs": [
     [
      "SessionFile",
-     91,
+     101,
      "pub struct SessionFile;"
     ],
     [
      "Snapshot",
-     183,
+     214,
      "/// A session serialised under its lock, written without holding it.\n#[must_use = \"a snapshot saves nothing until written\"]\npub struct Snapshot {\n    path: PathBuf,\n    seq: u64,\n    bytes: Vec<u8>,\n}"
     ],
     [
+     "WriteStep",
+     265,
+     "#[derive(Clone, Copy, PartialEq, Eq)]\nenum WriteStep {\n    Write,\n    Sync,\n    Rename,\n}"
+    ],
+    [
      "Msg",
-     277,
-     "enum Msg {\n    Touch,\n    /// A change that can wait [`Autosave::LATER`] (the reading place).\n    TouchLater,\n    Flush(Sender<()>),\n}"
+     323,
+     "enum Msg {\n    Wake,\n    Flush(Sender<io::Result<()>>),\n}"
     ],
     [
      "Autosave",
-     287,
-     "/// Saves the shared session to its file `debounce` after the last [`Autosave::touch`] (at most\n/// five debounces after the first unsaved one), on its own thread. Dropping it saves any pending\n/// change.\npub struct Autosave {\n    tx: Option<Sender<Msg>>,\n    worker: Option<JoinHandle<()>>,\n}"
+     329,
+     "/// Background session saver. Dropping it flushes pending changes.\npub struct Autosave {\n    tx: Option<SyncSender<Msg>>,\n    due: Arc<Mutex<Due>>,\n    worker: Option<JoinHandle<()>>,\n    notice: Arc<Mutex<Option<String>>>,\n}"
     ],
     [
      "Due",
-     295,
+     339,
      "/// When the next save is due, from what is pending: `debounce` after the last touch, at most\n/// `debounce * 5` after the first; a change that can wait at most [`Autosave::LATER`] after it.\n#[derive(Default)]\nstruct Due {\n    dirty_since: Option<Instant>,\n    touched: Option<Instant>,\n    later: Option<Instant>,\n}"
     ]
    ],
@@ -2427,8 +2457,13 @@ const catalog = {
      "pub struct Handle {\n    cancel: Arc<AtomicBool>,\n    rx: Receiver<Outcome>,\n    done: Option<Outcome>,\n}"
     ],
     [
+     "Capture",
+     259,
+     "struct Capture {\n    text: String,\n    exceeded: bool,\n}"
+    ],
+    [
      "Tree",
-     310,
+     351,
      "/// The child and everything it starts (a `.cmd` launcher's node process included). On Windows\n/// a job object that kills its processes when closed, so they also end if Rain exits; elsewhere\n/// the child's process group.\nstruct Tree {\n    #[cfg(windows)]\n    job: Option<job::Job>,\n    #[cfg(unix)]\n    group: i32,\n}"
     ]
    ]
@@ -2437,6 +2472,7 @@ const catalog = {
  "rain-server": {
   "root": "crates/rain-server",
   "deps": [
+   "blake3",
    "rain-comments",
    "rain-core",
    "rain-overview",
@@ -2448,33 +2484,40 @@ const catalog = {
    "lib.rs": [
     [
      "ServerOptions",
-     34,
+     35,
      "#[derive(Clone, Debug, Default)]\npub struct ServerOptions {\n    /// First port to try; `Some(0)` lets the OS pick one.\n    pub preferred: Option<u16>,\n    /// Where every mutation is saved; `None` keeps changes in memory only. Its `.lock` sibling\n    /// names this server while it runs.\n    pub session_file: Option<PathBuf>,\n    /// Checkout folder name matched against the overview's `repos[].dir` when `PUT /api/overview`\n    /// names no `self`.\n    pub repo_folder: Option<String>,\n}"
     ],
     [
      "ServerHandle",
-     49,
+     50,
      "/// A running server; dropping it stops accepting requests and removes its lock file.\npub struct ServerHandle {\n    pub port: u16,\n    pub url: String,\n    /// `sessions/<id>.lock` while the server runs; `None` for an in-memory session.\n    pub lock: Option<PathBuf>,\n    /// Another live window holds the session's lock, or the lock could not be taken, so this one\n    /// serves the session but never saves it, and its routes that change the session answer 423.\n    pub read_only: bool,\n    /// Why the lock could not be taken, when that is what made this window read-only.\n    pub lock_error: Option<String>,\n    /// This window's secret, in its handshake and lock file: only a request that sends it in\n    /// [`TOKEN_HEADER`] may queue a question for the window's answerer.\n    pub token: String,\n    servers: Vec<Arc<Server>>,\n    /// Mutations hold a read guard through persistence; shutdown takes the write guard.\n    stopping: Arc<RwLock<bool>>,\n}"
     ],
     [
      "Ctx",
-     373,
+     385,
      "pub(crate) struct Ctx {\n    pub(crate) port: u16,\n    pub(crate) shared: Arc<Shared>,\n    session_file: Option<PathBuf>,\n    pub(crate) repo_folder: Option<String>,\n    pub(crate) lock: Option<PathBuf>,\n    in_flight: AtomicUsize,\n    token: String,\n    /// Why the session can't be changed here: another window holds it, or its lock couldn't be taken.\n    pub(crate) read_only: Option<String>,\n    stopping: Arc<RwLock<bool>>,\n}"
     ],
     [
      "Slot",
-     387,
+     399,
      "/// One of [`MAX_IN_FLIGHT`] request threads; given back on drop.\nstruct Slot(Arc<Ctx>);"
     ],
     [
      "Req",
-     425,
-     "/// One parsed request, as every route module sees it.\npub(crate) struct Req<'a> {\n    pub(crate) method: &'a Method,\n    pub(crate) path: &'a str,\n    pub(crate) query: &'a BTreeMap<String, String>,\n    pub(crate) body: &'a str,\n    /// The body was sent as `text/markdown` (only `PUT /api/brief` takes it).\n    pub(crate) markdown: bool,\n    /// The request carried this window's token.\n    pub(crate) trusted: bool,\n}"
+     418,
+     "/// One parsed request, as every route module sees it.\npub(crate) struct Req<'a> {\n    operation: Option<mutation::Operation>,\n    pub(crate) method: &'a Method,\n    pub(crate) path: &'a str,\n    pub(crate) query: &'a BTreeMap<String, String>,\n    pub(crate) body: &'a str,\n    /// The body was sent as `text/markdown` (only `PUT /api/brief` takes it).\n    pub(crate) markdown: bool,\n    /// The request carried this window's token.\n    pub(crate) trusted: bool,\n}"
     ],
     [
      "Reply",
-     447,
+     441,
      "pub(crate) struct Reply {\n    pub(crate) status: u16,\n    pub(crate) content_type: &'static str,\n    pub(crate) body: String,\n}"
+    ]
+   ],
+   "mutation.rs": [
+    [
+     "Operation",
+     10,
+     "pub(super) struct Operation {\n    key: String,\n    fingerprint: String,\n}"
     ]
    ],
    "routes/brief.rs": [],
@@ -2486,8 +2529,8 @@ const catalog = {
     ],
     [
      "PostReply",
-     166,
-     "#[derive(Serialize)]\nstruct PostReply<'a> {\n    success: bool,\n    merged: bool,\n    version: u64,\n    threads: &'a [Thread],\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    conflicts: Vec<String>,\n}"
+     157,
+     "#[derive(Serialize)]\nstruct PostReply<'a> {\n    success: bool,\n    merged: bool,\n    version: u64,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    threads: Option<&'a [Thread]>,\n    #[serde(skip_serializing_if = \"Vec::is_empty\")]\n    conflicts: Vec<String>,\n}"
     ]
    ],
    "routes/events.rs": [],
@@ -2726,25 +2769,30 @@ const catalog = {
     ],
     [
      "AskItem",
-     1024,
+     1070,
      "/// Palette rows for the ask settings; `query` lets `ask command: …` set the command.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum AskItem {\n    Allow,\n    Toggle,\n    Prefer,\n    Timeout(u64),\n    EditCommand,\n    SetCommand(String),\n}"
     ]
    ],
    "app/avatars.rs": [
     [
      "Got",
-     16,
-     "enum Got {\n    Me(Option<String>),\n    Picture(String, Option<Vec<u8>>),\n}"
+     24,
+     "enum Got {\n    Me(Option<String>),\n    Picture(usize, String, Option<Vec<u8>>),\n}"
     ],
     [
      "Slot",
-     21,
+     29,
      "enum Slot {\n    Asked,\n    Ready(Image),\n    Missing,\n}"
     ],
     [
+     "Worker",
+     35,
+     "struct Worker {\n    send: SyncSender<String>,\n    busy: bool,\n}"
+    ],
+    [
      "Avatars",
-     27,
-     "pub struct Avatars {\n    on: bool,\n    dir: PathBuf,\n    me: Option<String>,\n    cache: Option<ImageCache>,\n    slots: RefCell<HashMap<String, Slot>>,\n    tx: Sender<Got>,\n    rx: Receiver<Got>,\n    wake: Option<Waker>,\n}"
+     40,
+     "pub struct Avatars {\n    on: bool,\n    dir: PathBuf,\n    me: Option<String>,\n    cache: Option<ImageCache>,\n    slots: RefCell<HashMap<String, (Slot, u64)>>,\n    workers: RefCell<Vec<Worker>>,\n    frame: u64,\n    tx: Sender<Got>,\n    rx: Receiver<Got>,\n    wake: Option<Waker>,\n}"
     ]
    ],
    "app/board.rs": [
@@ -2789,7 +2837,7 @@ const catalog = {
    "app/chapters.rs": [
     [
      "Subset",
-     14,
+     13,
      "/// A diff over some of the files, in the given order.\npub struct Subset {\n    pub diff: DiffState,\n    /// Full-list index of each of `diff`'s files.\n    pub files: Vec<usize>,\n}"
     ]
    ],
@@ -2928,28 +2976,28 @@ const catalog = {
    "app/mod.rs": [
     [
      "Phase",
-     86,
+     87,
      "#[derive(Clone, Debug, PartialEq, Eq)]\npub enum Phase {\n    Loading(String),\n    Error(String),\n    Ready,\n}"
     ],
     [
      "ComposerState",
-     94,
+     95,
      "/// An open comment box: on which file and lines, and whether it edits a message.\n#[derive(Clone, Debug, PartialEq)]\npub struct ComposerState {\n    /// Index into the full file list.\n    pub file: usize,\n    pub anchor: Anchor,\n    pub preview: String,\n    /// `(thread, message)` when editing an existing message.\n    pub edit_of: Option<(String, String)>,\n}"
     ],
     [
      "PaletteState",
-     104,
+     105,
      "#[derive(Default)]\npub struct PaletteState {\n    pub open: bool,\n    pub edit: TextEdit,\n    pub sel: usize,\n    pub cache: std::cell::RefCell<crate::palette::Cache>,\n}"
     ],
     [
      "Timings",
-     112,
+     113,
      "#[derive(Clone, Copy, Debug, Default)]\npub struct Timings {\n    pub launch: Option<Instant>,\n    /// Launch → loader done, data → first frame drawn with it, launch → that frame.\n    pub load_ms: f64,\n    pub data_to_frame_ms: f64,\n    pub launch_to_frame_ms: f64,\n    pub installed: Option<Instant>,\n}"
     ],
     [
      "App",
-     121,
-     "pub struct App {\n    pub(crate) design: crate::design::Design,\n    pub launch: Launch,\n    pub shared: Arc<Shared>,\n    pub session_path: Option<PathBuf>,\n    pub settings_path: Option<PathBuf>,\n    pub settings: Settings,\n    /// The settings as this window last loaded or saved them: what a save diffs against.\n    settings_saved: Settings,\n    pub autosave: Option<Autosave>,\n    pub phase: Phase,\n    pub repos: Vec<RepoInfo>,\n    pub resolved: Vec<Option<Resolved>>,\n    pub diff: DiffState,\n    /// Blocks that moved within the diff, by full-list file index.\n    pub moves: Arc<rain_core::moves::Moves>,\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    by_key: BTreeMap<String, usize>,\n    pub tree: TreeState,\n    pub overview: Option<Loaded>,\n    pub overview_issues: Vec<String>,\n    pub tags: BTreeMap<String, FileTag>,\n    /// The overview's `why` per file key.\n    pub why: BTreeMap<String, String>,\n    /// Threads not on a hunk line, by file: their code changed, or their lines are outside the\n    /// diff. The strip shows them less those whose opened context shows ([`App::strip_threads`]).\n    pub unplaced: BTreeMap<usize, Vec<String>>,\n    pub chapters: Chapters,\n    /// The session as last seen, and its version.\n    pub mirror: Session,\n    /// Per file, whether the mirror has it viewed at its current hash (see [`App::is_viewed`]).\n    viewed_files: Vec<bool>,\n    pub seen_version: u64,\n    pub seen_overview_version: u64,\n    pub chapter: usize,\n    pub filter: FilterState,\n    /// The session version the filter subset was last checked against.\n    filter_version: u64,\n    pub composer: Option<ComposerState>,\n    pub composer_edit: TextEdit,\n    pub reply_to: Option<String>,\n    pub reply_edit: TextEdit,\n    /// Unsent reply text per thread, back when that thread's reply opens again; not saved.\n    pub reply_drafts: BTreeMap<String, String>,\n    pub expanded: BTreeSet<String>,\n    /// Threads and notes (`note:<id>`) folded into the gutter; kept across reloads, not saved.\n    pub folded: BTreeSet<String>,\n    /// The note open in the Intent window.\n    pub popped_note: Option<String>,\n    /// Active time toward the break reminder, and its rain.\n    pub rest: rest::Rest,\n    pub focused_thread: Option<String>,\n    pub palette: PaletteState,\n    pub find: Find,\n    pub diagram: DiagramPage,\n    diagram_layouts: Vec<std::cell::OnceCell<Option<Layout>>>,\n    /// The list pane; closed it draws as a rail.\n    pub sidebar: PaneState,\n    pub layout: LayoutState,\n    pub menus: Menus,\n    pub board: BoardState,\n    pub picker: PickerState,\n    pub conversation: ConversationState,\n    pub brief: BriefState,\n    pub tour: TourState,\n    pub ask: AskState,\n    pub review: ReviewState,\n    pub composer_ui: ComposerUi,\n    pub reloader: ReloadState,\n    pub ruler: RulerState,\n    pub verify_card: VerifyCard,\n    pub shortcuts: ShortcutsState,\n    pub playground: PlaygroundState,\n    /// Bumped whenever the active keymap is replaced, so cached hints rebuild.\n    pub keymap_gen: u64,\n    pub(crate) key_wait: crate::keys::KeyWait,\n    pub diff_width: f32,\n    pub window_width: f32,\n    pub window_height: f32,\n    /// A window size laid out since the last save.\n    window_size: Option<(f32, f32)>,\n    pub status: String,\n    pub warm: bool,\n    /// The code palette the highlighter was made for, and the scheme the view last drew.\n    hl_palette: Option<rain_syntax::Palette>,\n    pub seen_scheme: Cell<Scheme>,\n    pub file_icons: rain_tree::FileIcons,\n    pub avatars: avatars::Avatars,\n    pending_goto: Option<String>,\n    rx: Option<Receiver<Msg>>,\n    texts_tx: Option<Sender<Msg>>,\n    wake: Option<Arc<dyn Fn() + Send + Sync>>,\n    pub timings: Timings,\n    pub launcher: Launcher,\n}"
+     122,
+     "pub struct App {\n    pub(crate) design: crate::design::Design,\n    pub launch: Launch,\n    pub shared: Arc<Shared>,\n    pub session_path: Option<PathBuf>,\n    pub settings_path: Option<PathBuf>,\n    pub settings: Settings,\n    /// The settings as this window last loaded or saved them: what a save diffs against.\n    settings_saved: Settings,\n    pub autosave: Option<Autosave>,\n    pub phase: Phase,\n    pub repos: Vec<RepoInfo>,\n    pub resolved: Vec<Option<Resolved>>,\n    pub diff: DiffState,\n    /// Blocks that moved within the diff, by full-list file index.\n    pub moves: Arc<rain_core::moves::Moves>,\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    by_key: BTreeMap<String, usize>,\n    pub tree: TreeState,\n    pub overview: Option<Loaded>,\n    pub overview_issues: Vec<String>,\n    pub tags: BTreeMap<String, FileTag>,\n    /// The overview's `why` per file key.\n    pub why: BTreeMap<String, String>,\n    /// Threads not on a hunk line, by file: their code changed, or their lines are outside the\n    /// diff. The strip shows them less those whose opened context shows ([`App::strip_threads`]).\n    pub unplaced: BTreeMap<usize, Vec<String>>,\n    pub chapters: Chapters,\n    /// The session as last seen, and its version.\n    pub mirror: Session,\n    /// Per file, whether the mirror has it viewed at its current hash (see [`App::is_viewed`]).\n    viewed_files: Vec<bool>,\n    pub seen_version: u64,\n    pub seen_overview_version: u64,\n    pub chapter: usize,\n    pub filter: FilterState,\n    /// The session version the filter subset was last checked against.\n    filter_version: u64,\n    pub composer: Option<ComposerState>,\n    pub composer_edit: TextEdit,\n    pub reply_to: Option<String>,\n    pub reply_edit: TextEdit,\n    /// Unsent reply text per thread, back when that thread's reply opens again; not saved.\n    pub reply_drafts: BTreeMap<String, String>,\n    pub expanded: BTreeSet<String>,\n    /// Threads and notes (`note:<id>`) folded into the gutter; kept across reloads, not saved.\n    pub folded: BTreeSet<String>,\n    /// The note open in the Intent window.\n    pub popped_note: Option<String>,\n    /// Active time toward the break reminder, and its rain.\n    pub rest: rest::Rest,\n    pub focused_thread: Option<String>,\n    pub palette: PaletteState,\n    pub find: Find,\n    pub diagram: DiagramPage,\n    diagram_layouts: Vec<std::cell::OnceCell<Option<Layout>>>,\n    /// The list pane; closed it draws as a rail.\n    pub sidebar: PaneState,\n    pub layout: LayoutState,\n    pub menus: Menus,\n    pub board: BoardState,\n    pub picker: PickerState,\n    pub conversation: ConversationState,\n    pub brief: BriefState,\n    pub tour: TourState,\n    pub ask: AskState,\n    pub review: ReviewState,\n    pub composer_ui: ComposerUi,\n    pub reloader: ReloadState,\n    pub ruler: RulerState,\n    pub verify_card: VerifyCard,\n    pub shortcuts: ShortcutsState,\n    pub playground: PlaygroundState,\n    /// Bumped whenever the active keymap is replaced, so cached hints rebuild.\n    pub keymap_gen: u64,\n    pub(crate) key_wait: crate::keys::KeyWait,\n    pub diff_width: f32,\n    pub window_width: f32,\n    pub window_height: f32,\n    /// A window size laid out since the last save.\n    window_size: Option<(f32, f32)>,\n    pub status: String,\n    pub warm: bool,\n    /// The code palette the highlighter was made for, and the scheme the view last drew.\n    hl_palette: Option<rain_syntax::Palette>,\n    pub seen_scheme: Cell<Scheme>,\n    pub file_icons: rain_tree::FileIcons,\n    pub avatars: avatars::Avatars,\n    pending_goto: Option<String>,\n    rx: Option<Receiver<Msg>>,\n    loader_tx: Option<Sender<Msg>>,\n    whole: wholefile::WholeFiles,\n    wake: Option<Arc<dyn Fn() + Send + Sync>>,\n    pub timings: Timings,\n    pub launcher: Launcher,\n}"
     ]
    ],
    "app/nav.rs": [],
@@ -3041,12 +3089,17 @@ const catalog = {
     [
      "ReloadState",
      108,
-     "#[derive(Default)]\npub struct ReloadState {\n    watches: Arc<Mutex<Vec<GitWatch>>>,\n    watch_started: bool,\n    watched: Arc<Mutex<Vec<Watched>>>,\n    /// A finished check: `Some(None)` = up to date again.\n    found: Arc<Mutex<Option<Option<Stale>>>>,\n    /// Each repo's last check since the last install, by folder: a watch checks its own repo.\n    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,\n    /// The repos whose diff no longer matches the mark taken when it loaded.\n    edited: Arc<Mutex<HashSet<PathBuf>>>,\n    /// Each repo's edit mark from the load being installed, in repo order.\n    pub(crate) edit_marks: Vec<Option<u64>>,\n    pub(crate) hunk_hashes: BTreeMap<(usize, usize), String>,\n    gate: Gate,\n    pub banner: Option<Stale>,\n    pub toast: Option<(String, Instant)>,\n    pub counts: Option<ReloadCounts>,\n    pub(crate) pending_place: Option<Captured>,\n    pub(crate) saved_place: Option<(String, Option<u32>, Side, i64)>,\n    /// The file, line and side the place last scheduled a save for.\n    pub(crate) touched_place: Option<(String, Option<u32>, Side)>,\n    /// The place moved by a scroll alone since then, unsaved.\n    pub(crate) place_unsaved: bool,\n    installs: u32,\n    /// Each thread's anchor state and `addressed?` as of the last install.\n    anchors: BTreeMap<String, (AnchorState, bool)>,\n    /// Per file, the hunks whose text changed since the file was viewed.\n    pub changed: BTreeMap<usize, Vec<usize>>,\n}"
+     "#[derive(Default)]\npub struct ReloadState {\n    pub(super) loading: bool,\n    pub(super) requested: bool,\n    watches: Arc<Mutex<Vec<GitWatch>>>,\n    watch_started: bool,\n    check: Check,\n    /// Each repo's edit mark from the load being installed, in repo order.\n    pub(crate) edit_marks: Vec<Option<u64>>,\n    pub(crate) hunk_hashes: BTreeMap<(usize, usize), String>,\n    gate: Gate,\n    pub banner: Option<Stale>,\n    pub toast: Option<(String, Instant)>,\n    pub counts: Option<ReloadCounts>,\n    pub(crate) pending_place: Option<Captured>,\n    pub(crate) saved_place: Option<(String, Option<u32>, Side, i64)>,\n    /// The file, line and side the place last scheduled a save for.\n    pub(crate) touched_place: Option<(String, Option<u32>, Side)>,\n    /// The place moved by a scroll alone since then, unsaved.\n    pub(crate) place_unsaved: bool,\n    installs: u32,\n    /// Each thread's anchor state and `addressed?` as of the last install.\n    anchors: BTreeMap<String, (AnchorState, bool)>,\n    /// Per file, the hunks whose text changed since the file was viewed.\n    pub changed: BTreeMap<usize, Vec<usize>>,\n}"
     ],
     [
      "Check",
-     434,
-     "/// What a repo's watches read and write.\n#[derive(Clone)]\npub(crate) struct Check {\n    watched: Arc<Mutex<Vec<Watched>>>,\n    found: Arc<Mutex<Option<Option<Stale>>>>,\n    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,\n    edited: Arc<Mutex<HashSet<PathBuf>>>,\n}"
+     414,
+     "/// What a repo's watches read and write.\n#[derive(Clone, Default)]\npub(crate) struct Check(Arc<Mutex<Reports>>);"
+    ],
+    [
+     "Reports",
+     417,
+     "#[derive(Default)]\nstruct Reports {\n    targets: Arc<[Watched]>,\n    checked: HashMap<PathBuf, Option<Stale>>,\n    edited: HashSet<PathBuf>,\n    found: Option<Option<Stale>>,\n}"
     ]
    ],
    "app/remote.rs": [],
@@ -3062,6 +3115,13 @@ const catalog = {
      "#[derive(Clone, Debug)]\npub struct Rest {\n    pub active: Duration,\n    /// The frame clock in seconds, which every weather animation is drawn from.\n    pub clock: f32,\n    /// The clock the weather was last moved at.\n    pub drawn: f32,\n    /// The weather's bound values, moved each frame without a rebuild.\n    pub(crate) motion: crate::view::WeatherMotion,\n    /// The count to put back when a preview's rain ends.\n    pub preview: Option<Duration>,\n    pub checked: Option<Instant>,\n    pub weather: Weather,\n    /// The OS asks for reduced motion, as the last view saw it: the weather holds still.\n    pub calm: Cell<bool>,\n}"
     ]
    ],
+   "app/retention.rs": [
+    [
+     "Cache",
+     28,
+     "pub(super) struct Cache {\n    files: usize,\n    bytes: u64,\n    max_entry: u64,\n    age: Duration,\n    owns: fn(&str) -> bool,\n    writes: Mutex<usize>,\n}"
+    ]
+   ],
    "app/review.rs": [
     [
      "Lens",
@@ -3071,16 +3131,16 @@ const catalog = {
     [
      "ReviewState",
      23,
-     "#[derive(Default)]\npub struct ReviewState {\n    pub verdict: Option<Verdict>,\n    pub summary: TextEdit,\n    /// Each repo's loaded target when the dialog opened.\n    opened: Vec<(String, String)>,\n    /// Why the last Submit was refused.\n    pub refused: Option<String>,\n    pub lens: Option<Lens>,\n    /// The round whose lens git is still working out.\n    lens_pending: Option<u32>,\n}"
+     "#[derive(Default)]\npub struct ReviewState {\n    pub verdict: Option<Verdict>,\n    pub summary: TextEdit,\n    /// Each repo's loaded target when the dialog opened.\n    opened: Vec<(String, String)>,\n    generation: u32,\n    /// Why the last Submit was refused.\n    pub refused: Option<String>,\n    pub lens: Option<Lens>,\n    /// The round whose lens git is still working out.\n    lens_pending: Option<u32>,\n}"
     ],
     [
      "LensJob",
-     39,
+     40,
      "/// One repo's `line_maps` call, owned so it can run on another thread.\npub(crate) struct LensJob {\n    repo: usize,\n    dir: std::path::PathBuf,\n    resolved: rain_git::Resolved,\n    from: String,\n    paths: Vec<String>,\n}"
     ],
     [
      "Warning",
-     59,
+     60,
      "/// One line of the dialog's checklist.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Warning {\n    pub text: String,\n    /// Offers \"Go to first\": the first Must file not viewed.\n    pub go_to_must: bool,\n}"
     ]
    ],
@@ -3102,6 +3162,23 @@ const catalog = {
      "ShortcutsState",
      21,
      "pub struct ShortcutsState {\n    pub open: bool,\n    pub profile: Profile,\n    /// Command id to its keys, as the settings file keeps them.\n    pub overrides: BTreeMap<String, Vec<String>>,\n    /// The keymap the draft makes, rebuilt on each change.\n    pub draft: Keymap,\n    /// The profile's own keymap, rebuilt only when the profile changes.\n    defaults: Keymap,\n    /// Counts the draft's rebuilds, so rows and matches redo only after a change.\n    pub generation: u64,\n    /// The last search: its query, the draft's generation and what matched.\n    found: RefCell<Option<(String, u64, Vec<Command>)>>,\n    pub search: TextEdit,\n    /// The command the next key press is recorded for.\n    pub recording: Option<Command>,\n    pub conflict: Option<Conflict>,\n    /// The screen's own message line: a refused key, a conflict, what was saved.\n    pub note: String,\n}"
+    ]
+   ],
+   "app/tour/save.rs": [
+    [
+     "Snapshot",
+     10,
+     "struct Snapshot {\n    path: PathBuf,\n    saved: Saved,\n}"
+    ],
+    [
+     "Mailbox",
+     23,
+     "#[derive(Default)]\nstruct Mailbox {\n    latest: Option<Snapshot>,\n    notice: Option<String>,\n    failed: bool,\n}"
+    ],
+    [
+     "TourSaves",
+     44,
+     "#[derive(Default)]\npub(super) struct TourSaves {\n    state: Arc<Mutex<Mailbox>>,\n    tx: Option<SyncSender<()>>,\n    worker: Option<JoinHandle<()>>,\n}"
     ]
    ],
    "app/tour.rs": [
@@ -3143,12 +3220,7 @@ const catalog = {
     [
      "TourState",
      115,
-     "pub struct TourState {\n    pub stage: TourStage,\n    /// The step on screen, 0-based.\n    pub step: usize,\n    pub my_pass_first: bool,\n    pub understood: BTreeSet<usize>,\n    /// Steps whose findings were revealed under \"My pass first\".\n    pub revealed: BTreeSet<usize>,\n    /// One per step, in step order.\n    pub anchors: Vec<Option<Anchored>>,\n    /// Left with `Esc` mid-tour: `Enter` or `T` resumes.\n    pub resumable: bool,\n    /// The step an agent's highlight put up when the brief has no such step.\n    pub live: Option<TourView>,\n    /// Thread ids the reader leaves out while their step's findings are hidden.\n    pub hidden: BTreeSet<String>,\n    /// The spotlight should be put up (and the range scrolled to) at the next poll.\n    pending: Option<Scroll>,\n    /// The spot this tour last put up, to put it back after a rebuild and take it down on leave.\n    spot: Option<(usize, Spot)>,\n    /// The key list the anchors were checked against; a new allocation means a load installed.\n    load_mark: usize,\n    loaded: Option<PathBuf>,\n    saves: Arc<TourSaves>,\n}"
-    ],
-    [
-     "TourSaves",
-     143,
-     "/// Tour writes off the UI thread: the newest wins, and a failure waits for the next poll.\n#[derive(Default)]\nstruct TourSaves {\n    issued: AtomicU64,\n    written: Mutex<u64>,\n    error: Mutex<Option<String>>,\n}"
+     "pub struct TourState {\n    pub stage: TourStage,\n    /// The step on screen, 0-based.\n    pub step: usize,\n    pub my_pass_first: bool,\n    pub understood: BTreeSet<usize>,\n    /// Steps whose findings were revealed under \"My pass first\".\n    pub revealed: BTreeSet<usize>,\n    /// One per step, in step order.\n    pub anchors: Vec<Option<Anchored>>,\n    /// Left with `Esc` mid-tour: `Enter` or `T` resumes.\n    pub resumable: bool,\n    /// The step an agent's highlight put up when the brief has no such step.\n    pub live: Option<TourView>,\n    /// Thread ids the reader leaves out while their step's findings are hidden.\n    pub hidden: BTreeSet<String>,\n    /// The spotlight should be put up (and the range scrolled to) at the next poll.\n    pending: Option<Scroll>,\n    /// The spot this tour last put up, to put it back after a rebuild and take it down on leave.\n    spot: Option<(usize, Spot)>,\n    /// The key list the anchors were checked against; a new allocation means a load installed.\n    load_mark: usize,\n    loaded: Option<PathBuf>,\n    saves: TourSaves,\n}"
     ]
    ],
    "app/verify.rs": [
@@ -3159,11 +3231,53 @@ const catalog = {
     ]
    ],
    "app/vim.rs": [],
+   "app/wholefile/reader.rs": [
+    [
+     "Budget",
+     16,
+     "pub(super) struct Budget {\n    pub limit: usize,\n    pub used: AtomicUsize,\n}"
+    ],
+    [
+     "Reservation",
+     31,
+     "pub(super) struct Reservation {\n    budget: Arc<Budget>,\n    pub bytes: usize,\n}"
+    ],
+    [
+     "Input",
+     65,
+     "struct Input<'a> {\n    raw: Vec<u8>,\n    charge: &'a mut Reservation,\n    cancelled: &'a AtomicBool,\n}"
+    ],
+    [
+     "Job",
+     137,
+     "pub(super) struct Job {\n    pub file: usize,\n    pub cancel: Arc<AtomicBool>,\n    pub dir: PathBuf,\n    pub resolved: Resolved,\n    pub diff: Arc<FileDiff>,\n    pub budget: Arc<Budget>,\n}"
+    ],
+    [
+     "Texts",
+     146,
+     "pub(super) struct Texts {\n    pub prepared: PreparedTexts,\n    pub charge: Reservation,\n}"
+    ],
+    [
+     "Completion",
+     151,
+     "pub(super) struct Completion {\n    pub file: usize,\n    pub cancel: Arc<AtomicBool>,\n    pub result: Result<Texts, GitError>,\n}"
+    ],
+    [
+     "Readers",
+     199,
+     "pub(super) struct Readers {\n    pub jobs: SyncSender<Job>,\n    pub results: Receiver<Completion>,\n}"
+    ]
+   ],
    "app/wholefile.rs": [
     [
-     "Out",
-     36,
-     "/// What expand-all's readers share: where the texts go, how many are read, and the batch filling.\nstruct Out {\n    sender: std::sync::mpsc::Sender<Msg>,\n    read: usize,\n    batch: Vec<Msg>,\n    size: usize,\n}"
+     "Series",
+     30,
+     "struct Series {\n    total: usize,\n    pending: BTreeSet<usize>,\n    skipped: String,\n    failed: usize,\n    limited: usize,\n}"
+    ],
+    [
+     "WholeFiles",
+     39,
+     "#[derive(Default)]\npub(crate) struct WholeFiles {\n    budget: Arc<Budget>,\n    installed: HashMap<usize, Reservation>,\n    waiting: VecDeque<usize>,\n    tickets: HashMap<usize, Arc<AtomicBool>>,\n    readers: Option<Readers>,\n    incoming: usize,\n    ready: VecDeque<Completion>,\n    series: Option<Series>,\n}"
     ]
    ],
    "design/geometry.rs": [
@@ -3256,23 +3370,28 @@ const catalog = {
    ],
    "load.rs": [
     [
-     "Data",
+     "Publication",
      18,
-     "pub struct Data {\n    pub repos: Vec<RepoInfo>,\n    /// In reading order.\n    pub files: Vec<FileDiff>,\n    /// `<repoId>/<path>` per file.\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    /// Hashes of large hunks by file in reading order and hunk index.\n    pub hunk_hashes: BTreeMap<(usize, usize), String>,\n    pub resolved: Vec<Option<Resolved>>,\n    /// Per repo, the mark of a working-tree or index diff, taken before the diff was read.\n    pub edit_marks: Vec<Option<u64>>,\n    pub overview: Option<Loaded>,\n    /// Validation issues or load errors of the overview, for the banner.\n    pub overview_issues: Vec<String>,\n    /// Every file's tag: the overview's when there is one, else the triage group's.\n    pub tags: BTreeMap<String, FileTag>,\n    /// Groups, reasons and facts; `triage.items` is in the same order as `keys`.\n    pub triage: Triage,\n    /// Blocks that moved within the diff, by the files' order here.\n    pub moves: rain_core::moves::Moves,\n    pub timings: Timings,\n}"
+     "pub(crate) struct Publication {\n    pub(crate) repos: Vec<rain_core::SessionRepo>,\n    files: Vec<rain_core::RepoFiles>,\n    triage: serde_json::Value,\n    overview_version: Option<u64>,\n    anchors: Option<(u64, Vec<rain_core::Thread>, Vec<rain_core::Thread>)>,\n    notes: Option<(u64, Vec<rain_core::Note>)>,\n    imports: Vec<Vec<rain_core::CommentImport>>,\n}"
+    ],
+    [
+     "Data",
+     65,
+     "pub struct Data {\n    pub(crate) publication: Publication,\n    pub repos: Vec<RepoInfo>,\n    /// In reading order.\n    pub files: Vec<FileDiff>,\n    /// `<repoId>/<path>` per file.\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    /// Hashes of large hunks by file in reading order and hunk index.\n    pub hunk_hashes: BTreeMap<(usize, usize), String>,\n    pub resolved: Vec<Option<Resolved>>,\n    /// Per repo, the mark of a working-tree or index diff, taken before the diff was read.\n    pub edit_marks: Vec<Option<u64>>,\n    pub overview: Option<Loaded>,\n    /// Validation issues or load errors of the overview, for the banner.\n    pub overview_issues: Vec<String>,\n    /// Every file's tag: the overview's when there is one, else the triage group's.\n    pub tags: BTreeMap<String, FileTag>,\n    /// Groups, reasons and facts; `triage.items` is in the same order as `keys`.\n    pub triage: Triage,\n    /// Blocks that moved within the diff, by the files' order here.\n    pub moves: rain_core::moves::Moves,\n    pub timings: Timings,\n}"
     ],
     [
      "Timings",
-     43,
+     91,
      "#[derive(Clone, Copy, Debug, Default)]\npub struct Timings {\n    pub diff_ms: f64,\n    pub overview_ms: f64,\n    pub total_ms: f64,\n}"
     ],
     [
      "Msg",
-     49,
-     "pub enum Msg {\n    Progress(String),\n    Done(Box<Result<Data, String>>),\n    Warm,\n    /// A file's whole texts, by file key, for expanding its unchanged ranges.\n    Texts {\n        key: String,\n        old: Option<Arc<str>>,\n        new: Option<Arc<str>>,\n    },\n    /// Several [`Msg::Texts`] to install together, so the rows are laid out once for them all.\n    Batch(Vec<Msg>),\n    /// Git's answer for the since-round lens, for the install it was asked under.\n    Lens {\n        round: u32,\n        installs: u32,\n        announce: bool,\n        maps: crate::app::LineMaps,\n    },\n}"
+     97,
+     "pub enum Msg {\n    Progress(String),\n    Done(Box<Result<Data, String>>),\n    Warm,\n    /// Git's answer for the since-round lens, for the install it was asked under.\n    Lens {\n        round: u32,\n        installs: u32,\n        announce: bool,\n        maps: crate::app::LineMaps,\n    },\n}"
     ],
     [
      "GitRepo",
-     193,
+     208,
      "struct GitRepo {\n    info: RepoInfo,\n    resolved: Resolved,\n    edit_mark: Option<u64>,\n    files: Vec<FileDiff>,\n    similarity: Vec<Option<u8>>,\n    formatting_only: Vec<String>,\n}"
     ]
    ],

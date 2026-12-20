@@ -246,12 +246,17 @@ fn tour_progress_is_saved_whole_and_a_failed_save_says_so() {
     let mut rt = runtime(with_brief(app(story(), true)));
     begin(&mut rt);
     press(&mut rt, key("n"), Mods::default());
-    let path = rt.state.session_path.clone().unwrap().with_extension("tour.json");
+    let session = rt.state.session_path.clone().unwrap();
+    let other = session.with_extension("tour.json");
+    let path = session.parent().unwrap().join("tours").join(session.file_name().unwrap());
+    let sentinel = br#"{"id":"t.tour","version":37}"#;
+    std::fs::write(&other, sentinel).unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(saved["step"], 1);
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir_all(&path).unwrap();
     press(&mut rt, key("n"), Mods::default());
+    assert_eq!(std::fs::read(other).unwrap(), sentinel);
     assert!(rt.state.status.starts_with("Tour progress not saved"), "{}", rt.state.status);
 }
 
@@ -651,4 +656,19 @@ fn the_tour_scenes_draw_in_both_themes_at_both_sizes() {
             }
         }
     }
+}
+
+#[test]
+fn legacy_tour_progress_is_never_opened_as_an_empty_session() {
+    let dir = temp_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = rain_comments::SessionFile::path_in(&dir, "t.tour");
+    let progress = br#"{"stage":"step","step":2,"anchors":[]}"#;
+    std::fs::write(&file, progress).unwrap();
+    assert_eq!(rain_comments::SessionFile::legacy_tour(&file).unwrap(), progress);
+    assert!(rain_comments::SessionFile::load(&file).is_err());
+    assert!(App::last_session(&dir).is_none());
+    std::fs::write(&file, br#"{"id":"t.tour"}"#).unwrap();
+    assert_eq!(App::last_session(&dir).unwrap().0, "t.tour");
+    assert!(rain_comments::SessionFile::legacy_tour(&file).is_none());
 }

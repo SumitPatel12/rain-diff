@@ -18,7 +18,7 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
             let s = ctx.shared.lock();
             ctx.shared.with_diff_files(|diff| value(200, &overview_state(&s, diff)))
         }
-        (Method::Put, "/api/overview") => put_overview(ctx, r.body),
+        (Method::Put, "/api/overview") => put_overview(ctx, r),
         _ => return None,
     })
 }
@@ -124,7 +124,8 @@ pub fn set_overview(s: &mut Session, doc: OverviewDocument, self_repo: Option<St
     s.version += 1;
 }
 
-fn put_overview(ctx: &Ctx, body: &str) -> Reply {
+fn put_overview(ctx: &Ctx, req: &Req) -> Reply {
+    let body = req.body;
     let body: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let request = match &body {
         Value::Object(o) if !o.contains_key("format") => body.clone(),
@@ -158,28 +159,25 @@ fn put_overview(ctx: &Ctx, body: &str) -> Reply {
         }
         Some(_) => return issues_reply("Unknown repo", &[issue("UNKNOWN_REPO", "self", "self must be a repo id".into())]),
     };
-    let mut s = ctx.shared.lock();
-    set_overview(&mut s, doc, self_repo, links);
-    rain_comments::ops::reanchor_targets(&mut s);
-    let mut warnings = loaded.warnings;
-    warnings.extend(super::notes::intent_warnings(ctx, &s, rain_core::Note::is_overview));
-    let saved = ctx.save(&s);
-    let version = s.overview_version;
-    let reply = value(
-        200,
-        &json!({ "success": true, "version": version, "selfRepo": s.self_repo, "warnings": warnings }),
-    );
-    drop(s);
-    ctx.write(saved);
-    push(
-        ctx,
-        rain_core::EventKind::Overview,
-        None,
-        None,
-        json!({ "overviewVersion": version }),
-    );
-    ctx.shared.notify();
-    reply
+    ctx.change(req, |s| {
+        set_overview(s, doc, self_repo, links);
+        rain_comments::ops::reanchor_targets(s);
+        let mut warnings = loaded.warnings;
+        warnings.extend(super::notes::intent_warnings(ctx, s, rain_core::Note::is_overview));
+        let version = s.overview_version;
+        let reply = value(
+            200,
+            &json!({ "success": true, "version": version, "selfRepo": s.self_repo, "warnings": warnings }),
+        );
+        push(
+            ctx,
+            rain_core::EventKind::Overview,
+            None,
+            None,
+            json!({ "overviewVersion": version }),
+        );
+        reply
+    })
 }
 
 #[cfg(test)]

@@ -106,15 +106,11 @@ impl ReloadCounts {
 
 #[derive(Default)]
 pub struct ReloadState {
+    pub(super) loading: bool,
+    pub(super) requested: bool,
     watches: Arc<Mutex<Vec<GitWatch>>>,
     watch_started: bool,
-    watched: Arc<Mutex<Vec<Watched>>>,
-    /// A finished check: `Some(None)` = up to date again.
-    found: Arc<Mutex<Option<Option<Stale>>>>,
-    /// Each repo's last check since the last install, by folder: a watch checks its own repo.
-    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,
-    /// The repos whose diff no longer matches the mark taken when it loaded.
-    edited: Arc<Mutex<HashSet<PathBuf>>>,
+    check: Check,
     /// Each repo's edit mark from the load being installed, in repo order.
     pub(crate) edit_marks: Vec<Option<u64>>,
     pub(crate) hunk_hashes: BTreeMap<(usize, usize), String>,
@@ -152,8 +148,9 @@ impl App {
     /// Reloads on the loader thread while the reader stays up; [`App::install`] keeps the place.
     pub(crate) fn reload_in_place(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
         let (tx, rx) = channel();
+        self.reloader.loading = true;
         self.rx = Some(rx);
-        self.texts_tx = Some(tx.clone());
+        self.loader_tx = Some(tx.clone());
         load::spawn(self.launch.clone(), self.shared.clone(), tx, wake);
     }
 
@@ -300,11 +297,7 @@ impl App {
             self.reloader.gate.spawn(p, move |dir| check.edits(dir), move || wake());
         }
         let watches = self.reloader.watches.clone();
-        let dirs: Vec<PathBuf> = check
-            .watched
-            .lock()
-            .map(|w| w.iter().map(|r| r.dir.clone()).collect())
-            .unwrap_or_default();
+        let dirs: Vec<PathBuf> = check.targets().iter().map(|r| r.dir.clone()).collect();
         let _ = std::thread::Builder::new().name("rain-watch-start".into()).spawn(move || {
             for dir in dirs {
                 if let Some(w) = watch_repo(&dir, check.clone(), wake.clone())
@@ -317,21 +310,16 @@ impl App {
     }
 
     pub(crate) fn check(&self) -> Check {
-        Check {
-            watched: self.reloader.watched.clone(),
-            found: self.reloader.found.clone(),
-            checked: self.reloader.checked.clone(),
-            edited: self.reloader.edited.clone(),
-        }
+        self.reloader.check.clone()
     }
 
     /// One poller per repo whose diff reads the working tree or the index; none for commits.
     pub(crate) fn edit_pollers(&self, now: Instant) -> Vec<Poller> {
-        let watched = self.reloader.watched.lock().map(|w| w.clone()).unwrap_or_default();
+        let watched = self.reloader.check.targets();
         let mut dirs: Vec<PathBuf> = Vec::new();
-        for r in watched.into_iter().filter(|r| r.edits.is_some()) {
+        for r in watched.iter().filter(|r| r.edits.is_some()) {
             if !dirs.contains(&r.dir) {
-                dirs.push(r.dir);
+                dirs.push(r.dir.clone());
             }
         }
         dirs.into_iter().map(|d| Poller::new(d, now)).collect()
@@ -375,15 +363,7 @@ impl App {
                 })
             })
             .collect();
-        if let Ok(mut w) = self.reloader.watched.lock() {
-            *w = list;
-        }
-        if let Ok(mut c) = self.reloader.checked.lock() {
-            c.clear();
-        }
-        if let Ok(mut e) = self.reloader.edited.lock() {
-            e.clear();
-        }
+        self.reloader.check.install(list);
     }
 
     pub fn head_watch_count(&self) -> usize {
@@ -401,7 +381,7 @@ impl App {
             self.keep_map(|s| s.restore_place(&c, tx));
             changed = true;
         }
-        let found = self.reloader.found.lock().ok().and_then(|mut f| f.take());
+        let found = self.reloader.check.0.lock().ok().and_then(|mut state| state.found.take());
         if let Some(stale) = found
             && stale != self.reloader.banner
         {
@@ -430,18 +410,31 @@ impl App {
 }
 
 /// What a repo's watches read and write.
-#[derive(Clone)]
-pub(crate) struct Check {
-    watched: Arc<Mutex<Vec<Watched>>>,
-    found: Arc<Mutex<Option<Option<Stale>>>>,
-    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,
-    edited: Arc<Mutex<HashSet<PathBuf>>>,
+#[derive(Clone, Default)]
+pub(crate) struct Check(Arc<Mutex<Reports>>);
+
+#[derive(Default)]
+struct Reports {
+    targets: Arc<[Watched]>,
+    checked: HashMap<PathBuf, Option<Stale>>,
+    edited: HashSet<PathBuf>,
+    found: Option<Option<Stale>>,
 }
 
 impl Check {
-    /// Compares `dir`'s targets with what was loaded, then reports.
+    fn install(&self, list: Vec<Watched>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Reports {
+            targets: list.into(),
+            ..Default::default()
+        };
+    }
+
+    fn targets(&self) -> Arc<[Watched]> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).targets.clone()
+    }
+
     fn run(&self, dir: &Path) {
-        let list = self.watched.lock().map(|w| w.clone()).unwrap_or_default();
+        let list = self.targets();
         let mine = list.iter().filter(|r| r.dir == dir).find_map(|r| {
             let m = rain_git::target_moved(&r.dir, &r.target, &r.loaded, &r.head).ok()??;
             Some(Stale::Commits {
@@ -451,58 +444,43 @@ impl Check {
                 sha: m.to,
             })
         });
-        if let Ok(mut checked) = self.checked.lock() {
-            checked.insert(dir.to_owned(), mine);
-        }
-        self.report(&list);
+        self.report(&list, |state| {
+            state.checked.insert(dir.to_owned(), mine);
+            true
+        });
     }
 
-    /// Compares `dir`'s diff with the mark taken when it loaded; true when that turned the
-    /// repo edited, or back to as loaded, and so was reported.
     pub(crate) fn edits(&self, dir: &Path) -> bool {
-        let spec = |list: &[Watched]| list.iter().filter(|r| r.dir == dir).find_map(|r| r.edits.clone());
-        let Some(spec) = self.watched.lock().ok().and_then(|w| spec(&w)) else {
+        let list = self.targets();
+        let Some(spec) = list.iter().filter(|r| r.dir == dir).find_map(|r| r.edits.as_ref()) else {
             return false;
         };
         let Ok(Some(now)) = rain_git::edit_mark(dir, &spec.resolved, spec.untracked) else {
             return false;
         };
-        let list = self.watched.lock().map(|w| w.clone()).unwrap_or_default();
-        // A reload that finished meanwhile took a newer mark; this one compares with nothing.
-        if list.iter().filter(|r| r.dir == dir).find_map(|r| r.edits.as_ref()).map(|e| e.mark) != Some(spec.mark) {
-            return false;
-        }
-        let Ok(mut edited) = self.edited.lock() else { return false };
-        let changed = if now == spec.mark {
-            edited.remove(dir)
-        } else {
-            edited.insert(dir.to_owned())
-        };
-        drop(edited);
-        if changed {
-            self.report(&list);
-        }
-        changed
+        self.report(&list, |state| {
+            if now == spec.mark {
+                state.edited.remove(dir)
+            } else {
+                state.edited.insert(dir.to_owned())
+            }
+        })
     }
 
-    /// Reports the first repo with new commits in every repo's last check, else the first with
-    /// edits, in the watched order.
-    fn report(&self, list: &[Watched]) {
-        let commits = self
-            .checked
-            .lock()
-            .ok()
-            .and_then(|c| list.iter().find_map(|r| c.get(&r.dir).cloned().flatten()));
-        let stale = commits.or_else(|| {
-            let edited = self.edited.lock().ok()?;
-            let r = list.iter().find(|r| edited.contains(&r.dir))?;
+    // Each install owns a fresh allocation, even when the same paths and marks reappear.
+    fn report(&self, list: &Arc<[Watched]>, update: impl FnOnce(&mut Reports) -> bool) -> bool {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !Arc::ptr_eq(list, &state.targets) || !update(&mut state) {
+            return false;
+        }
+        let commits = list.iter().find_map(|r| state.checked.get(&r.dir).cloned().flatten());
+        state.found = Some(commits.or_else(|| {
+            let r = list.iter().find(|r| state.edited.contains(&r.dir))?;
             Some(Stale::Edits {
                 repo: (list.len() > 1).then(|| r.id.clone()),
             })
-        });
-        if let Ok(mut f) = self.found.lock() {
-            *f = Some(stale);
-        }
+        }));
+        true
     }
 }
 
@@ -569,28 +547,37 @@ mod tests {
     }
 
     #[test]
+    fn an_identical_reload_discards_queued_and_late_reports() {
+        let check = Check::default();
+        check.install(vec![watched("a", "dir")]);
+        let previous = check.targets();
+        assert!(check.report(&previous, |s| s.edited.insert("dir".into())));
+        check.install(previous.to_vec());
+        assert!(!check.report(&previous, |_| panic!("obsolete result modified the cache")));
+        assert_eq!(check.0.lock().unwrap().found, None);
+        assert!(check.report(&check.targets(), |_| true));
+        assert_eq!(check.0.lock().unwrap().found, Some(None));
+    }
+
+    #[test]
     fn a_repos_check_keeps_the_others_last_results() {
         let missing = std::env::temp_dir().join("rain-no-such-repo");
         let a = missing.join("a").to_string_lossy().into_owned();
         let b = missing.join("b").to_string_lossy().into_owned();
-        let check = Check {
-            watched: Arc::new(Mutex::new(vec![watched("a", &a), watched("b", &b)])),
-            found: Arc::default(),
-            checked: Arc::default(),
-            edited: Arc::default(),
-        };
+        let check = Check::default();
+        check.install(vec![watched("a", &a), watched("b", &b)]);
         let stale_b = Stale::Commits {
             repo: "b".into(),
             branch: "main".into(),
             commits: Some(2),
             sha: "f".repeat(40),
         };
-        check.checked.lock().unwrap().insert(PathBuf::from(&b), Some(stale_b.clone()));
+        check.0.lock().unwrap().checked.insert(PathBuf::from(&b), Some(stale_b.clone()));
         check.run(Path::new(&a));
-        assert_eq!(*check.found.lock().unwrap(), Some(Some(stale_b)), "a's check doesn't re-run b's");
-        assert_eq!(check.checked.lock().unwrap().get(&PathBuf::from(&a)), Some(&None));
-        check.checked.lock().unwrap().clear();
+        assert_eq!(check.0.lock().unwrap().found, Some(Some(stale_b)), "a's check doesn't re-run b's");
+        assert_eq!(check.0.lock().unwrap().checked.get(&PathBuf::from(&a)), Some(&None));
+        check.0.lock().unwrap().checked.clear();
         check.run(Path::new(&a));
-        assert_eq!(*check.found.lock().unwrap(), Some(None));
+        assert_eq!(check.0.lock().unwrap().found, Some(None));
     }
 }

@@ -22,6 +22,8 @@ reason in the commit message.
 
 ## Budgets
 
+For whole-file expansion, see the [16 ms release probe and measurements](architecture/resource-budgets.md#release-frame-profiling).
+
 Clock budgets are for a release build on the development machine, in a 1600x1000 window. Sizes:
 **sample** is the small review in `crates/rain-app/fixtures/story.patch`; **L** is 300 files and
 60,000 diff lines; **XL** is 302 files and 1.36 million diff lines (`cargo xtask fixtures --tier l`
@@ -48,6 +50,9 @@ or `xl`). In "Last measured", **before** is the build before this batch of perfo
 | Memory: the diff's own state | Counts: 200,000 diff lines. Whole: XL | 60 MB beyond the files on XL | 44 bytes a diff line; a line record 24 bytes; a row 16 bytes | `rain-diffview::the_state_of_a_large_diff_stays_within_its_bytes_per_line`, `rain-core::line_rec_is_at_most_24_bytes`, `rain-diffview::a_row_is_sixteen_bytes`. The 60 MB by hand: `xl_state_and_scroll` asserts it | Debug, this batch: 20.1 bytes a diff line. Release, before: 26.6 MB on XL. Release, this batch: 26.6 MB on XL |
 | Memory: the whole process | L and XL, opened and then scrolled | Tracked and reported, not enforced | | By hand | Release, before, peak working set: L 216 MB opened and 250 MB scrolled; XL 311 MB and 346 MB (no window); 269 MB for L and 364 MB for XL in a real window. Live heap of the diff view after XL's first frame, release: 312 MB before, 185 MB this batch. Release, this batch, peak working set: L 209 MB opened and 241 MB scrolled; XL 304 MB and 338 MB (no window); 251 MB for L and 346 MB for XL in a real window |
 | Key to screen | A real window | Tracked and reported, not enforced | | By hand | Not measured yet |
+
+[Resource limits for long reviews](architecture/resource-budgets.md) describes the
+current whole-file, loader and disk budgets and how to reproduce their tests.
 
 ## Space on XL
 

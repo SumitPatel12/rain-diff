@@ -218,8 +218,8 @@ impl App {
         None
     }
 
-    /// Keeps the facts and groups of a load, and installs the check `GET /api/brief` reports.
-    pub(crate) fn install_brief_facts(&mut self, t: &Triage) {
+    /// Prepare the line index before taking the session lock.
+    pub(crate) fn prepare_brief_check(&mut self, t: &Triage, repos: &[rain_core::SessionRepo]) -> rain_core::session::BriefCheck {
         self.brief.facts = t.facts.clone();
         self.brief.groups = t.groups.clone();
         self.brief.noise = t
@@ -233,8 +233,8 @@ impl App {
         self.brief.check.replace(None);
         let keys = Arc::new(self.keys.clone());
         let noise = Arc::new(self.brief.noise.clone());
-        let targets: Arc<Vec<(String, String)>> = Arc::new(self.brief_targets());
-        self.shared.set_brief_check(Box::new(move |doc| {
+        let targets: Vec<_> = repos.iter().map(|r| (r.id.clone(), r.target.clone())).collect();
+        Box::new(move |doc| {
             let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
             let c = rain_overview::brief::check(
                 doc,
@@ -246,7 +246,7 @@ impl App {
                 },
             );
             serde_json::to_value(c).unwrap_or_default()
-        }));
+        })
     }
 
     fn shown_lines(&self) -> Shown {

@@ -30,10 +30,10 @@ fn author(body: &str) -> Option<String> {
 }
 
 fn health(ctx: &Ctx) -> Reply {
-    let diff_loaded = ctx.shared.has_diff_files();
     let agent = presence::view(ctx);
     let asks = ctx.shared.asks();
     let s = ctx.shared.lock();
+    let diff_loaded = ctx.shared.has_diff_files();
     let target_sha: Vec<Value> = s
         .repos
         .iter()

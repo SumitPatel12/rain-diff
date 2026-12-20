@@ -21,13 +21,14 @@ pub(crate) fn route(ctx: &Ctx, r: &Req) -> Option<Reply> {
             });
             json_reply(200, rain_comments::notes_json_string(&ctx.shared.lock(), repo, file.as_deref()))
         }
-        (Method::Post, "/api/notes") => post_notes(ctx, repo, r.flag("replace"), r.body),
-        (Method::Delete, p) if p.starts_with("/api/notes/") => delete_note(ctx, &percent_decode(&p["/api/notes/".len()..])),
+        (Method::Post, "/api/notes") => post_notes(ctx, r, repo, r.flag("replace")),
+        (Method::Delete, p) if p.starts_with("/api/notes/") => delete_note(ctx, r, &percent_decode(&p["/api/notes/".len()..])),
         _ => return None,
     })
 }
 
-fn post_notes(ctx: &Ctx, repo: Option<&str>, replace: bool, body: &str) -> Reply {
+fn post_notes(ctx: &Ctx, req: &Req, repo: Option<&str>, replace: bool) -> Reply {
+    let body = req.body;
     let parsed = serde_json::from_str::<Value>(body)
         .map_err(|_| "Invalid note JSON".to_owned())
         .and_then(notes::from_value);
@@ -36,59 +37,55 @@ fn post_notes(ctx: &Ctx, repo: Option<&str>, replace: bool, body: &str) -> Reply
         Err(e) => return error(400, &e),
     };
     let author = incoming.first().and_then(|n| n.author.clone());
-    let mut s = ctx.shared.lock();
-    let r = add_notes(&mut s, incoming, repo.unwrap_or(""), replace);
-    let mut saved = None;
-    if r.changed {
-        if ctx.shared.has_excerpt_source() {
-            rain_comments::snapshot_notes(&mut s, &|r, p, a| ctx.shared.excerpt(r, p, a));
+    ctx.change(req, |s| {
+        let r = add_notes(s, incoming, repo.unwrap_or(""), replace);
+        if r.changed {
+            if ctx.shared.has_excerpt_source() {
+                rain_comments::snapshot_notes(s, &|r, p, a| ctx.shared.excerpt(r, p, a));
+            }
+            rain_comments::ops::reanchor_targets(s);
         }
-        rain_comments::ops::reanchor_targets(&mut s);
-        saved = ctx.save(&s);
-    }
-    let published: std::collections::HashSet<_> = r.ids.iter().collect();
-    let warnings = intent_warnings(ctx, &s, |n| published.contains(&n.id));
-    let version = s.notes_version;
-    drop(s);
-    ctx.write(saved);
-    if r.changed {
-        push(
-            ctx,
-            rain_core::EventKind::Notes,
-            author,
-            None,
-            json!({ "ids": r.ids, "notesVersion": version }),
-        );
-        ctx.shared.notify();
-    }
-    value(
-        200,
-        &json!({ "success": true, "changed": r.changed, "count": r.count, "ids": r.ids, "notesVersion": version, "warnings": warnings }),
-    )
+        let published: std::collections::HashSet<_> = r.ids.iter().collect();
+        let warnings = intent_warnings(ctx, s, |n| published.contains(&n.id));
+        let version = s.notes_version;
+        if r.changed {
+            push(
+                ctx,
+                rain_core::EventKind::Notes,
+                author,
+                None,
+                json!({ "ids": r.ids, "notesVersion": version }),
+            );
+        }
+        value(
+            200,
+            &json!({
+                "success": true, "changed": r.changed, "count": r.count,
+                "ids": r.ids, "notesVersion": version, "warnings": warnings
+            }),
+        )
+    })
 }
 
-fn delete_note(ctx: &Ctx, id: &str) -> Reply {
+fn delete_note(ctx: &Ctx, req: &Req, id: &str) -> Reply {
     if id.starts_with(OVERVIEW_NOTE_PREFIX) {
         return error(409, &format!("Note {id} comes from the overview; push a new overview to change it"));
     }
-    let mut s = ctx.shared.lock();
-    if !remove_note(&mut s, id) {
-        return error(404, &format!("Note not found: {id}"));
-    }
-    rain_comments::ops::reanchor_targets(&mut s);
-    let saved = ctx.save(&s);
-    let version = s.notes_version;
-    drop(s);
-    ctx.write(saved);
-    push(
-        ctx,
-        rain_core::EventKind::Notes,
-        None,
-        None,
-        json!({ "removed": id, "notesVersion": version }),
-    );
-    ctx.shared.notify();
-    value(200, &json!({ "success": true, "id": id, "notesVersion": version }))
+    ctx.change(req, |s| {
+        if !remove_note(s, id) {
+            return error(404, &format!("Note not found: {id}"));
+        }
+        rain_comments::ops::reanchor_targets(s);
+        let version = s.notes_version;
+        push(
+            ctx,
+            rain_core::EventKind::Notes,
+            None,
+            None,
+            json!({ "removed": id, "notesVersion": version }),
+        );
+        value(200, &json!({ "success": true, "id": id, "notesVersion": version }))
+    })
 }
 
 /// Advise on published line notes at write time, off the UI thread.
