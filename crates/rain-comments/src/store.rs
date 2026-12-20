@@ -114,6 +114,7 @@ impl SessionFile {
         dir.join(format!("{}.json", sanitize(session_id)))
     }
 
+    /// Read a legacy `.tour.json` progress file only if its contents distinguish it from a session.
     pub fn legacy_tour(path: &Path) -> Option<Vec<u8>> {
         let bytes = std::fs::read(path).ok()?;
         tour_sidecar(path, &bytes).then_some(bytes)
@@ -154,8 +155,7 @@ impl SessionFile {
         }
     }
 
-    /// Moves an unreadable session file out of the way as `<id>.json.corrupt` (with a timestamp
-    /// when that name is taken) and returns where it went.
+    /// Return the path of the preserved `.corrupt` copy and restore the last readable backup at `path`, if any.
     pub fn set_aside(path: &Path) -> io::Result<PathBuf> {
         let mut kept = path.with_extension("json.corrupt");
         if kept.exists() {
@@ -462,8 +462,7 @@ impl Autosave {
         self.schedule(Due::touch);
     }
 
-    /// A change that can ride along with the next save, or wait [`Autosave::LATER`] for its own:
-    /// moving through the code saves the place once every couple of seconds at most.
+    /// Save a reading position with the next edit or after [`Autosave::LATER`], whichever comes first.
     pub fn touch_later(&self) {
         self.schedule(Due::touch_later);
     }
@@ -485,10 +484,13 @@ impl Autosave {
         }
     }
 
+    /// Take the most recent unread save failure or recovery message for the window.
     pub fn take_notice(&self) -> Option<String> {
         self.notice.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
+    /// Wait for pending changes to reach disk, retrying a previous failure with the latest session.
+    /// Returns an error if the write fails or the worker has stopped.
     pub fn try_flush(&self) -> io::Result<()> {
         let unavailable = || io::Error::new(io::ErrorKind::BrokenPipe, "autosave worker stopped");
         let (done, wait) = mpsc::channel();

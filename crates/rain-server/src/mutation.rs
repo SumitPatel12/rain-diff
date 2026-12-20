@@ -47,6 +47,7 @@ impl Operation {
 }
 
 impl Ctx {
+    /// Apply a mutation or replay its receipt under the session lock. Persist the snapshot after unlocking.
     pub(crate) fn change(&self, req: &Req, apply: impl FnOnce(&mut Session) -> Reply) -> Reply {
         let mut s = self.shared.lock();
         let before = s.version;

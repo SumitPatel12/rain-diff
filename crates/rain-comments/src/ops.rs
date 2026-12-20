@@ -475,14 +475,14 @@ pub fn anchor_text(file: &FileDiff, anchor: &Anchor) -> Option<String> {
     }
 }
 
-/// Records the loaded commit a just-posted line thread's snapshot was taken against, so a later
-/// load can map its lines through git and name the sha it was last seen at.
+/// Find the thread by ID and record its snapshot commit for later line mapping.
 pub fn stamp_commit(s: &mut Session, id: &str) {
     if let Some(t) = s.threads.iter_mut().find(|t| t.id == id) {
         stamp_thread(&s.repos, t);
     }
 }
 
+/// For line snapshots missing a commit, use the base on the old side and the target on the new side.
 pub fn stamp_thread(repos: &[rain_core::SessionRepo], t: &mut Thread) {
     if t.commit.is_some() || t.code_snapshot.is_none() || t.file_path.starts_with('@') {
         return;

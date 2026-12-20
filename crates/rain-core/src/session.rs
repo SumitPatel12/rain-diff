@@ -167,11 +167,13 @@ pub struct SessionRepo {
     pub target: String,
 }
 
+/// Stores a successful request's fingerprint and JSON response so the same key can replay it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MutationReceipt {
     pub key: String,
     pub fingerprint: String,
     pub response: String,
+    /// A retry must finish saving this receipt. A receipt read from disk is already saved.
     #[serde(skip)]
     pub pending: bool,
 }
@@ -192,8 +194,7 @@ pub struct Session {
     pub overview_version: u64,
     /// Bumped on every change, so readers can tell what they last saw.
     pub version: u64,
-    /// Bumped only when threads change: the `version` of difit's comment routes, so a viewed mark
-    /// between a client's read and write doesn't turn its replace into a merge.
+    /// Comment routes use this version so marking a file viewed cannot make a thread edit stale.
     pub comments_version: u64,
     /// Agent notes; never part of comment readback.
     pub notes: Vec<Note>,
@@ -250,9 +251,7 @@ fn copy_each<T: Clone + PartialEq>(to: &mut Vec<T>, from: &[T]) -> bool {
 }
 
 impl Session {
-    /// Makes this session equal `from`, copying only the parts that differ, so a reader's copy
-    /// follows a change at the cost of that change. The overview is taken to change only with
-    /// `overview_version`.
+    /// Copy only changed fields. Update the overview when its presence or version changes.
     pub fn copy_from(&mut self, from: &Session) -> Copied {
         let Session {
             receipts,
@@ -430,9 +429,10 @@ struct EventRing {
     buf: VecDeque<Event>,
 }
 
-/// One read of the ring. The head includes events excluded by the filter.
+/// The matching events and unfiltered head from a single read of the event ring.
 pub struct EventBatch {
     pub head: u64,
+    /// The ring has already discarded an event after the requested sequence.
     pub gap: bool,
     pub events: Vec<Event>,
 }
@@ -495,7 +495,7 @@ impl Shared {
         }
     }
 
-    /// Queues a request for the UI thread and wakes it.
+    /// Return `false` at 64 queued requests, except for reload and close, which always succeed and coalesce.
     pub fn push_request(&self, r: UiRequest) -> bool {
         let mut queue = lock(&self.requests);
         if matches!(r, UiRequest::Reload | UiRequest::Close) {
@@ -511,6 +511,7 @@ impl Shared {
         true
     }
 
+    /// Drain reload and close requests in order, leaving navigation queued until loading finishes.
     pub fn take_controls(&self) -> Vec<UiRequest> {
         lock(&self.requests)
             .extract_if(.., |r| matches!(r, UiRequest::Reload | UiRequest::Close))
@@ -542,8 +543,7 @@ impl Shared {
         self.diff.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
-    /// Runs `f` on the published file lists without copying them. Never take the session lock
-    /// inside `f`: callers take that one first.
+    /// Borrow the published file lists. Acquire the session lock before this call if `f` needs it.
     pub fn with_diff_files<R>(&self, f: impl FnOnce(Option<&[RepoFiles]>) -> R) -> R {
         f(self.diff.lock().unwrap_or_else(|e| e.into_inner()).as_deref())
     }

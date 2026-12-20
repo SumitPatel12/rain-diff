@@ -108,8 +108,8 @@ pub fn start_with(shared: Arc<Shared>, opts: ServerOptions) -> io::Result<Server
     start_initialized(shared, opts, |_| Ok(()))
 }
 
-/// Run initialization with the session lock decision in hand, before serving the first request.
-/// The callback receives true when another window owns the file or locking failed.
+/// Initialize the session before serving requests, passing `true` for a read-only window.
+/// Another owner or a lock failure makes the window read-only. Initialization errors release any acquired lock.
 pub fn start_initialized(
     shared: Arc<Shared>,
     opts: ServerOptions,
