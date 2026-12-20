@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use rain_core::{FileDiff, FileStatus, Side};
+use rain_diffview::PreparedTexts;
 use rain_git::{GitError, Resolved};
 
 const MIB: usize = 1024 * 1024;
@@ -98,7 +99,7 @@ impl Write for Input<'_> {
 impl Input<'_> {
     fn decode(self) -> io::Result<Arc<str>> {
         let Self { raw, charge, .. } = self;
-        // LineIndex grows a Vec of u32 pairs in at most three views (full, filter and board).
+        // Keep the three-view allowance even though the views now share one index.
         let lines = memchr::memchr_iter(b'\n', &raw).count() + usize::from(!raw.is_empty() && !raw.ends_with(b"\n"));
         let indexes = if lines == 0 { 0 } else { 3 * 8 * lines.max(4).next_power_of_two() };
         let valid = std::str::from_utf8(&raw).ok();
@@ -143,8 +144,7 @@ pub(super) struct Job {
 }
 
 pub(super) struct Texts {
-    pub old: Option<Arc<str>>,
-    pub new: Option<Arc<str>>,
+    pub prepared: PreparedTexts,
     pub charge: Reservation,
 }
 
@@ -177,7 +177,13 @@ impl Job {
             .then(|| side(Side::Old, f.old_path.as_deref().unwrap_or(&f.path)))
             .transpose()?;
         let new = (f.status != FileStatus::Deleted).then(|| side(Side::New, &f.path)).transpose()?;
-        Ok(Texts { old, new, charge })
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(GitError::Io(io::ErrorKind::BrokenPipe.into()));
+        }
+        Ok(Texts {
+            prepared: PreparedTexts::new(old, new),
+            charge,
+        })
     }
 
     pub fn run(self) -> Completion {
@@ -319,8 +325,7 @@ mod tests {
                 file,
                 cancel: Arc::default(),
                 result: Ok(Texts {
-                    old: None,
-                    new: None,
+                    prepared: PreparedTexts::default(),
                     charge,
                 }),
             });

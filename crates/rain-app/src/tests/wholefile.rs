@@ -672,3 +672,5 @@ fn large_context_reads_split_one_completed_group_across_real_frames() {
     drop(rt);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+mod profile;

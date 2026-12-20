@@ -21,6 +21,8 @@ reason in the commit message.
 
 ## Budgets
 
+For whole-file expansion, see the [16 ms release probe and measurements](architecture/resource-budgets.md#release-frame-profiling).
+
 Clock budgets are for a release build on the development machine, in a 1600x1000 window. Sizes:
 **sample** is the small review in `crates/rain-app/fixtures/story.patch`; **L** is 300 files and
 60,000 diff lines; **XL** is 302 files and 1.36 million diff lines (`cargo xtask fixtures --tier l`

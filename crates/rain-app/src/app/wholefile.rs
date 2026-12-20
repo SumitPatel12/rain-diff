@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rain_core::{FileDiff, FileStatus};
-use rain_diffview::FileTexts;
+use rain_diffview::PreparedTexts;
 
 use rune::Tx;
 
@@ -125,7 +125,7 @@ impl App {
             return;
         }
         // Removing the texts also folds their rows. Clear the intent afterwards to avoid a second layout.
-        let dropped = self.whole.installed.keys().map(|&g| (g, None, None)).collect();
+        let dropped = self.whole.installed.keys().map(|&g| (g, PreparedTexts::default())).collect();
         self.set_texts_everywhere(dropped);
         self.diff.set_whole_where(false, |_| true);
         for v in self.subsets_mut() {
@@ -149,7 +149,7 @@ impl App {
         let Some(f) = self.diff.files().get(g).cloned() else { return };
         if self.is_whole(g) {
             if self.diff.expandable(g) {
-                self.set_texts_everywhere(vec![(g, None, None)]);
+                self.set_texts_everywhere(vec![(g, PreparedTexts::default())]);
             }
             self.set_whole_everywhere(g, false);
             self.whole.cancel(g);
@@ -326,6 +326,7 @@ impl App {
             self.dispatch_texts();
             return false;
         }
+        self.whole.ready.make_contiguous().sort_unstable_by_key(|item| item.file);
         let frame = self.whole.next_frame();
         let changed = self.apply_texts(frame);
         if changed && self.composer.as_ref().is_some_and(|c| self.diff.expandable(c.file)) {
@@ -365,7 +366,7 @@ impl App {
             match result.result {
                 Ok(t) => {
                     self.whole.installed.insert(g, t.charge);
-                    texts.push((g, t.old, t.new));
+                    texts.push((g, t.prepared));
                     self.status.clear();
                 }
                 Err(e) => {
@@ -456,23 +457,23 @@ impl App {
 
     /// Gives full-list files their texts in the main diff, and the subsets that show them the
     /// main diff's copies, so a file is copied at most once and each diff is laid out once.
-    pub(crate) fn set_texts_everywhere(&mut self, texts: Vec<FileTexts>) {
+    fn set_texts_everywhere(&mut self, texts: Vec<(usize, PreparedTexts)>) {
         if texts.is_empty() {
             return;
         }
         if self.subset().is_none() {
-            self.diff.set_texts_many(texts);
+            self.diff.set_prepared_texts_many(texts);
             return;
         }
-        let files: Vec<usize> = texts.iter().map(|t| t.0).collect();
-        self.diff.set_texts_many(texts);
-        let shared: HashMap<usize, Arc<FileDiff>> = files
-            .into_iter()
-            .filter_map(|g| Some((g, self.diff.files().get(g)?.clone())))
-            .collect();
-        for v in self.subsets_mut() {
-            let here = v.files.iter().enumerate().filter_map(|(l, g)| Some((l, shared.get(g)?.clone())));
-            v.diff.share_files(here);
+        let files: std::collections::HashSet<usize> = texts.iter().map(|t| t.0).collect();
+        self.diff.set_prepared_texts_many(texts);
+        for v in self.board.single.iter_mut().chain(self.filter.subset.iter_mut()) {
+            let here = v
+                .files
+                .iter()
+                .enumerate()
+                .filter_map(|(l, &g)| files.contains(&g).then_some((l, g)));
+            v.diff.share_texts_from(&self.diff, here);
         }
     }
 

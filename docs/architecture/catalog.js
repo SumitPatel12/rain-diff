@@ -1001,12 +1001,12 @@ const catalog = {
    "model.rs": [
     [
      "LineIndex",
-     58,
-     "/// Each line's byte range in a whole text, without its line break.\n#[derive(Debug, Default)]\npub(crate) struct LineIndex {\n    lines: Vec<(u32, u32)>,\n}"
+     59,
+     "/// Each line's byte range in a whole text, without its line break.\n#[derive(Debug, Default)]\npub(crate) struct LineIndex {\n    pub text: Arc<str>,\n    pub columns: u32,\n    lines: Vec<(u32, u32)>,\n}"
     ],
     [
      "Block",
-     92,
+     99,
      "/// A run of removed lines `d0..a0` followed by the added lines `a0..e` (indexes into\n/// [`FileDiff::lines`]); either run may be empty.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub(crate) struct Block {\n    pub(crate) d0: u32,\n    pub(crate) a0: u32,\n    pub(crate) e: u32,\n    /// Its lines pair by likeness (see [`crate::pairing`]), not in order.\n    pub(crate) by_text: bool,\n    /// Both runs are the same code laid out differently (see [`rain_core::formatting`]).\n    pub(crate) quiet: bool,\n}"
     ]
    ],
@@ -1159,7 +1159,7 @@ const catalog = {
     [
      "Row",
      267,
-     "/// One row of the virtual list. `i`, `del` and `add` index [`FileDiff::lines`].\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub(crate) enum Row {\n    /// A file's header.\n    File(u32),\n    /// A file with no lines to show: binary, or only renamed or re-moded.\n    Note(u32),\n    /// The unchanged range before hunk `gap` (the last one: after the last hunk), with its\n    /// expand buttons and the hunk's header.\n    Gap { f: u32, gap: u32 },\n    /// An unchanged line revealed from a range, by its old and new numbers.\n    Ctx { f: u32, old: u32, new: u32 },\n    /// One line. In split mode, one without a partner on the other side.\n    Line { f: u32, i: u32 },\n    /// Split mode: removed line `del` beside added line `add`.\n    Pair { f: u32, del: u32, add: u32 },\n}"
+     "/// One row of the virtual list. `i`, `del` and `add` index [`FileDiff::lines`].\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub(crate) enum Row {\n    /// A file's header.\n    File(u32),\n    /// A file with no lines to show: binary, or only renamed or re-moded.\n    Note(u32),\n    /// The unchanged range before hunk `gap` (the last one: after the last hunk), with its\n    /// expand buttons and the hunk's header.\n    Gap { f: u32, gap: u32 },\n    /// An unchanged line revealed from a range, by its old and new numbers.\n    Ctx { f: u32, old: u32, new: u32 },\n    /// One line. In split mode, one without a partner on the other side.\n    Line { f: u32, i: u32 },\n    /// Split mode: removed line `del` beside added line `add`.\n    Pair { f: u32, del: u32, add: u32 },\n}"
     ],
     [
      "Opened",
@@ -1189,26 +1189,36 @@ const catalog = {
     [
      "FileIdx",
      422,
-     "#[derive(Debug, Default)]\nstruct FileIdx {\n    side: [SideIndex; 2],\n    pairing: Pairing,\n    gaps: Vec<Gap>,\n    texts: [Option<LineIndex>; 2],\n    digits: u32,\n    /// Offset of this file's gaps in `gap_rows` and hunks in `hunk_line_rows`.\n    gap_base: u32,\n    hunk_base: u32,\n}"
+     "#[derive(Debug, Default)]\nstruct FileIdx {\n    side: [SideIndex; 2],\n    pairing: Pairing,\n    gaps: Vec<Gap>,\n    texts: [Option<Arc<LineIndex>>; 2],\n    digits: u32,\n    /// Offset of this file's gaps in `gap_rows` and hunks in `hunk_line_rows`.\n    gap_base: u32,\n    hunk_base: u32,\n}"
+    ],
+    [
+     "MeasuredRows",
+     439,
+     "#[derive(Default)]\nstruct MeasuredRows {\n    revision: (u64, [u32; 4]),\n    tall: HashSet<Row>,\n    extra: Vec<f32>,\n}"
+    ],
+    [
+     "PreparedTexts",
+     462,
+     "/// Immutable whole texts and their line indexes. Build these on the reader thread.\n#[derive(Clone, Debug, Default)]\npub struct PreparedTexts([Option<Arc<LineIndex>>; 2]);"
     ],
     [
      "Landed",
-     452,
-     "/// What a batch of whole texts changed: any file at all, and the file an expansion waits for.\n#[derive(Default)]\nstruct Landed {\n    any: bool,\n    expand: bool,\n}"
+     476,
+     "/// What a batch of whole texts changed: any file at all, and the file an expansion waits for.\n#[derive(Default)]\nstruct Landed {\n    first: Option<usize>,\n    expand: bool,\n}"
     ],
     [
      "Place",
-     470,
+     494,
      "/// Where a row sits, independent of mode and expansion: used to keep the reader's place.\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\nenum Place {\n    File(usize),\n    Line(usize, Side, u32),\n}"
     ],
     [
      "DiffState",
-     477,
-     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The last `f` `t` (char, forward, till), for `;` and `,`.\n    last_find: Option<(char, bool, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Vec<(u32, f32)>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
+     501,
+     "/// A diff and everything about how it is shown: the app keeps one in its state and\n/// [`DiffView`](super::DiffView) draws it.\npub struct DiffState {\n    /// Shared so a second view over some of the files (a chapter) doesn't copy their text.\n    files: Vec<Arc<FileDiff>>,\n    idx: Vec<FileIdx>,\n    ui: Vec<FileUi>,\n    repo_ids: Vec<String>,\n    /// The moved blocks of the diff these files are from, and each file's index there.\n    moves: Option<(Arc<Moves>, Vec<u32>)>,\n    mode: DiffMode,\n    wrap: bool,\n    annotations: Vec<Annotation>,\n    by_line: HashMap<(u32, Side, u32), Vec<u32>>,\n    spans_by_file: HashMap<u32, Vec<u32>>,\n    selection: Option<LineRange>,\n    selecting: bool,\n    selection_at_press: Option<LineRange>,\n    /// The press was on the one selected line: it clears the selection unless it drags.\n    unselect: bool,\n    shift: bool,\n    span: Option<SpanSelection>,\n    cursor: Option<(usize, LineRef)>,\n    /// The cursor's byte in its line, kept on a grapheme's start as the line is read.\n    col: usize,\n    /// The pointer over a line's code, for a click to put the cursor under it.\n    pub(crate) pointer: [f32; 2],\n    /// The column `j` and `k` aim for (Vim's curswant).\n    want: Want,\n    /// A count or the first key of `gg`, `yy`, `f{c}`.\n    pending: Pending,\n    /// The last `f` `t` (char, forward, till), for `;` and `,`.\n    last_find: Option<(char, bool, bool)>,\n    visual: Option<Visual>,\n    /// Visual mode was started by Shift and a cursor key: a plain cursor key ends it.\n    caret_visual: bool,\n    /// The scroll viewport's key, as the view last drew it.\n    scroll_key: RefCell<String>,\n    /// The side text selection copies, which follows the pointer.\n    copy_side: Side,\n    hovered: Vec<(Side, String)>,\n    /// The line under the pointer (its row key, and its side in split), whose `+` and `?` mount.\n    hover_line: Option<(String, Option<Side>)>,\n    highlighter: Highlighter,\n    /// Colours the code instead of `highlighter` when set.\n    lexer: Option<Arc<dyn Lexer>>,\n    chunks: RefCell<ChunkCache>,\n    /// Counts the chunks whose colours changed after rows could have drawn them.\n    recoloured: std::cell::Cell<u32>,\n    /// The `recoloured` count when the worker last dropped a chunk it was asked for: what a row\n    /// whose chunk is not held draws at, so the rows of a dropped chunk rebuild and ask again.\n    unheld: std::cell::Cell<u32>,\n    /// Lexes slow languages' chunks off this thread, when the window gave a way to wake it.\n    worker: Option<Worker>,\n    columns: u32,\n    pub(crate) rows: Vec<Row>,\n    file_rows: Vec<u32>,\n    /// Per file and gap, the first row of the unchanged range's rows (`NONE` when collapsed).\n    gap_rows: Vec<u32>,\n    hunk_line_rows: Vec<u32>,\n    /// Rows taller than a line (headers, notes, gap bars), ascending, each with the extra height\n    /// of it and every tall row before it.\n    tall_rows: Rc<Vec<(u32, f32, f32)>>,\n    measured: Rc<RefCell<MeasuredRows>>,\n    /// The rows hunk navigation stops at, ascending.\n    hunk_rows: Vec<u32>,\n    /// Bumped whenever the rows change, so built rows rebuild.\n    pub(crate) rev: u64,\n    /// How many of those only folded or opened a file: the other files' rows draw as before.\n    folds: u64,\n    /// Changes with the rows' keys, unique across states so a swapped-in state never matches.\n    pub(crate) keys_rev: u64,\n    /// Files were replaced since the last rebuild: the keys change even if the rows don't.\n    new_files: bool,\n    visible_rows: Range<usize>,\n    /// Viewport width and the rendered monospace advance for horizontal cursor reveal.\n    viewport: std::cell::Cell<(f32, f32)>,\n    visible: usize,\n    reported: Option<usize>,\n    nav: Option<u32>,\n    /// An expansion asked for before the file's whole texts arrived.\n    pending_expand: Option<(usize, usize, Expand)>,\n    /// Split draws unified while fewer columns than this fit each side (0: never).\n    min_split: u32,\n    /// Columns of code one split side has at the view's width, once the view reports it.\n    side_cols: Option<u32>,\n    spot: Option<Spot>,\n    /// Find's query (lowercased when ASCII) and its current hit `(file, line index)`, marked in\n    /// the code.\n    find: Option<(String, Option<(usize, u32)>)>,\n    /// Find's query as terms when it marks fuzzy matches, and the matcher they run on.\n    find_terms: Option<Query>,\n    find_matcher: RefCell<Matcher>,\n    find_scratch: RefCell<Vec<Range<usize>>>,\n    spot_rows: Option<(u32, u32)>,\n    /// Per file and hunk (by `hunk_base`), its stable id.\n    hunk_ids: Vec<u64>,\n    /// The viewport's vertical offset, height and horizontal offset, as the view last drew them.\n    scroll: Rc<std::cell::Cell<[f32; 3]>>,\n    /// The spot outline's shift with the scroll, set every scrolled frame without a commit.\n    pub(crate) spot_shift: rune::Live<[f32; 2]>,\n    m: Metrics,\n}"
     ],
     [
      "RowsOut",
-     2895,
+     3037,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -1230,37 +1240,37 @@ const catalog = {
     ],
     [
      "Look",
-     541,
+     545,
      "/// Colours and type, from the kit's palette (or a theme's [`DiffColors`]) so themes restyle them.\nstruct Look {\n    m: Metrics,\n    font: TextStyle,\n    number: TextStyle,\n    label: TextStyle,\n    strong: TextStyle,\n    small: TextStyle,\n    small_sans: TextStyle,\n    chip: TextStyle,\n    adv: f32,\n    bg: Color,\n    text: Color,\n    muted: Color,\n    faint: Color,\n    border: Color,\n    header_bg: Color,\n    between_bg: Color,\n    hover: Color,\n    add: Tints,\n    del: Tints,\n    gap_bg: Color,\n    /// The wash of a line that moved as it was: neither the add's nor the remove's.\n    moved: Color,\n    /// A moved block's label: its text and arrow, its pill, the pill's ring and its hover.\n    chip_text: Color,\n    chip_bg: Color,\n    chip_border: Color,\n    chip_hover: Color,\n    empty_bg: Color,\n    cursor_line: Color,\n    selected: Color,\n    selection: Color,\n    accent: Color,\n    on_accent: Color,\n    comment: Color,\n    ask: Color,\n    range_bar: Color,\n    span_mark: Color,\n    find_hit: Color,\n    find_current: Color,\n    syntax: SyntaxTheme,\n    /// Changes when anything above does, for memoised rows.\n    version: u64,\n}"
     ],
     [
      "Tints",
-     587,
+     591,
      "#[derive(Clone, Copy)]\nstruct Tints {\n    line: Color,\n    word: Color,\n    sign: Color,\n    count: Color,\n}"
     ],
     [
      "Cell",
-     748,
+     752,
      "/// One side's line in a row: what a cell draws.\n#[derive(Clone)]\nstruct Cell<'a> {\n    /// Its index in the file's lines (none for unchanged lines between hunks).\n    idx: Option<u32>,\n    kind: LineKind,\n    old: Option<u32>,\n    new: Option<u32>,\n    /// The drawn part of the line, and the bytes after it that aren't drawn.\n    text: &'a str,\n    more: usize,\n    changes: Vec<Range<usize>>,\n    no_newline: bool,\n    /// A line of a formatting-only block: drawn without the change's wash.\n    quiet: bool,\n    moved: Option<Moved<'a>>,\n}"
     ],
     [
      "Marks",
-     837,
+     841,
      "/// What a row draws beyond its lines, for the memo version: the cursor, comment ranges over\n/// its lines and span marks.\n#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]\nstruct Marks {\n    cursor: bool,\n    /// The block's side and bytes, on the cursor's row.\n    block: Option<(Side, u32, u32)>,\n    /// Visual mode's side and bytes on this row (charwise).\n    vis: Option<(Side, u32, u32)>,\n    /// The viewport's height on the cursor's row, which sizes its margin box.\n    room: u32,\n    /// The viewport's width on the cursor's row while lines wrap, which places its block.\n    wide: u32,\n    range: [bool; 2],\n    spans: u64,\n}"
     ],
     [
      "View",
-     866,
+     870,
      "struct View<S> {\n    d: DiffView<S>,\n    look: Look,\n    /// Visual mode's extent, worked out once a build.\n    vis: Option<VisualSpan>,\n    /// The cursor's row and the selection's rows, worked out once a build.\n    cursor_row: Option<u32>,\n    selected: Option<(u32, u32)>,\n    row_key: std::cell::Cell<String>,\n}"
     ],
     [
      "MarkPaint",
-     2226,
+     2231,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2235,
+     2240,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -2847,7 +2857,7 @@ const catalog = {
    "app/chapters.rs": [
     [
      "Subset",
-     14,
+     13,
      "/// A diff over some of the files, in the given order.\npub struct Subset {\n    pub diff: DiffState,\n    /// Full-list index of each of `diff`'s files.\n    pub files: Vec<usize>,\n}"
     ]
    ],
@@ -3244,28 +3254,28 @@ const catalog = {
    "app/wholefile/reader.rs": [
     [
      "Budget",
-     15,
+     16,
      "pub(super) struct Budget {\n    pub limit: usize,\n    pub used: AtomicUsize,\n}"
     ],
     [
      "Reservation",
-     30,
+     31,
      "pub(super) struct Reservation {\n    budget: Arc<Budget>,\n    pub bytes: usize,\n}"
     ],
     [
      "Input",
-     64,
+     65,
      "struct Input<'a> {\n    raw: Vec<u8>,\n    charge: &'a mut Reservation,\n    cancelled: &'a AtomicBool,\n}"
     ],
     [
      "Job",
-     136,
+     137,
      "pub(super) struct Job {\n    pub file: usize,\n    pub cancel: Arc<AtomicBool>,\n    pub dir: PathBuf,\n    pub resolved: Resolved,\n    pub diff: Arc<FileDiff>,\n    pub budget: Arc<Budget>,\n}"
     ],
     [
      "Texts",
-     145,
-     "pub(super) struct Texts {\n    pub old: Option<Arc<str>>,\n    pub new: Option<Arc<str>>,\n    pub charge: Reservation,\n}"
+     146,
+     "pub(super) struct Texts {\n    pub prepared: PreparedTexts,\n    pub charge: Reservation,\n}"
     ],
     [
      "Completion",
@@ -3274,7 +3284,7 @@ const catalog = {
     ],
     [
      "Readers",
-     193,
+     199,
      "pub(super) struct Readers {\n    pub jobs: SyncSender<Job>,\n    pub results: Receiver<Completion>,\n}"
     ]
    ],

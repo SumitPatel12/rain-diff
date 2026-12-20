@@ -23,6 +23,6 @@ pub use lex::{Carry, Lexer};
 pub use model::{hunk_header, language};
 pub use state::{
     Align, Annotation, Caret, DiffMode, DiffState, EXPAND_STEP, Expand, FILE_GAP, FileTexts, LINE_CAP, Layout, LineRange, LineRef, Metrics,
-    Moved, Opened, SpanSelection, Spot, Vim, VimKey, Visual, drawn_part, layout_builds, rekeys, row_keys_built, word_diffs,
+    Moved, Opened, PreparedTexts, SpanSelection, Spot, Vim, VimKey, Visual, drawn_part, layout_builds, rekeys, row_keys_built, word_diffs,
 };
 pub use view::{DiffColors, DiffView, SCROLL_KEY, fold_builds, line_builds, line_bytes};
