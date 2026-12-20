@@ -22,6 +22,8 @@ pub struct Data {
     /// `<repoId>/<path>` per file.
     pub keys: Vec<String>,
     pub hashes: Vec<String>,
+    /// Hashes of large hunks by file in reading order and hunk index.
+    pub hunk_hashes: BTreeMap<(usize, usize), String>,
     pub resolved: Vec<Option<Resolved>>,
     /// Per repo, the mark of a working-tree or index diff, taken before the diff was read.
     pub edit_marks: Vec<Option<u64>>,
@@ -341,10 +343,26 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         .map(|(k, _)| k.clone())
         .collect();
     let rated = overview.as_ref().map(|l| rain_overview::rated(&l.document));
-    let (moves, triage, hashes) = std::thread::scope(|scope| {
+    let (moves, triage, hashes, hunk_hashes) = std::thread::scope(|scope| {
         let hash = || files.iter().map(diff_content_hash).collect::<Vec<_>>();
         let worker = (files.iter().map(|f| f.text.len()).sum::<usize>() >= 1 << 20)
             .then(|| std::thread::Builder::new().spawn_scoped(scope, hash).ok())
+            .flatten();
+        let large_hunks = || {
+            let mut hashes = Vec::new();
+            for (file, f) in files.iter().enumerate() {
+                for (i, hunk) in f.hunks.iter().enumerate() {
+                    if hunk.lines.len() > LARGE_FILE_LINES {
+                        hashes.push((file, i, rain_core::hash::hunk_content_hash(f, hunk)));
+                    }
+                }
+            }
+            hashes
+        };
+        let hunks = files
+            .iter()
+            .any(|f| f.lines.len() > LARGE_FILE_LINES)
+            .then(|| std::thread::Builder::new().spawn_scoped(scope, large_hunks).ok())
             .flatten();
         let moves = rain_core::moves::detect(&files);
         let moved_keys: BTreeSet<String> = keys
@@ -365,7 +383,8 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
             round: 1,
         });
         let hashes = worker.and_then(|h| h.join().ok()).unwrap_or_else(hash);
-        (moves, triage, hashes)
+        let hunk_hashes = hunks.and_then(|h| h.join().ok()).unwrap_or_default();
+        (moves, triage, hashes, hunk_hashes)
     });
     for it in &triage.items {
         tags.entry(it.key.clone()).or_insert_with(|| it.group.tag());
@@ -385,6 +404,10 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         placed[old] = new as u32;
     }
     let moves = moves.reordered(&placed);
+    let hunk_hashes = hunk_hashes
+        .into_iter()
+        .map(|(file, h, hash)| ((placed[file] as usize, h), hash))
+        .collect();
     let mut paired: Vec<(usize, String, FileDiff, String)> = keys
         .into_iter()
         .zip(files)
@@ -479,6 +502,7 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         files,
         keys,
         hashes,
+        hunk_hashes,
         resolved,
         edit_marks,
         overview,
@@ -569,9 +593,10 @@ mod tests {
 
     #[test]
     fn worker_hashes_follow_files_into_reading_order() {
+        let lines = LARGE_FILE_LINES + 1;
         let text = format!(
-            "--- /dev/null\n+++ b/Cargo.lock\n@@ -0,0 +1 @@\n+{}\n--- /dev/null\n+++ b/main.rs\n@@ -0,0 +1 @@\n+fn main() {{}}\n",
-            "x".repeat(1 << 20)
+            "--- /dev/null\n+++ b/Cargo.lock\n@@ -0,0 +1,{lines} @@\n{}--- /dev/null\n+++ b/main.rs\n@@ -0,0 +1 @@\n+fn main() {{}}\n",
+            "+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n".repeat(lines)
         );
         let launch = Launch {
             fixture: Some(crate::tests::patch_file("large.patch", text)),
@@ -580,6 +605,9 @@ mod tests {
         let d = load(&launch, &Shared::default(), &|_| {}).unwrap();
         assert_eq!(d.files.len(), 2);
         assert_eq!(d.files[0].path, "main.rs");
+        assert_eq!(d.hunk_hashes.len(), 1);
+        let file = &d.files[1];
+        assert_eq!(d.hunk_hashes[&(1, 0)], rain_core::hash::hunk_content_hash(file, &file.hunks[0]));
         assert_eq!(d.hashes, d.files.iter().map(diff_content_hash).collect::<Vec<_>>());
     }
 

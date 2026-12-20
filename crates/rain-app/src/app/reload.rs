@@ -117,6 +117,7 @@ pub struct ReloadState {
     edited: Arc<Mutex<HashSet<PathBuf>>>,
     /// Each repo's edit mark from the load being installed, in repo order.
     pub(crate) edit_marks: Vec<Option<u64>>,
+    pub(crate) hunk_hashes: BTreeMap<(usize, usize), String>,
     gate: Gate,
     pub banner: Option<Stale>,
     pub toast: Option<(String, Instant)>,
@@ -239,7 +240,7 @@ impl App {
             }
             let seen: HashSet<&str> = rec.hunks.iter().map(|h| h.hash.as_str()).collect();
             let changed: Vec<usize> = (0..self.diff.files()[g].hunks.len())
-                .filter(|&h| self.diff.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
+                .filter(|&h| self.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
                 .collect();
             if !changed.is_empty() {
                 out.insert(g, changed);
@@ -248,13 +249,22 @@ impl App {
         out
     }
 
+    /// Use the hash computed during loading when available. Small hunks are hashed on demand.
+    pub(super) fn hunk_hash(&self, file: usize, hunk: usize) -> Option<String> {
+        self.reloader
+            .hunk_hashes
+            .get(&(file, hunk))
+            .cloned()
+            .or_else(|| self.diff.hunk_hash(file, hunk))
+    }
+
     /// Every hunk of full-list file `g` by id and text hash, for a viewed mark.
     pub(crate) fn hunk_marks(&self, g: usize) -> Vec<HunkViewed> {
         (0..self.diff.files().get(g).map_or(0, |f| f.hunks.len()))
             .filter_map(|h| {
                 Some(HunkViewed {
                     id: self.diff.hunk_id(g, h)?,
-                    hash: self.diff.hunk_hash(g, h)?,
+                    hash: self.hunk_hash(g, h)?,
                 })
             })
             .collect()

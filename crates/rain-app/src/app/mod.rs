@@ -440,6 +440,7 @@ impl App {
         self.repos = d.repos;
         self.resolved = d.resolved;
         self.reloader.edit_marks = d.edit_marks;
+        self.reloader.hunk_hashes = d.hunk_hashes;
         self.keys = d.keys;
         self.hashes = d.hashes;
         self.by_key = self.keys.iter().enumerate().map(|(i, k)| (k.clone(), i)).collect();

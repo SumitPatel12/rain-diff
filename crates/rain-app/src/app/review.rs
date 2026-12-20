@@ -371,7 +371,7 @@ impl App {
                             .flat_map(|v| v.hunks.iter().map(|h| h.hash.as_str()))
                             .collect();
                         (0..f.hunks.len())
-                            .filter(|&h| self.diff.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
+                            .filter(|&h| self.hunk_hash(g, h).is_none_or(|x| !seen.contains(x.as_str())))
                             .collect()
                     }
                 };
