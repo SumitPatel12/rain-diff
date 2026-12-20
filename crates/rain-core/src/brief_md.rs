@@ -180,22 +180,45 @@ pub struct ProseScan {
     pub has_bare_path: bool,
 }
 
-/// Scan visible text once, skipping code, citation spans and link destinations.
+fn expects_key(word: &str, separator: &str) -> bool {
+    let cues: &[&str] = match separator {
+        "+" => &["ctrl", "shift", "alt", "cmd"],
+        s if s.trim().is_empty() => &["press", "hold", "hit", "tap"],
+        _ => return false,
+    };
+    cues.iter().any(|cue| word.eq_ignore_ascii_case(cue))
+}
+
+/// Scan prose outside code and link destinations. “Press F12” names a key. “See F12” still needs context.
 pub fn scan_prose(markdown: &str) -> ProseScan {
     let mut scan = ProseScan::default();
     if !markdown.contains("AC") && !markdown.contains(['F', '/', '\\']) {
         return scan;
     }
     let mut code_block = false;
+    let mut key_next = false;
     for event in Parser::new_ext(markdown, options()) {
         match event {
-            Event::Start(Tag::CodeBlock(_)) => code_block = true,
+            Event::Start(Tag::CodeBlock(_)) => {
+                code_block = true;
+                key_next = false;
+            }
             Event::End(TagEnd::CodeBlock) => code_block = false,
+            Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis) | Event::End(TagEnd::Strong | TagEnd::Emphasis) => {}
             Event::Text(text) if !code_block => {
-                for token in
-                    text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?'))
-                {
-                    let token = token.trim_end_matches(['.', ':', '?']);
+                let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-' | '/' | '\\' | '.' | ':' | '@' | '#' | '?');
+                for part in text.split_inclusive(separator) {
+                    let word = part.strip_suffix(separator).unwrap_or(part);
+                    if word.is_empty() {
+                        key_next &= part.trim().is_empty();
+                        continue;
+                    }
+                    let after_cue = key_next;
+                    key_next = expects_key(word, &part[word.len()..]);
+                    let token = word.trim_end_matches(['.', ':', '?']);
+                    if after_cue && matches!(token.as_bytes(), [b'F', b'1', b'0'..=b'9'] | [b'F', b'2', b'0'..=b'4']) {
+                        continue;
+                    }
                     if let Some((_, file)) = token.rsplit_once(['/', '\\']) {
                         if !token.contains("://") && file.contains('.') && !file.starts_with('.') {
                             scan.has_bare_path = true;
@@ -216,7 +239,7 @@ pub fn scan_prose(markdown: &str) -> ProseScan {
                     }
                 }
             }
-            _ => {}
+            _ => key_next = false,
         }
     }
     scan
@@ -657,6 +680,26 @@ app/src/assets/i18n/*.json
         assert!(scan.has_bare_path);
         assert!(scan_prose(r"See C:\src\main.rs:34").has_bare_path);
         assert!(!scan_prose("See `src/main.rs`, [help](docs/guide.md) or https://example.org/a.rs.").has_bare_path);
+    }
+
+    #[test]
+    fn explicit_function_key_instructions_skip_the_label_warning() {
+        for text in ["Press F12.", "Then tap  F10?", "Hold **F11**.", "HIT\nF24", "Press Ctrl+Shift+F12."] {
+            assert!(scan_prose(text).opaque_labels.is_empty(), "{text}");
+        }
+        for text in [
+            "F12",
+            "See F12.",
+            "Press F12. See F12?",
+            "Press, F12",
+            "Press `Esc` F12",
+            "Press\n\nF12",
+        ] {
+            assert_eq!(scan_prose(text).opaque_labels, ["F12"], "{text}");
+        }
+        let scan = scan_prose("Press F01, press F25, press F123, press AC1. See F12-F13 and src/F11.rs.");
+        assert_eq!(scan.opaque_labels, ["F01", "F25", "F123", "AC1", "F12", "F13"]);
+        assert!(scan.has_bare_path);
     }
 
     #[test]
