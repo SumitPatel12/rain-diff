@@ -76,7 +76,8 @@ html, body {
   --wide: 1040px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+html { scroll-padding-top: 64px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { margin: 0; font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--ef-link); text-underline-offset: 3px; }
 a:hover { color: var(--ef-link-hover); }
@@ -112,22 +113,24 @@ svg text { font-family: var(--sans); fill: var(--ef-fg); }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding-top: 72px; }
 .hero h1 { font: 600 clamp(40px, 5.4vw, 64px)/1.04 var(--serif); margin: 0 0 20px; letter-spacing: -0.02em; }
 .hero p { font-size: 19px; margin: 0 0 14px; max-width: 34em; }
-.hero .cmd { font: 15px var(--mono); background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; padding: 10px 14px; display: inline-block; margin-top: 8px; color: var(--ef-fg); }
+.hero .cmd { font: 15px var(--mono); background: var(--ef-well); border: 1px solid var(--ef-border); border-radius: 8px; padding: 10px 14px; display: inline-block; margin-top: 8px; color: var(--ef-fg); overflow-wrap: anywhere; }
 .hero .cmd span { color: var(--ef-text-faint); user-select: none; }
 
 .win { background: var(--ef-surface); border: 1px solid var(--ef-border); border-radius: 12px; box-shadow: var(--ef-shadow); overflow: hidden; font: 13.5px/1.75 var(--mono); }
 .win .bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--ef-surface-alt); border-bottom: 1px solid var(--ef-border); font: 13.5px var(--sans); }
 .win .bar .path { color: var(--ef-fg); font-family: var(--mono); }
 .win .bar .viewed { margin-left: auto; color: var(--ef-green); display: flex; gap: 6px; align-items: center; }
-.ln { display: grid; grid-template-columns: 44px 44px 22px 1fr; white-space: pre; }
+.ln { display: grid; grid-template-columns: 44px 44px 22px minmax(0, 1fr); }
+.ln span { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 .ln i { font-style: normal; color: var(--ef-text-faint); text-align: right; padding-right: 10px; user-select: none; }
 .ln b { font-weight: 400; text-align: center; user-select: none; }
 .ln.add { background: var(--ef-bg-green); } .ln.add b { color: var(--ef-green); }
+.ln:target { box-shadow: 4px 0 var(--ef-yellow) inset; outline: 1px solid var(--ef-yellow); outline-offset: -1px; }
 .ln.del { background: var(--ef-bg-red); }   .ln.del b { color: var(--ef-red); }
 .ln mark { background: none; color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--ef-green) inset; padding: 0 2px; }
 .ln.del mark { box-shadow: 0 0 0 1px var(--ef-red) inset; }
 .thread { margin: 8px 14px 12px 110px; border: 1px solid var(--ef-border); border-left: 3px solid var(--ef-yellow); border-radius: 8px; background: var(--ef-well); font: 14px/1.5 var(--sans); }
-.thread p { margin: 0; padding: 9px 12px; }
+.thread p { font-size: 14px; margin: 0; padding: 9px 12px; }
 .thread p + p { border-top: 1px solid var(--ef-border-soft); }
 .thread .who { font-weight: 600; margin-right: 6px; }
 .thread .you { color: var(--ef-yellow); } .thread .agent { color: var(--ef-orange); }
@@ -136,7 +139,7 @@ svg text { font-family: var(--sans); fill: var(--ef-fg); }
 @media (prefers-reduced-motion: no-preference) {
   .win .ln, .win .thread { animation: settle .5s both cubic-bezier(.2,.7,.2,1); }
   .win .ln:nth-child(2){animation-delay:.05s}.win .ln:nth-child(3){animation-delay:.1s}.win .ln:nth-child(4){animation-delay:.15s}
-  .win .ln:nth-child(5){animation-delay:.2s}.win .ln:nth-child(6){animation-delay:.25s}.win .ln:nth-child(7){animation-delay:.3s}
+  .win .ln:nth-child(5){animation-delay:.2s}.win .ln:nth-child(7){animation-delay:.25s}.win .ln:nth-child(8){animation-delay:.3s}
   .win .thread { animation-delay: .55s; }
   @keyframes settle { from { opacity: 0; transform: translateY(-8px); } }
 }
@@ -147,6 +150,14 @@ svg text { font-family: var(--sans); fill: var(--ef-fg); }
 .jobs > div + div { padding-left: 24px; border-left: 1px solid var(--ef-border); }
 .jobs p { margin: 0; color: var(--ef-text-muted); font-size: 16px; }
 .jobs svg { width: 28px; height: 28px; margin-bottom: 10px; }
+
+/* ---------- Overview example ---------- */
+.example .pad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; }
+.example p { font-size: 16px; margin: 4px 0 14px; }
+.example p:last-child { margin-bottom: 0; }
+.example .depth { display: flex; gap: 6px; margin-top: 14px; }
+.depth .step[aria-pressed="true"] { background: var(--ef-bg-green); border-color: var(--ef-green); }
+.example .source { font: 15px var(--mono); }
 
 /* ---------- System map ---------- */
 .map .node rect { fill: var(--ef-well); stroke: var(--ef-border); stroke-width: 1.5; transition: fill .25s, stroke .25s; }
@@ -288,14 +299,17 @@ td small { color: var(--ef-text-muted); }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 40px; }
   .jobs { grid-template-columns: 1fr; }
   .jobs > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--ef-border); }
-  .reader, .reload, .twolives { grid-template-columns: minmax(0, 1fr); }
-  .reload .code, .win { overflow-x: auto; }
+  .reader, .reload, .twolives, .example .pad { grid-template-columns: minmax(0, 1fr); }
+  .reload .code { overflow-x: auto; }
+  .ln { grid-template-columns: 30px 30px 18px minmax(0, 1fr); }
+  .ln i { padding-right: 6px; }
   .pipe { grid-template-columns: 1fr 1fr; }
   .pipe li + li::before { display: none; }
   .layer { grid-template-columns: 1fr; gap: 4px; }
   .stepper { grid-template-columns: 1fr 1fr; }
   .stepper .say { grid-column: 1 / -1; grid-row: 1; }
   .thread { margin-left: 14px; }
+  .win .bar { flex-wrap: wrap; }
   section { padding-top: 64px; }
   section > h2 { font-size: 28px; }
 }
@@ -319,48 +333,71 @@ td small { color: var(--ef-text-muted); }
   <div>
     <h1>How Rain works</h1>
     <p>Rain is a native desktop app for reviewing Git diffs. It runs <code>git diff</code> itself, draws very large diffs smoothly, and remembers your comments and what you have already read.</p>
-    <p class="muted">This page is the short, visual tour. It follows one review from the command line to the screen, then shows what happens when the code changes underneath you.</p>
-    <div class="cmd"><span>$ </span>rain HEAD main --merge-base</div>
+    <p class="muted">Follow a voucher fix from the first summary to a line of code. Then see what happens to a question on that line when the code moves.</p>
+    <div class="cmd"><span>$ </span>Rain open HEAD HEAD^1</div>
   </div>
-  <div class="win" role="img" aria-label="A Rain window showing a changed file with one removed line, two added lines, and a question thread answered by an agent.">
+  <div class="win" role="group" aria-label="A voucher change with a question answered by an agent">
     <div class="bar"><span class="path">src/voucher/apply.rs</span><span class="viewed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7.5 5.5 11 12 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Viewed</span></div>
     <div class="ln"><i>21</i><i>21</i><b> </b><span>fn apply(v: &amp;Voucher, cart: &amp;mut Cart) {</span></div>
     <div class="ln"><i>22</i><i>22</i><b> </b><span>    let amount = v.amount();</span></div>
     <div class="ln del"><i>23</i><i></i><b>−</b><span>    cart.total -= <mark>amount</mark>;</span></div>
-    <div class="ln add"><i></i><i>23</i><b>+</b><span>    cart.total -= <mark>amount.min(cart.total)</mark>;</span></div>
-    <div class="ln add"><i></i><i>24</i><b>+</b><span>    cart.vouchers.push(v.id);</span></div>
-    <div class="ln"><i>24</i><i>25</i><b> </b><span>}</span></div>
+    <div class="ln add" id="voucher-line" tabindex="-1"><i></i><i>23</i><b>+</b><span>    cart.total -= <mark>amount.min(cart.total)</mark>;</span></div>
     <div class="thread">
       <p><span class="who you">You</span><span class="kind">question</span><br>Can the total still go negative with two vouchers?</p>
-      <p><span class="who agent">Agent</span><br>No. Each one is clamped to what is left, so the second applies zero.</p>
+      <p><span class="who agent">Agent</span><br>No. Each voucher can deduct only the remaining balance. Once it reaches zero, further vouchers deduct nothing.</p>
     </div>
+    <div class="ln add"><i></i><i>24</i><b>+</b><span>    cart.vouchers.push(v.id);</span></div>
+    <div class="ln"><i>24</i><i>25</i><b> </b><span>}</span></div>
   </div>
 </section>
 
 <section id="what">
-  <h2>Three jobs</h2>
-  <p class="lede">Everything in Rain serves one of three jobs. The rest of this page takes them in order.</p>
+  <h2>From a summary to the code</h2>
+  <p class="lede">Open the Overview for the outcome and the core logic. Choose Detailed to see the evidence behind the same Brief. Try it with the voucher change above.</p>
+  <figure class="example" id="overview">
+    <div class="pad">
+      <div>
+        <h3>Vouchers at checkout</h3>
+        <div class="depth" role="group" aria-label="Overview detail">
+          <button class="step" type="button" aria-controls="evidence" aria-pressed="true">Brief</button>
+          <button class="step" type="button" aria-controls="evidence" aria-pressed="false">Detailed</button>
+        </div>
+      </div>
+      <div>
+        <b>Plain language</b>
+        <p>Customers can combine vouchers. Even if the discounts add up to more than the cart total, the amount due stops at zero.</p>
+        <b>Core logic</b>
+        <p>For each voucher, checkout subtracts the smaller of its value and the balance left after earlier discounts.</p>
+        <div id="evidence" hidden>
+          <b>Verify by hand</b>
+          <p>Apply a $7 voucher and then a $6 voucher to a $10 cart. The second voucher should deduct only $3.</p>
+          <a class="source" href="#voucher-line" title="src/voucher/apply.rs">apply.rs:23</a>
+        </div>
+      </div>
+    </div>
+    <figcaption>Choose Detailed and follow the underlined filename to the changed line. Rain shows a short name when it can identify the file. Unresolved references stay plain.</figcaption>
+  </figure>
   <div class="jobs">
     <div>
       <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="4" width="22" height="20" rx="3" fill="none" stroke="var(--ef-green)" stroke-width="2"/><path d="M8 10h12M8 14h8M8 18h10" stroke="var(--ef-green)" stroke-width="2" stroke-linecap="round"/></svg>
       <h3>Read</h3>
-      <p>Load a diff from Git, sort the files into a sensible reading order, and draw it without stalling, even at more than a million lines.</p>
+      <p>Click a filename in the prose to preview code. Hold Command or Ctrl while clicking to jump to Changes. For a <a href="keys.md#following-source-links">citation below a section</a>, hover or press Space to preview, then click or press Enter to jump.</p>
     </div>
     <div>
       <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 4h14v20l-7-5-7 5z" fill="none" stroke="var(--ef-yellow)" stroke-width="2" stroke-linejoin="round"/></svg>
-      <h3>Remember</h3>
-      <p>Keep comments, viewed marks and your place in a session file, and keep them attached to the right lines when the code moves.</p>
+      <h3>Explore</h3>
+      <p>Follow a Tour through the cited lines, or expand a diagram in the Map when one is available. File links in the Map and at the end of a Tour take you back to the diff.</p>
     </div>
     <div>
       <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6h20v13H13l-5 4v-4H4z" fill="none" stroke="var(--ef-orange)" stroke-width="2" stroke-linejoin="round"/></svg>
       <h3>Collaborate</h3>
-      <p>Let a coding agent drive the same window over a local HTTP server: write a brief, answer questions, jump to a line.</p>
+      <p>Select code to comment or ask a question. The editor opens below the selection. Split view keeps the thread on the side you chose. Rain saves the discussion and your reading position in the session.</p>
     </div>
   </div>
 </section>
 
 <section id="parts">
-  <h2>The parts, and one review passing through them</h2>
+  <h2>How a review reaches the window</h2>
   <p>Rain is one process with a few threads. Step through a launch to see which parts talk to each other, and in what order.</p>
   <figure class="map">
     <div class="pad scrollx">
@@ -419,7 +456,7 @@ td small { color: var(--ef-text-muted); }
 
 <section id="startup">
   <h2>Opening a review</h2>
-  <p>Git is the slow part of a large launch, and creating a window is not free either. Rain used to do them one after the other. It now starts Git first and builds the window while Git is still running.</p>
+  <p>When you open a new review, Rain restores the session and starts the local server. A worker reads the diff while the main thread builds the window. Opening an active session again reuses its window.</p>
   <figure class="lanes">
     <div class="pad scrollx">
     <svg viewBox="0 0 960 330" role="img" aria-labelledby="lt ld">
@@ -459,11 +496,11 @@ td small { color: var(--ef-text-muted); }
     </div>
     <figcaption>Time from process launch to a readable review, on a 1.36-million-line test review. The two end points are measured medians of five launches each. The widths of the stages inside each lane are drawn for order, not to scale.</figcaption>
   </figure>
-  <p style="margin-top:24px">While Git runs, the loader also does the bookkeeping that makes the review usable:</p>
+  <p style="margin-top:24px">The loader prepares the files for reading as the patch arrives.</p>
   <ul>
     <li><b>Triage</b> sorts files into groups (changes, tests, moves, formatting-only, generated, lockfiles) and one reading order.</li>
     <li><b>Hashing</b> fingerprints each file's changes, so a "viewed" mark can tell whether the file changed since you read it.</li>
-    <li><b>Folding</b> collapses huge and generated files before any rows are built, so they cost almost nothing until opened.</li>
+    <li><b>Folding</b> collapses large files before building the row index, so the reader can skip their hidden lines.</li>
   </ul>
 </section>
 
@@ -503,10 +540,10 @@ td small { color: var(--ef-text-muted); }
     <div class="life diff"><h3>The diff</h3><p>Rebuilt from Git whenever a commit lands or a file is edited. Nothing in it is precious.</p></div>
     <div class="life sess"><h3>The session</h3><p>Your comments, viewed marks, notes and place. Saved to disk and carried across every rebuild.</p></div>
   </div>
-  <p style="margin-top:24px">The link between them is an anchor: a file, a side and a line, plus a snapshot of the text. After a reload Rain finds each anchor again. Try it.</p>
+  <p style="margin-top:24px">A line comment records the file, the side of the diff, the line and a copy of the original text. After a reload Rain finds each anchor again. Try it.</p>
   <figure>
     <div class="pad">
-      <div class="reload" id="reload">
+      <div class="reload" id="reload-example">
         <div class="code" id="rcode"></div>
         <div>
           <ul class="facts">
@@ -520,50 +557,54 @@ td small { color: var(--ef-text-muted); }
     </div>
     <figcaption>Eight lines were added above the comment. Rain uses Git's own line maps to follow the line, and falls back to the saved text if the line was rewritten. The viewed mark is a hash of the file's changes, so it expires when those changes differ.</figcaption>
   </figure>
-  <p style="margin-top:24px">If the line is gone, the thread is not deleted. It is marked outdated or orphaned with a reason, and stays in the conversation list.</p>
+  <p style="margin-top:24px">If the line disappears, Rain keeps the thread in Conversation and explains why it is outdated or orphaned.</p>
 </section>
 
 <section id="agent">
   <h2>Working with an agent</h2>
-  <p>The window runs a small HTTP server that listens only on this machine. A coding agent, or any script, uses it to read and change the same session you see. Every command line subcommand is a thin wrapper over one of these routes.</p>
+  <p>The <a href="../skills/rain/SKILL.md">Rain skill</a> connects an agent to the same review through a local server. The agent checks for pending work before it waits for new events. That way, a question you ask while it connects still reaches it.</p>
   <figure class="seq">
     <div class="pad scrollx">
-    <svg viewBox="0 0 960 470" role="img" aria-labelledby="st sd">
+    <svg viewBox="0 0 960 548" role="img" aria-labelledby="st sd">
       <title id="st">A question answered by an agent</title>
-      <desc id="sd">The agent posts a brief. The reviewer asks a question on a line. The agent, waiting on the events route, receives it, posts a reply, and the window shows the answer.</desc>
+      <desc id="sd">The agent reads pending items, saves the sequence number, sends the Brief and watches from that number. When you ask a question, the agent claims it, checks the code and replies on the same thread.</desc>
       <defs><marker id="arr2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9da9a0"/></marker></defs>
-      <rect class="band" x="0" y="78" width="960" height="92"/>
-      <rect class="band" x="0" y="270" width="960" height="186"/>
-      <text class="bandt" x="16" y="98">Before you start</text>
-      <text class="bandt" x="16" y="190">You ask</text>
-      <text class="bandt" x="16" y="290">The agent answers</text>
+      <rect class="band" x="0" y="78" width="960" height="144"/>
+      <rect class="band" x="0" y="336" width="960" height="198"/>
+      <text class="bandt" x="16" y="102">On connection</text>
+      <text class="bandt" x="16" y="251">You ask</text>
+      <text class="bandt" x="16" y="363">The agent answers</text>
       <g class="head">
         <rect x="150" y="16" width="140" height="42" rx="8" stroke="var(--ef-yellow)"/><text x="220" y="43" text-anchor="middle">You</text>
         <rect x="350" y="16" width="140" height="42" rx="8" stroke="var(--ef-green)"/><text x="420" y="43" text-anchor="middle">Window</text>
         <rect x="550" y="16" width="140" height="42" rx="8" stroke="var(--ef-aqua)"/><text x="620" y="43" text-anchor="middle">Local server</text>
-        <rect x="750" y="16" width="140" height="42" rx="8" stroke="var(--ef-orange)"/><text x="820" y="43" text-anchor="middle">Agent</text>
+        <rect x="800" y="16" width="140" height="42" rx="8" stroke="var(--ef-orange)"/><text x="870" y="43" text-anchor="middle">Agent</text>
       </g>
-      <path class="life" d="M220 58V456M420 58V456M620 58V456M820 58V456"/>
+      <path class="life" d="M220 58V534M420 58V534M620 58V534M870 58V534"/>
 
-      <path class="msg" d="M820 120H628"/><text class="lbl" x="724" y="110" text-anchor="middle">writes a brief</text><text class="api" x="724" y="138" text-anchor="middle">PUT /api/brief</text>
-      <path class="msg" d="M620 150H428"/><text class="lbl" x="524" y="142" text-anchor="middle">wakes the window</text>
+      <path class="msg" d="M870 112H628"/><text class="lbl" x="745" y="103" text-anchor="middle">checks pending work</text><text class="api" x="745" y="130" text-anchor="middle">GET /api/next</text>
+      <path class="msg ret" d="M620 164H862"/><text class="lbl" x="745" y="154" text-anchor="middle">items and sequence number</text>
+      <path class="msg" d="M870 196H628"/><text class="lbl" x="745" y="187" text-anchor="middle">sends the Brief</text><text class="api" x="745" y="212" text-anchor="middle">PUT /api/brief</text>
+      <path class="msg" d="M620 210H428"/><text class="lbl" x="520" y="199" text-anchor="middle">shows the Overview</text>
 
-      <path class="msg" d="M220 216H412"/><text class="lbl" x="316" y="206" text-anchor="middle">asks on line 23</text>
-      <path class="msg" d="M820 240H628"/><text class="lbl" x="724" y="230" text-anchor="middle">waits for events</text><text class="api" x="724" y="256" text-anchor="middle">GET /api/events</text>
+      <path class="msg" d="M870 252H628"/><text class="lbl" x="745" y="243" text-anchor="middle">waits from that sequence</text><text class="api" x="745" y="270" text-anchor="middle">GET /api/events</text>
+      <path class="msg" d="M220 267H412"/><text class="lbl" x="316" y="257" text-anchor="middle">asks on line 23</text>
+      <path class="msg" d="M420 293H612"/><text class="lbl" x="520" y="283" text-anchor="middle">records the question</text>
+      <path class="msg ret" d="M620 317H862"/><text class="lbl" x="745" y="307" text-anchor="middle">delivers the question</text>
 
-      <path class="msg ret" d="M620 312H812"/><text class="lbl" x="716" y="302" text-anchor="middle">here is a question</text>
-      <path class="msg" d="M820 360H628"/><text class="lbl" x="724" y="350" text-anchor="middle">posts the reply</text><text class="api" x="724" y="376" text-anchor="middle">POST /api/comment-imports</text>
-      <path class="msg" d="M620 410H428"/><text class="lbl" x="524" y="400" text-anchor="middle">thread updates</text>
-      <path class="msg" d="M420 440H228"/><text class="lbl" x="324" y="430" text-anchor="middle">you see the answer</text>
+      <path class="msg" d="M870 374H628"/><text class="lbl" x="745" y="364" text-anchor="middle">claims the thread</text><text class="api" x="745" y="391" text-anchor="middle">POST /api/comments/{id}/claim</text>
+      <path class="msg" d="M870 433H628"/><text class="lbl" x="745" y="423" text-anchor="middle">checks the code and replies</text><text class="api" x="745" y="450" text-anchor="middle">POST /api/comment-imports</text>
+      <path class="msg" d="M620 476H428"/><text class="lbl" x="520" y="466" text-anchor="middle">updates the thread</text>
+      <path class="msg" d="M420 510H228"/><text class="lbl" x="320" y="500" text-anchor="middle">shows the answer</text>
     </svg>
     </div>
-    <figcaption>Both sides change the session through the same lock and version counter, so neither overwrites the other. Opening the same session again reuses the window that already has it.</figcaption>
+    <figcaption>The <a href="../skills/rain/rain-watch.ps1">watcher</a> returns pending items or new events. Keep the latest sequence number even after a timeout. If events expire or the window restarts, <a href="agent.md#6-waiting-and-answering-with-rain-watch">check pending work again</a> before resuming.</figcaption>
   </figure>
 </section>
 
 <section id="crates">
   <h2>Where the code lives</h2>
-  <p>Sixteen crates in four layers. The window and the server do not depend on each other; the command line wires them together. Select a crate to see what it uses and what uses it.</p>
+  <p>Rain has sixteen crates in four layers. The CLI connects the window and the server, which share the session through rain-core. Select a crate to see its direct dependencies in this workspace. The diagram leaves out test dependencies.</p>
   <figure>
     <div class="pad">
       <ul class="legend">
@@ -578,7 +619,7 @@ td small { color: var(--ef-text-muted); }
 
 <section id="numbers">
   <h2>What was measured</h2>
-  <p>The recent performance work was measured on two generated reviews: a large one of 61,325 lines and an extra-large one of 1,361,361 lines. These are the results that held up when recomputed from the raw records.</p>
+  <p>The original benchmarks used two generated reviews with 61,325 and 1,361,361 lines. The figures below compare changes to how Rain loads, stores and searches those reviews.</p>
   <figure>
     <div class="scrollx">
     <table>
@@ -592,10 +633,24 @@ td small { color: var(--ef-text-muted); }
     </table>
     </div>
   </figure>
-  <div class="callout"><b>Read these with care</b>One machine, warm caches, scripted input. On the smaller review the startup gain is within run-to-run noise. Scrolling smoothness did not change in a way the test could detect.</div>
+  <div class="callout"><b>Read these with care</b>The original trials used scripted input and warm caches on one machine. On the smaller review the startup differences fell within normal variation. The trials found no measurable change in scrolling smoothness.</div>
+  <h3 id="link-startup" style="margin-top:28px">Did the new file links slow down startup?</h3>
+  <p>A separate check opened the same 27 files and saved Brief in both builds. Each layout had 40 pairs of launches. Both windows measured 1440 × 900 with the same sidebar and 2× scale.</p>
+  <figure>
+    <div class="scrollx">
+      <table>
+        <thead><tr><th>Layout</th><th>Master</th><th>File links</th><th>95th percentile, master → file links</th></tr></thead>
+        <tbody>
+          <tr><td>Split</td><td class="n">220 ms</td><td class="n">222 ms</td><td class="n">232 → 233 ms</td></tr>
+          <tr><td>Unified</td><td class="n">221.5 ms</td><td class="n">220.5 ms</td><td class="n">225 → 230 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figcaption>Median time from UI startup to the first frame with data, with the slower launches shown at right. The <a href="architecture/startup.csv">paired runs</a> showed no clear regression. This <a href="perf.md#file-links-on-a-saved-review">test</a> used transparent native windows and warm caches on one Mac. It excludes foreground activation and physical display latency.</figcaption>
+  </figure>
   <div class="next">
-    <a href="architecture/index.html"><b>Engineering guide</b><span>The detailed reference: every boundary, data model, route and source link.</span></a>
-    <a href="architecture/comparison.html"><b>Performance findings</b><span>The benchmarks behind the table above, with interactive charts.</span></a>
+    <a href="architecture/index.html"><b>Engineering guide</b><span>Explore the data model, server routes and Rust source.</span></a>
+    <a href="architecture/comparison.html"><b>Performance findings</b><span>Interactive charts for the original large reviews.</span></a>
   </div>
 </section>
 </main>
@@ -609,16 +664,23 @@ const steps = [
     n: ['cli', 'git', 'server', 'loader'], e: [['cli-git'], ['cli-server']] },
   { h: 'The loader reads the patch', p: 'Git streams the diff. The loader parses it as it arrives, sorts files into a reading order, and fingerprints each file. None of this touches the window thread.',
     n: ['git', 'loader'], e: [['git-loader']] },
-  { h: 'Old comments find their lines', p: 'Your saved threads point at lines in an earlier version. The loader works out where those lines are now, on a copy, then merges the result into the shared session.',
+  { h: 'Old comments find their lines', p: 'Your saved threads point at lines in an earlier version. The loader finds their new locations on a copy of the saved threads. The window keeps any replies that arrived during loading when it applies the new anchors.',
     n: ['loader', 'shared'], e: [['loader-shared']] },
-  { h: 'The window installs the review', p: 'The loader sends one message with everything. The window swaps it in during a single frame and the review becomes readable.',
+  { h: 'The window installs the review', p: 'The window installs the files and their reading order together. Its next frame shows the review with your comments in place.',
     n: ['loader', 'window'], e: [['loader-window']] },
-  { h: 'You review', p: 'Comments, viewed marks and your reading position go into the shared session. A saver writes it to disk a moment later, so closing the window loses nothing.',
+  { h: 'You review', p: 'Comments, viewed marks and your reading position go into the shared session. Rain saves changes after a short delay and makes a final save on a normal close.',
     n: ['window', 'shared', 'file'], e: [['window-shared'], ['shared-file']] },
   { h: 'An agent joins in', p: 'An agent reads and writes the same session through the local server. Each change bumps a version number, which wakes the window so it redraws with the new reply.',
     n: ['agent', 'server', 'shared', 'window'], e: [['agent-server'], ['server-shared'], ['window-shared', 1]] },
 ];
 const $ = id => document.getElementById(id);
+const depths = document.querySelectorAll('.depth button');
+depths.forEach((button, index) => {
+  button.onclick = () => {
+    $('evidence').hidden = index === 0;
+    depths.forEach(option => option.setAttribute('aria-pressed', option === button));
+  };
+});
 let at = 0;
 const dots = $('dots');
 steps.forEach((s, i) => {
@@ -664,7 +726,7 @@ vp.setAttribute('class', 'vp'); vp.setAttribute('x', 3); vp.setAttribute('width'
 strip.append(vp);
 const mk = (y, t) => { const e = document.createElementNS(NS, 'text'); e.setAttribute('x', 124); e.textContent = t; strip.append(e); return e; };
 const tView = mk(0, 'your viewport'), tTop = mk(0, 'margin'), tBot = mk(0, 'margin');
-function scrollTo(v) {
+function drawRows(v) {
   const first = Math.round(v / 100 * (ROWS - VIEW));
   rects.forEach((r, i) => {
     const inView = i >= first && i < first + VIEW;
@@ -679,8 +741,8 @@ function scrollTo(v) {
   const built = Math.min(ROWS, first + VIEW + MARGIN) - Math.max(0, first - MARGIN);
   $('stripsay').textContent = built + ' of ' + ROWS + ' rows are built here. In the real app it is about a screenful out of as many as 1.36 million lines.';
 }
-$('scroll').oninput = e => scrollTo(+e.target.value);
-scrollTo(18);
+$('scroll').oninput = e => drawRows(+e.target.value);
+drawRows(18);
 
 // ---- Reload demo ----
 const base = [
@@ -703,8 +765,8 @@ let after = false;
 drawReload(false);
 $('rbtn').onclick = () => {
   after = !after;
-  if (after) { drawReload(true); requestAnimationFrame(() => $('reload').classList.add('after')); }
-  else { $('reload').classList.remove('after'); drawReload(false); }
+  if (after) { drawReload(true); requestAnimationFrame(() => $('reload-example').classList.add('after')); }
+  else { $('reload-example').classList.remove('after'); drawReload(false); }
   $('f-line').textContent = after ? 'line 23 → 31' : 'line 23';
   $('f-view').textContent = after ? 'expired, file changed' : 'still valid';
   $('f-view').className = after ? 'warn' : 'ok';
@@ -724,7 +786,7 @@ const crates = {
   'rain-tree': ['Features', 'The file list: metadata, filtering, icons.', ['rain-core']],
   'rain-ask': ['Features', 'Prompt context and redaction for inline questions.', ['rain-core']],
   'rain-diagram': ['Features', 'Native graph layout and drawing for the Map.', ['rain-core']],
-  'rain-lab': ['Features', 'Animated diagrams of a change.', ['rain-core', 'rain-diagram', 'rain-overview']],
+  'rain-lab': ['Features', 'Animated diagrams of a change.', ['rain-core', 'rain-diagram']],
   'rain-syntax': ['Features', 'Highlighting engines and colours.', []],
   'rain-git': ['Foundation', 'Git processes, the patch parser, line maps, watches.', ['rain-core']],
   'rain-core': ['Foundation', 'Shared models, commands, hashing, move detection.', []],
