@@ -235,7 +235,6 @@ impl App {
         let session_path = session_dir.map(|d| rain_comments::SessionFile::path_in(&d, &id));
         let mut session_error = None;
         let mut session_notice = launch.session_notice.clone();
-        let mut from_backup = false;
         if let Some(path) = &session_path {
             let mut s = shared.lock();
             if s.id.is_empty() && s.threads.is_empty() && s.viewed.is_empty() {
@@ -244,7 +243,6 @@ impl App {
                 } else {
                     match load_session(path, !headless && !launch.read_only) {
                         Ok((loaded, notice)) => {
-                            from_backup = notice.is_some();
                             session_notice = notice.or(session_notice);
                             loaded
                         }
@@ -269,10 +267,6 @@ impl App {
             .clone()
             .filter(|_| !headless && !launch.read_only && session_error.is_none())
             .map(|p| rain_comments::autosave(shared.clone(), p, std::time::Duration::from_millis(400)));
-        // The backup is in memory only until a save puts it back under the session's name.
-        if let Some(saver) = autosave.as_ref().filter(|_| from_backup) {
-            saver.touch();
-        }
         let status = if launch.read_only {
             let why = launch.read_only_reason.as_deref();
             format!(

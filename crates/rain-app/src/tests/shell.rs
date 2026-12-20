@@ -560,6 +560,7 @@ fn an_unreadable_session_file_opens_the_save_before_it_and_says_so() {
     let shared = Arc::new(Shared::default());
     let mut a = App::new(launch.clone(), shared.clone(), Some(dir.clone()), None);
     assert_eq!(shared.lock().threads.len(), 1, "the review comes back from the backup");
+    assert_eq!(SessionFile::load(&file).unwrap().threads.len(), 1, "restored before any autosave");
     assert_eq!(
         a.status,
         "backed.json was unreadable: opened the save before it; the unreadable file is kept as backed.json.corrupt"
@@ -568,7 +569,6 @@ fn an_unreadable_session_file_opens_the_save_before_it_and_says_so() {
     assert!(a.status.contains("opened the save before it"), "{}", a.status);
     a.autosave.take();
     assert_eq!(std::fs::read(file.with_extension("json.corrupt")).unwrap(), b"{\"threads\": [");
-    assert_eq!(SessionFile::load(&file).unwrap().threads.len(), 1, "saved back under its own name");
     assert!(SessionFile::load_backup(&file).is_some(), "the backup is still there");
 
     std::fs::write(&file, b"again").unwrap();
