@@ -218,8 +218,11 @@ impl App {
         None
     }
 
-    /// Prepare the line index before taking the session lock.
-    pub(crate) fn prepare_brief_check(&mut self, t: &Triage, repos: &[rain_core::SessionRepo]) -> rain_core::session::BriefCheck {
+    /// Prepare the line index before locking, then bind the check to the targets actually published.
+    pub(crate) fn prepare_brief_check(
+        &mut self,
+        t: &Triage,
+    ) -> impl FnOnce(&[rain_core::SessionRepo]) -> rain_core::session::BriefCheck + use<> {
         self.brief.facts = t.facts.clone();
         self.brief.groups = t.groups.clone();
         self.brief.noise = t
@@ -233,20 +236,22 @@ impl App {
         self.brief.check.replace(None);
         let keys = self.keys.clone();
         let noise = self.brief.noise.clone();
-        let targets = Self::brief_targets(repos);
-        Box::new(move |doc| {
-            let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
-            let c = rain_overview::brief::check(
-                doc,
-                &CheckInput {
-                    keys: &keys,
-                    noise: &noise,
-                    targets: &targets,
-                    shown: Some(&shown_fn),
-                },
-            );
-            serde_json::to_value(c).unwrap_or_default()
-        })
+        move |repos: &[rain_core::SessionRepo]| -> rain_core::session::BriefCheck {
+            let targets = Self::brief_targets(repos);
+            Box::new(move |doc| {
+                let shown_fn = |k: &str, side: Side, l: (u32, u32)| shows(&shown, k, side, l);
+                let c = rain_overview::brief::check(
+                    doc,
+                    &CheckInput {
+                        keys: &keys,
+                        noise: &noise,
+                        targets: &targets,
+                        shown: Some(&shown_fn),
+                    },
+                );
+                serde_json::to_value(c).unwrap_or_default()
+            })
+        }
     }
 
     fn shown_lines(&self) -> Shown {

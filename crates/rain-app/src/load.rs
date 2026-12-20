@@ -16,7 +16,7 @@ use rain_triage::Triage;
 pub const LARGE_FILE_LINES: usize = 20_000;
 
 pub(crate) struct Publication {
-    pub(crate) repos: Vec<rain_core::SessionRepo>,
+    repos: Vec<rain_core::SessionRepo>,
     files: Vec<rain_core::RepoFiles>,
     triage: serde_json::Value,
     overview_version: Option<u64>,

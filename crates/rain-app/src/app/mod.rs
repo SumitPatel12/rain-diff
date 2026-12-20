@@ -466,13 +466,13 @@ impl App {
         self.diff = diff;
         self.whole.clear();
         let excerpts = self.excerpt_source();
-        let check = self.prepare_brief_check(&d.triage, &d.publication.repos);
+        let check = self.prepare_brief_check(&d.triage);
         self.filter.subset = None;
         {
             let mut s = self.shared.lock();
             self.shared.set_excerpt_source(excerpts);
-            self.shared.set_brief_check(check);
             d.publication.publish(&self.shared, &mut s, self.overview.as_ref(), &self.repos);
+            self.shared.set_brief_check(check(&s.repos));
             self.mirror = s.clone();
         }
         self.shared.notify_waiters();

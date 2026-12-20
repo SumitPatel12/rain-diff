@@ -108,6 +108,33 @@ fn facts_come_from_triage_and_count_the_uncited() {
 }
 
 #[test]
+fn a_fixture_uses_the_latest_session_targets_for_both_brief_checks() {
+    let mut a = app(story(), true);
+    let mut brief = story_brief();
+    brief.written_against.push(rain_core::brief::RepoSha {
+        repo: "server".into(),
+        sha: "abc1234".into(),
+    });
+    let data = crate::load::load(&a.launch, &a.shared, &|_| {}).unwrap();
+    a.mutate(|s| {
+        s.repos.push(rain_core::SessionRepo {
+            id: "server".into(),
+            target: "fed4321".into(),
+            ..Default::default()
+        });
+        s.brief = Some(brief);
+        s.bump_brief();
+    });
+    a.install(data);
+    let check = a.brief_check().unwrap();
+    assert_eq!(check.stale[0].loaded, "fed4321");
+    assert_eq!(
+        a.shared.brief_check(a.brief_doc().unwrap()),
+        serde_json::to_value(check.as_ref()).unwrap()
+    );
+}
+
+#[test]
 fn a_cite_chip_moves_the_cursor_to_its_lines() {
     let mut rt = with_brief(false);
     click(&mut rt, "cite-how.2-0");
