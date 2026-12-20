@@ -88,6 +88,13 @@ pub(crate) fn md_style(k: &Kit) -> rune_kit::MarkdownStyle {
         .heading_font(3, TextStyle::new(16.0, 600.0).lh(24.0))
 }
 
+/// Underline a filename without changing its width. The enclosing row handles navigation.
+pub(super) fn file_link_label(name: &str, k: &Kit) -> El {
+    text(name)
+        .color(k.role_color(rune_kit::TextRole::Link))
+        .text_decoration(rune::TextDecoration::underline(0..name.len()))
+}
+
 /// The ink of the letters a query matched: the one hue that reads on a row, a hovered row and
 /// the selected row in every scheme, and the hue find's hits have in the diff.
 pub(crate) fn match_ink(k: &Kit) -> Color {

@@ -348,6 +348,13 @@ fn map_nodes_take_comments_and_show_viewed_shares() {
         rt.state.mirror.threads.last_mut().unwrap().state = state;
         assert_eq!(rt.state.map_marks()["voucher-service"].threads, count);
     }
+    let file = live_el(&rt, "map-file-0").unwrap();
+    assert_eq!(file.role, "link");
+    assert_eq!(file.label.as_deref(), Some("VoucherService.cs"));
+    assert!(file.focusable);
+    click(&mut rt, "map-file-0");
+    assert_eq!(rt.state.current(), Some(g));
+    assert!(!rt.state.layout.is_open(Overlay::Map));
 }
 
 #[test]

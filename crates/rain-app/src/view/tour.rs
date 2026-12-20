@@ -6,7 +6,7 @@ use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Checkbox, Kit};
 
 use super::icons;
-use super::ui::{Activate, outline, sentence, sr};
+use super::ui::{Activate, file_link_label, outline, sentence, sr};
 use super::{STATUS_HEIGHT, TOOLBAR_HEIGHT, muted};
 use crate::app::{App, FoundBy, PeekTarget, TourStage};
 use crate::theme::{TYPE, radius};
@@ -337,13 +337,17 @@ fn end(s: &App, k: &Kit) -> El {
         );
     let mut list = col().key("tour-uncovered").w_full().gap(1.0);
     for &g in left.iter().take(10) {
-        let key = s.keys[g].clone();
-        let (dir, name) = key.rsplit_once('/').unwrap_or(("", key.as_str()));
+        let key = s.keys[g].as_str();
+        let (dir, name) = key.rsplit_once('/').unwrap_or(("", key));
         list = list.child(
             k.interactive(
                 row()
                     .key(format!("tour-uncovered-{key}"))
-                    .role("button")
+                    .role("link")
+                    .label(name)
+                    .cursor(Cursor::Pointer)
+                    .focusable(true)
+                    .press_on_return()
                     .w_full()
                     .px(6.0)
                     .py(3.0)
@@ -352,8 +356,8 @@ fn end(s: &App, k: &Kit) -> El {
                     .radius(k.radius.sm),
             )
             .on_press(move |s: &mut App, tx: &mut Tx| s.tour_jump(g, tx))
-            .child(text(name.to_owned()).font(k.ty.ui).color(k.c.text_base))
-            .child(text(dir.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink()),
+            .child(file_link_label(name, k).font(k.ty.ui))
+            .child(text(dir).font(k.ty.small).color(k.c.text_faint).truncate().shrink()),
         );
     }
     if left.len() > 10 {

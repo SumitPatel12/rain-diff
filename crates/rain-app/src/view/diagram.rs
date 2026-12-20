@@ -13,7 +13,7 @@ use super::icons;
 use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
-use super::ui::{Activate, Ghost, hairline_bottom, hairline_top, outline, sr};
+use super::ui::{Activate, Ghost, file_link_label, hairline_bottom, hairline_top, outline, sr};
 use crate::app::{App, MapTab, Overlay, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
@@ -394,37 +394,40 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
     for (i, f) in n.files.iter().enumerate() {
         let g = s.index_of(&f.path);
         let viewed = g.is_some_and(|g| s.is_viewed(g));
-        let path = f.path.clone();
-        files = files.child(
-            k.interactive(
-                row()
-                    .key(format!("map-file-{i}"))
-                    .w_full()
-                    .h(26.0)
-                    .px(6.0)
-                    .gap(8.0)
-                    .items_center()
-                    .radius(radius::BUTTON)
-                    .fill(surf.well)
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut App, tx: &mut Tx| {
-                        s.close_overlay(Overlay::Map);
-                        s.goto_cite(&path, None, rain_core::Side::New, tx);
-                    }),
-            )
+        let name = f.path.rsplit('/').next().unwrap_or_default();
+        let file = row()
+            .key(format!("map-file-{i}"))
+            .help(&f.path)
+            .w_full()
+            .h(26.0)
+            .px(6.0)
+            .gap(8.0)
+            .items_center()
+            .radius(radius::BUTTON)
+            .fill(surf.well)
             .child(if viewed {
                 icons::draw(&icons::CHECK, 14.0, r.accent)
             } else {
                 el().size(10.0, 10.0).radius(5.0).border(1.5, k.c.icon_faint).a11y_hidden()
-            })
-            .child(
-                text(f.path.clone())
-                    .font(TYPE.micro_mono)
-                    .color(if g.is_some() { k.c.text_base } else { k.c.text_faint })
-                    .truncate_head()
-                    .shrink(),
-            ),
-        );
+            });
+        let (file, label) = if g.is_some() {
+            let path = f.path.clone();
+            let link = k
+                .interactive(file)
+                .role("link")
+                .label(name)
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    s.close_overlay(Overlay::Map);
+                    s.goto_key(&path, tx);
+                });
+            (link, file_link_label(name, k))
+        } else {
+            (file, text(name).color(k.c.text_faint))
+        };
+        files = files.child(file.child(label.font(TYPE.micro_mono).truncate_head().shrink()));
     }
     top = top.child(files);
     if !threads.is_empty() {

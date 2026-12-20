@@ -486,8 +486,7 @@ fn the_end_card_lists_the_files_the_tour_never_cites() {
     assert!(!left.iter().any(|k| rt.state.is_noise(k)), "groups accepted unread are not listed");
     assert!(rt.state.status.contains(&format!("{} file(s)", left.len())));
     let first = rt.state.tour_uncovered()[0];
-    rt.update(|s, tx| s.tour_jump(first, tx));
-    settle(&mut rt);
+    click(&mut rt, &format!("tour-uncovered-{}", left[0]));
     assert_eq!(rt.state.current(), Some(first));
 }
 
