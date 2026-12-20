@@ -1205,7 +1205,7 @@ const catalog = {
     ],
     [
      "RowsOut",
-     2875,
+     2867,
      "/// Rows written over the last layout's, noting whether any came out different.\nstruct RowsOut {\n    rows: Vec<Row>,\n    n: usize,\n    same: bool,\n}"
     ]
    ],
@@ -1227,37 +1227,37 @@ const catalog = {
     ],
     [
      "Look",
-     541,
+     542,
      "/// Colours and type, from the kit's palette (or a theme's [`DiffColors`]) so themes restyle them.\nstruct Look {\n    m: Metrics,\n    font: TextStyle,\n    number: TextStyle,\n    label: TextStyle,\n    strong: TextStyle,\n    small: TextStyle,\n    small_sans: TextStyle,\n    chip: TextStyle,\n    adv: f32,\n    bg: Color,\n    text: Color,\n    muted: Color,\n    faint: Color,\n    border: Color,\n    header_bg: Color,\n    between_bg: Color,\n    hover: Color,\n    add: Tints,\n    del: Tints,\n    gap_bg: Color,\n    /// The wash of a line that moved as it was: neither the add's nor the remove's.\n    moved: Color,\n    /// A moved block's label: its text and arrow, its pill, the pill's ring and its hover.\n    chip_text: Color,\n    chip_bg: Color,\n    chip_border: Color,\n    chip_hover: Color,\n    empty_bg: Color,\n    cursor_line: Color,\n    selected: Color,\n    selection: Color,\n    accent: Color,\n    on_accent: Color,\n    comment: Color,\n    ask: Color,\n    range_bar: Color,\n    span_mark: Color,\n    find_hit: Color,\n    find_current: Color,\n    syntax: SyntaxTheme,\n    /// Changes when anything above does, for memoised rows.\n    version: u64,\n}"
     ],
     [
      "Tints",
-     587,
+     588,
      "#[derive(Clone, Copy)]\nstruct Tints {\n    line: Color,\n    word: Color,\n    sign: Color,\n    count: Color,\n}"
     ],
     [
      "Cell",
-     744,
+     745,
      "/// One side's line in a row: what a cell draws.\n#[derive(Clone)]\nstruct Cell<'a> {\n    /// Its index in the file's lines (none for unchanged lines between hunks).\n    idx: Option<u32>,\n    kind: LineKind,\n    old: Option<u32>,\n    new: Option<u32>,\n    /// The drawn part of the line, and the bytes after it that aren't drawn.\n    text: &'a str,\n    more: usize,\n    changes: Vec<Range<usize>>,\n    no_newline: bool,\n    /// A line of a formatting-only block: drawn without the change's wash.\n    quiet: bool,\n    moved: Option<Moved<'a>>,\n}"
     ],
     [
      "Marks",
-     833,
+     834,
      "/// What a row draws beyond its lines, for the memo version: the cursor, comment ranges over\n/// its lines and span marks.\n#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]\nstruct Marks {\n    cursor: bool,\n    /// The block's side and bytes, on the cursor's row.\n    block: Option<(Side, u32, u32)>,\n    /// Visual mode's side and bytes on this row (charwise).\n    vis: Option<(Side, u32, u32)>,\n    /// The viewport's height on the cursor's row, which sizes its margin box.\n    room: u32,\n    /// The viewport's width on the cursor's row while lines wrap, which places its block.\n    wide: u32,\n    range: [bool; 2],\n    spans: u64,\n}"
     ],
     [
      "View",
-     862,
+     863,
      "struct View<S> {\n    d: DiffView<S>,\n    look: Look,\n    /// Visual mode's extent, worked out once a build.\n    vis: Option<VisualSpan>,\n    /// The cursor's row and the selection's rows, worked out once a build.\n    cursor_row: Option<u32>,\n    selected: Option<(u32, u32)>,\n    row_key: std::cell::Cell<String>,\n}"
     ],
     [
      "MarkPaint",
-     2208,
+     2209,
      "struct MarkPaint {\n    span: Color,\n    find: Color,\n    selection: Color,\n    text: Color,\n    bg: Color,\n}"
     ],
     [
      "LineMarks",
-     2217,
+     2218,
      "/// Byte ranges of a line's code to mark: span comments, find hits, visual mode, the block.\nstruct LineMarks {\n    spans: Vec<Range<usize>>,\n    found: Vec<Range<usize>>,\n    vis: Option<Range<usize>>,\n    block: Option<Range<usize>>,\n}"
     ]
    ]
@@ -2726,7 +2726,7 @@ const catalog = {
     ],
     [
      "AskItem",
-     1020,
+     1024,
      "/// Palette rows for the ask settings; `query` lets `ask command: …` set the command.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum AskItem {\n    Allow,\n    Toggle,\n    Prefer,\n    Timeout(u64),\n    EditCommand,\n    SetCommand(String),\n}"
     ]
    ],
@@ -2803,16 +2803,16 @@ const catalog = {
     [
      "ComposerUi",
      31,
-     "#[derive(Clone, Debug, Default)]\npub struct ComposerUi {\n    pub mode: ComposerMode,\n    pub kind: ThreadKind,\n    pub blocking: bool,\n    pub kind_menu: bool,\n    /// The editor and its Markdown preview are expanded.\n    pub expanded: bool,\n    /// Last measured inline editor height, in points. An open editor starts unmeasured.\n    pub(crate) height: Option<f32>,\n    /// Open on an artifact rather than a line.\n    pub artifact: Option<ArtifactComposer>,\n    /// The new inline thread that took the editor's place under a line.\n    pub(crate) posted: Option<String>,\n    /// The thread whose dismiss reasons are showing.\n    pub dismissing: Option<String>,\n    pub hovered: Option<String>,\n    /// Files whose re-anchor strip is folded.\n    pub folded_strips: BTreeSet<usize>,\n    pub sel: SelectionUi,\n}"
+     "#[derive(Clone, Debug, Default)]\npub struct ComposerUi {\n    pub mode: ComposerMode,\n    pub kind: ThreadKind,\n    pub blocking: bool,\n    pub kind_menu: bool,\n    /// The editor and its Markdown preview are expanded.\n    pub expanded: bool,\n    /// Last measured inline editor height, in points. An open editor starts unmeasured.\n    pub(crate) height: Option<f32>,\n    /// Open on an artifact rather than a line.\n    pub artifact: Option<ArtifactComposer>,\n    /// Keep the replacement card first until the reviewer leaves its line.\n    pub(super) posted: Option<Annotation>,\n    /// The thread whose dismiss reasons are showing.\n    pub dismissing: Option<String>,\n    pub hovered: Option<String>,\n    /// Files whose re-anchor strip is folded.\n    pub folded_strips: BTreeSet<usize>,\n    pub sel: SelectionUi,\n}"
     ],
     [
      "SelectionUi",
      54,
-     "/// The mouse paths onto a selection in the diff: its toolbar and the right-click menu.\n#[derive(Clone, Debug, Default)]\npub struct SelectionUi {\n    /// The toolbar shows while the diff has the span or lines it was raised for.\n    pub toolbar: bool,\n    /// Where a right-click on the diff opened the menu, in window points.\n    pub menu: Option<(f32, f32)>,\n    /// A text selection a scene asks for: the active diff's file, the line and its byte range.\n    pub pending: Option<(usize, LineRef, Range<usize>)>,\n    /// What a scene does with that selection once the toolbar has been placed.\n    pub later: Option<Later>,\n    /// The middle of the selection's last box, in window points, for the context menu scene.\n    pub seen: Cell<Option<(f32, f32)>>,\n}"
+     "/// The mouse paths onto a selection in the diff: its toolbar and the right-click menu.\n#[derive(Clone, Debug, Default)]\npub struct SelectionUi {\n    pub toolbar: bool,\n    /// A posted selection still available to copy after the cursor moved away.\n    pub(crate) copy_only: Option<(usize, Anchor)>,\n    /// Where a right-click on the diff opened the menu, in window points.\n    pub menu: Option<(f32, f32)>,\n    /// A text selection a scene asks for: the active diff's file, the line and its byte range.\n    pub pending: Option<(usize, LineRef, Range<usize>)>,\n    /// What a scene does with that selection once the toolbar has been placed.\n    pub later: Option<Later>,\n    /// The middle of the selection's last box, in window points, for the context menu scene.\n    pub seen: Cell<Option<(f32, f32)>>,\n}"
     ],
     [
      "Later",
-     69,
+     70,
      "/// A scene's next step on its selection: Comment or Ask from the toolbar, or a right-click.\n#[derive(Clone, Copy, Debug, PartialEq)]\npub enum Later {\n    Compose(ComposerMode),\n    Menu,\n}"
     ]
    ],
@@ -3041,11 +3041,11 @@ const catalog = {
     [
      "ReloadState",
      108,
-     "#[derive(Default)]\npub struct ReloadState {\n    watches: Arc<Mutex<Vec<GitWatch>>>,\n    watch_started: bool,\n    watched: Arc<Mutex<Vec<Watched>>>,\n    /// A finished check: `Some(None)` = up to date again.\n    found: Arc<Mutex<Option<Option<Stale>>>>,\n    /// Each repo's last check since the last install, by folder: a watch checks its own repo.\n    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,\n    /// The repos whose diff no longer matches the mark taken when it loaded.\n    edited: Arc<Mutex<HashSet<PathBuf>>>,\n    /// Each repo's edit mark from the load being installed, in repo order.\n    pub(crate) edit_marks: Vec<Option<u64>>,\n    gate: Gate,\n    pub banner: Option<Stale>,\n    pub toast: Option<(String, Instant)>,\n    pub counts: Option<ReloadCounts>,\n    pub(crate) pending_place: Option<Captured>,\n    pub(crate) saved_place: Option<(String, Option<u32>, Side, i64)>,\n    /// The file, line and side the place last scheduled a save for.\n    pub(crate) touched_place: Option<(String, Option<u32>, Side)>,\n    /// The place moved by a scroll alone since then, unsaved.\n    pub(crate) place_unsaved: bool,\n    installs: u32,\n    /// Each thread's anchor state and `addressed?` as of the last install.\n    anchors: BTreeMap<String, (AnchorState, bool)>,\n    /// Per file, the hunks whose text changed since the file was viewed.\n    pub changed: BTreeMap<usize, Vec<usize>>,\n}"
+     "#[derive(Default)]\npub struct ReloadState {\n    watches: Arc<Mutex<Vec<GitWatch>>>,\n    watch_started: bool,\n    watched: Arc<Mutex<Vec<Watched>>>,\n    /// A finished check: `Some(None)` = up to date again.\n    found: Arc<Mutex<Option<Option<Stale>>>>,\n    /// Each repo's last check since the last install, by folder: a watch checks its own repo.\n    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,\n    /// The repos whose diff no longer matches the mark taken when it loaded.\n    edited: Arc<Mutex<HashSet<PathBuf>>>,\n    /// Each repo's edit mark from the load being installed, in repo order.\n    pub(crate) edit_marks: Vec<Option<u64>>,\n    pub(crate) hunk_hashes: BTreeMap<(usize, usize), String>,\n    gate: Gate,\n    pub banner: Option<Stale>,\n    pub toast: Option<(String, Instant)>,\n    pub counts: Option<ReloadCounts>,\n    pub(crate) pending_place: Option<Captured>,\n    pub(crate) saved_place: Option<(String, Option<u32>, Side, i64)>,\n    /// The file, line and side the place last scheduled a save for.\n    pub(crate) touched_place: Option<(String, Option<u32>, Side)>,\n    /// The place moved by a scroll alone since then, unsaved.\n    pub(crate) place_unsaved: bool,\n    installs: u32,\n    /// Each thread's anchor state and `addressed?` as of the last install.\n    anchors: BTreeMap<String, (AnchorState, bool)>,\n    /// Per file, the hunks whose text changed since the file was viewed.\n    pub changed: BTreeMap<usize, Vec<usize>>,\n}"
     ],
     [
      "Check",
-     424,
+     434,
      "/// What a repo's watches read and write.\n#[derive(Clone)]\npub(crate) struct Check {\n    watched: Arc<Mutex<Vec<Watched>>>,\n    found: Arc<Mutex<Option<Option<Stale>>>>,\n    checked: Arc<Mutex<HashMap<PathBuf, Option<Stale>>>>,\n    edited: Arc<Mutex<HashSet<PathBuf>>>,\n}"
     ]
    ],
@@ -3258,21 +3258,21 @@ const catalog = {
     [
      "Data",
      18,
-     "pub struct Data {\n    pub repos: Vec<RepoInfo>,\n    /// In reading order.\n    pub files: Vec<FileDiff>,\n    /// `<repoId>/<path>` per file.\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    pub resolved: Vec<Option<Resolved>>,\n    /// Per repo, the mark of a working-tree or index diff, taken before the diff was read.\n    pub edit_marks: Vec<Option<u64>>,\n    pub overview: Option<Loaded>,\n    /// Validation issues or load errors of the overview, for the banner.\n    pub overview_issues: Vec<String>,\n    /// Every file's tag: the overview's when there is one, else the triage group's.\n    pub tags: BTreeMap<String, FileTag>,\n    /// Groups, reasons and facts; `triage.items` is in the same order as `keys`.\n    pub triage: Triage,\n    /// Blocks that moved within the diff, by the files' order here.\n    pub moves: rain_core::moves::Moves,\n    pub timings: Timings,\n}"
+     "pub struct Data {\n    pub repos: Vec<RepoInfo>,\n    /// In reading order.\n    pub files: Vec<FileDiff>,\n    /// `<repoId>/<path>` per file.\n    pub keys: Vec<String>,\n    pub hashes: Vec<String>,\n    /// Hashes of large hunks by file in reading order and hunk index.\n    pub hunk_hashes: BTreeMap<(usize, usize), String>,\n    pub resolved: Vec<Option<Resolved>>,\n    /// Per repo, the mark of a working-tree or index diff, taken before the diff was read.\n    pub edit_marks: Vec<Option<u64>>,\n    pub overview: Option<Loaded>,\n    /// Validation issues or load errors of the overview, for the banner.\n    pub overview_issues: Vec<String>,\n    /// Every file's tag: the overview's when there is one, else the triage group's.\n    pub tags: BTreeMap<String, FileTag>,\n    /// Groups, reasons and facts; `triage.items` is in the same order as `keys`.\n    pub triage: Triage,\n    /// Blocks that moved within the diff, by the files' order here.\n    pub moves: rain_core::moves::Moves,\n    pub timings: Timings,\n}"
     ],
     [
      "Timings",
-     41,
+     43,
      "#[derive(Clone, Copy, Debug, Default)]\npub struct Timings {\n    pub diff_ms: f64,\n    pub overview_ms: f64,\n    pub total_ms: f64,\n}"
     ],
     [
      "Msg",
-     47,
+     49,
      "pub enum Msg {\n    Progress(String),\n    Done(Box<Result<Data, String>>),\n    Warm,\n    /// A file's whole texts, by file key, for expanding its unchanged ranges.\n    Texts {\n        key: String,\n        old: Option<Arc<str>>,\n        new: Option<Arc<str>>,\n    },\n    /// Several [`Msg::Texts`] to install together, so the rows are laid out once for them all.\n    Batch(Vec<Msg>),\n    /// Git's answer for the since-round lens, for the install it was asked under.\n    Lens {\n        round: u32,\n        installs: u32,\n        announce: bool,\n        maps: crate::app::LineMaps,\n    },\n}"
     ],
     [
      "GitRepo",
-     191,
+     193,
      "struct GitRepo {\n    info: RepoInfo,\n    resolved: Resolved,\n    edit_mark: Option<u64>,\n    files: Vec<FileDiff>,\n    similarity: Vec<Option<u8>>,\n    formatting_only: Vec<String>,\n}"
     ]
    ],
@@ -3306,17 +3306,17 @@ const catalog = {
     ],
     [
      "Asked",
-     294,
+     297,
      "/// The last query, compiled; `loose` forgives a typo, when a term is long enough for one.\nstruct Asked {\n    text: String,\n    strict: Query,\n    loose: Option<Query>,\n}"
     ],
     [
      "Marked",
-     300,
+     303,
      "struct Marked {\n    query: String,\n    labels: Vec<String>,\n    marks: Marks,\n}"
     ],
     [
      "Cache",
-     310,
+     313,
      "/// [`entries`] with their labels lowercased, kept while what they show stands; and the last\n/// query's matches, which a query typed on from it only narrows, so a redraw or a move of the\n/// selection matches nothing again.\n#[derive(Default)]\npub struct Cache {\n    source: Option<Source>,\n    entries: Vec<Entry>,\n    lower: Vec<String>,\n    asked: Option<Asked>,\n    /// The last query's matches, and the entries holding all its letters.\n    hits: Vec<(i32, usize)>,\n    held: Vec<usize>,\n    /// Its matches forgiving a typo, once nothing fitted as typed.\n    loose_hits: Option<Vec<(i32, usize)>>,\n    matcher: Matcher,\n    loose_matcher: Matcher,\n    marked: Option<Marked>,\n    /// Passes over the entries so far, and times marks were worked out.\n    pub scans: u32,\n    pub marks_made: u32,\n}"
     ]
    ],
