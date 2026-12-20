@@ -837,7 +837,7 @@ fn intent_warnings_require_overlapping_placed_lines_in_the_same_file() {
     assert_eq!(status, 200, "{result}");
     let copy = |path, side, line, state| {
         json!({"kind":"line","filePath":path,"anchorState":state,
-        "position":{"side":side,"line":line}, "body":"Never send a payment without a key."})
+        "position":{"side":side,"line":line}, "body":"Note: Never send a payment without a fresh key again."})
     };
     let batch = json!([
         copy("server/a.rs", "new", 23, "placed"),

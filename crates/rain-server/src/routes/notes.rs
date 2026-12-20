@@ -1,5 +1,7 @@
 //! `GET/POST /api/notes`, `DELETE /api/notes/:id`.
 
+use std::cell::OnceCell;
+
 use rain_comments::{add_notes, notes, ops, remove_note};
 use rain_core::notes::OVERVIEW_NOTE_PREFIX;
 use rain_core::{Anchor, AnchorState, Note, Session};
@@ -101,24 +103,40 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
         note.file_path = path.to_owned();
     }
     let placed = |state| matches!(state, AnchorState::Placed | AnchorState::Moved);
-    let all = s.notes.iter().chain(&overview).filter(|n| placed(n.anchor_state));
-    for note in all.clone().filter(|n| published(n)) {
+    let all: Vec<_> = s
+        .notes
+        .iter()
+        .chain(&overview)
+        .filter(|n| placed(n.anchor_state))
+        .map(|n| (n, OnceCell::new()))
+        .collect();
+    for (note, edges) in all.iter().filter(|(n, _)| published(n)) {
         let Some(anchor) = note.anchor else { continue };
         let (start, end) = anchor.lines();
         let overlaps = |repo: &str, path: &str, other: Anchor| {
             let (a, b) = other.lines();
-            let same_file = (path == note.file_path && ops::same_repo(sole, repo, &note.repo))
-                || (repo.is_empty() && path.strip_prefix(&note.repo).and_then(|s| s.strip_prefix('/')) == Some(&note.file_path));
-            same_file && anchor.side() == other.side() && a <= end && start <= b
+            if anchor.side() != other.side() || a > end || start > b {
+                return false;
+            }
+            (path == note.file_path && ops::same_repo(sole, repo, &note.repo))
+                || (repo.is_empty() && path.strip_prefix(&note.repo).and_then(|s| s.strip_prefix('/')) == Some(&note.file_path))
         };
         if words_in(&note.body).take(MIN_WORDS).count() < MIN_WORDS {
             continue;
         }
         let repeated = |text: &str| near_copy(&note.body, text);
-        let reason = if let Some(other) = all
-            .clone()
-            .find(|n| n.id != note.id && n.anchor.is_some_and(|a| overlaps(&n.repo, &n.file_path, a)) && repeated(&n.body))
-        {
+        let duplicate = all.iter().find(|(other, cached)| {
+            if !other.anchor.is_some_and(|a| overlaps(&other.repo, &other.file_path, a)) || other.id == note.id {
+                return false;
+            }
+            let left = edges.get_or_init(|| edge_words(&note.body));
+            let right = cached.get_or_init(|| edge_words(&other.body));
+            left.iter()
+                .zip(right)
+                .all(|(a, b)| a.iter().any(|w| w.eq_ignore_ascii_case(b[0])) || b[1..].iter().any(|w| w.eq_ignore_ascii_case(a[0])))
+                && repeated(&other.body)
+        });
+        let reason = if let Some((other, _)) = duplicate {
             format!("note {}", other.id)
         } else if let Some(thread) = s.threads.iter().find(|t| {
             placed(t.placement())
@@ -168,6 +186,15 @@ pub(super) fn intent_warnings(ctx: &Ctx, s: &Session, published: impl Fn(&Note) 
 
 const MIN_WORDS: usize = 6;
 
+/// Two insertions can shift the first and last words at most two places inward.
+fn edge_words(text: &str) -> [[&str; 3]; 2] {
+    let mut words = words_in(text);
+    [
+        std::array::from_fn(|_| words.next().unwrap_or_default()),
+        std::array::from_fn(|_| words.next_back().unwrap_or_default()),
+    ]
+}
+
 fn near_copy(note: &str, source: &str) -> bool {
     let mut a = words_in(note).peekable();
     let mut b = words_in(source).peekable();
@@ -197,7 +224,6 @@ fn with_insertions<'a>(longer: impl Iterator<Item = &'a str>, mut shorter: impl 
     next.is_none() && matched >= MIN_WORDS && matched >= 4 * extra
 }
 
-/// Split prose, Markdown and source comments into words for comparison.
-fn words_in(text: &str) -> impl Iterator<Item = &str> + Clone {
+fn words_in(text: &str) -> impl DoubleEndedIterator<Item = &str> + Clone {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty())
 }
