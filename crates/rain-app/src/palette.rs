@@ -169,7 +169,10 @@ pub fn entries(s: &App) -> Vec<Entry> {
         out.push(Entry {
             item: Item::Chapter(i),
             label: format!("Chapter {}: {}", i + 1, c.title),
-            hint: format!("{} file(s)", c.items.len()),
+            hint: match c.items.len() {
+                1 => "1 location".into(),
+                n => format!("{n} locations"),
+            },
             kind: "Chapter",
         });
     }
@@ -472,6 +475,34 @@ pub fn run_selected(s: &mut App, tx: &mut Tx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chapter_hints_count_distinct_ranges_and_revisions_in_one_file() {
+        use rain_core::overview::{GraphFileRef, GraphRevision};
+
+        let mut a = crate::tests::app(crate::tests::story(), true);
+        let chapter = a.chapters.chapters.iter().position(|c| c.id == "blast").unwrap();
+        let hint = |a: &App| entries(a).into_iter().find(|e| e.item == Item::Chapter(chapter)).unwrap().hint;
+        assert_eq!(hint(&a), "1 location");
+
+        let doc = &mut a.overview.as_mut().unwrap().document;
+        let node = doc.graph.nodes.iter_mut().find(|n| n.id == "account-service").unwrap();
+        let first = node.files[0].clone();
+        node.files.extend([
+            GraphFileRef {
+                start_line: Some(57),
+                end_line: Some(60),
+                ..first.clone()
+            },
+            GraphFileRef {
+                revision: Some(GraphRevision::Base),
+                ..first.clone()
+            },
+            first,
+        ]);
+        a.chapters = rain_overview::chapters(doc, &a.keys, &a.tags);
+        assert_eq!(hint(&a), "3 locations");
+    }
 
     #[test]
     fn typing_on_finds_what_a_fresh_search_finds_and_changes_show() {
