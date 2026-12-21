@@ -21,24 +21,33 @@
     </div>
   </header>
   <div class="model">
-    <div class="matrix floor" aria-hidden="true"></div>
-    <svg viewBox="0 0 1490 1110" class="guides" aria-hidden="true"></svg>
-    <div class="matrix panels" inert></div>
-    <svg viewBox="0 0 1490 1110" class="targets" aria-hidden="true"></svg>
+    <div class="projection">
+      <div class="matrix floor" aria-hidden="true"></div>
+      <svg viewBox="0 0 1490 1110" class="guides" aria-hidden="true"></svg>
+      <div class="matrix panels" inert></div>
+      <svg viewBox="0 0 1490 1110" class="targets" aria-hidden="true"></svg>
+    </div>
   </div>
   <aside class="inspector">
-    <p>Hover to lift a pane. Select it to keep it open. Esc closes the view.</p>
     <div class="parts" role="group" aria-label="Inspect a pane"></div>
-    <div class="description" aria-live="polite">
+    <section class="description" aria-labelledby="subject">
       <small id="package"></small>
       <h2 id="subject"></h2>
-      <p id="message"></p>
-      <a id="guide"></a> &nbsp; <a id="code" target="_blank" rel="noopener"></a>
-    </div>
+      <div id="scenarios" role="group" aria-label="Compare outcomes"></div>
+      <div aria-live="polite">
+        <svg id="example" viewBox="0 0 500 250" aria-hidden="true"></svg>
+        <p id="message"></p>
+      </div>
+      <nav aria-label="Explore the selected pane">
+        <a id="guide"></a>
+        <a id="code" target="_blank" rel="noopener"></a>
+        <a id="workflow"></a>
+      </nav>
+    </section>
     <button id="isolate" aria-pressed="false">Isolate pane</button>
   </aside>
   <footer class="caption">
-    <span>Conversation scene &nbsp; / &nbsp; 1440 × 900 pt</span>
+    <span>Hover to lift &nbsp; · &nbsp; Select to pin &nbsp; · &nbsp; Esc to reset</span>
     <span id="dimension"></span>
   </footer>
 </main>

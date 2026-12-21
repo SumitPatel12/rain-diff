@@ -22,9 +22,13 @@
 }
 .tools button:hover,#isolate:hover { background:var(--accent) }
 .model {
-  position:absolute; left:35px; top:206px; width:1490px; height:1110px;
+  position:absolute; left:35px; top:206px; width:1360px; height:1110px;
   background:radial-gradient(circle,var(--line) 1.2px,transparent 1.4px) center/25px 25px;
   border-block:2px solid var(--line);
+}
+.projection {
+  position:absolute; top:46px; left:2px; width:1490px; height:1110px;
+  transform-origin:top left; transform:scale(.91);
 }
 .matrix { position:absolute; transform-origin:0 0; width:1440px; height:900px }
 .matrix.floor {
@@ -44,24 +48,50 @@
 .panels.separated [data-region].muted { opacity:.46 }
 .targets polygon { fill:transparent; cursor:pointer }
 .inspector {
-  position:absolute; top:206px; right:60px; width:377px; height:1110px;
+  position:absolute; top:206px; right:60px; width:500px; height:1110px;
   border-top:2px solid var(--ink);
 }
-.inspector p { font-size:28px; line-height:1.42; color:var(--muted); margin:27px 0 34px }
 .parts button {
-  font-size:32px; font-weight:550; letter-spacing:-.8px; text-align:left;
-  width:100%; min-height:92px; border-top:2px solid var(--line); padding:0;
+  font-size:30px; font-weight:550; letter-spacing:-.7px; text-align:left;
+  width:100%; height:69px; border-bottom:1px solid var(--line); padding:0;
 }
-.parts button:last-child { border-bottom:2px solid var(--line) }
 .parts button::before {
-  content:attr(data-id); font:500 24px ui-monospace,monospace; padding-right:22px; color:var(--part);
+  content:attr(data-id); font:500 23px ui-monospace,monospace; padding-right:22px; color:var(--part);
 }
-.parts button[aria-pressed=true],.parts button:hover { color:var(--part) }
-.parts button[aria-pressed=true]::after { content:'●'; float:right; font-size:26px }
-.description { margin-top:52px }
-.description small { color:var(--part); font-size:20px; letter-spacing:0 }
-.description h2 { font-weight:560; font-size:42px; letter-spacing:-1.6px; line-height:1.06; margin:18px 0 0 }
-.description p { margin:22px 0; font-size:27px }
-.description a { font:24px ui-monospace,monospace; text-underline-offset:6px; color:var(--part) }
+.parts button:is([aria-pressed=true],:hover),.parts .current { color:var(--part) }
+.parts .current::after { content:'↓'; float:right }
+.parts button[aria-pressed=true]::after { content:'●'; font-size:23px }
+.description { margin-top:30px }
+.description small { color:var(--part); font-size:21px; letter-spacing:0; text-transform:none }
+.description h2 { font-weight:590; font-size:39px; letter-spacing:-1.3px; margin:12px 0 20px }
+.description p { font-size:27px; line-height:1.32; color:var(--muted); margin:14px 0 0 }
+#scenarios { display:flex; gap:8px }
+#scenarios button {
+  flex:1; white-space:nowrap; border:2px solid var(--line); border-radius:10px;
+  padding:11px 8px; font-size:24px; font-weight:530;
+}
+#scenarios button:hover { border-color:var(--part) }
+#scenarios button[aria-pressed=true] { background:var(--part); border-color:var(--part); color:var(--paper) }
+#example {
+  display:block; margin-top:17px; color:var(--part);
+  background:radial-gradient(circle,var(--line) 1px,transparent 1px) center/22px 22px;
+}
+#example text { fill:var(--ink); font-size:24px }
+#example .mark { fill:var(--part); font-weight:650 }
+#example .caption-line { fill:var(--muted); font:21px ui-monospace,monospace }
+#example .signal { fill:color-mix(in srgb,var(--part) 15%,var(--paper)); stroke:var(--part); stroke-width:2 }
+#example .bar { stroke-width:5; stroke-linecap:round }
+#example .trace { stroke:currentColor; stroke-width:3; fill:none; animation:trace .42s ease-out }
+@keyframes trace { from { stroke-dasharray:0 500 } to { stroke-dasharray:500 0 } }
+.description nav {
+  position:absolute; inset:auto 0 90px; display:flex; align-items:center; flex-wrap:wrap;
+  gap:20px 26px; border-top:1px solid var(--line); padding-top:18px;
+}
+.description a { font-size:24px; text-underline-offset:6px; color:var(--part); font-weight:540 }
+.description #code { margin-left:auto; font:21px ui-monospace,monospace }
+#workflow { flex-basis:100% }
 #isolate { position:absolute; bottom:4px; left:0 }
 .exploded .caption { bottom:33px; color:var(--muted) }
+.exploded .waiting-only .rw-filters span:first-child { color:var(--mid); background:none }
+.exploded .waiting-only .rw-filters span:nth-child(2) { color:var(--fg); background:#8883 }
+.exploded .waiting-only .filtered { display:none }

@@ -5,24 +5,91 @@
 (() => {
   const parts = [
     {
-      region: 'files', name: 'Files', color: 'var(--sea)', crate: 'rain-tree',
-      title: 'Choose the next file',
-      text: 'Six files need close review. Two more belong to Review. The generated files sit in a separate group below the list.',
-      path: 'view/board.rs'
+      region:'files', name:'Files', color:'var(--sea)', crate:'rain-app / changed_since_viewed',
+      title:'Same path, new work?', model:'files', type:'TreeState', diagram:hunks,
+      path:'rain-app/src/app/reload.rs#L223-L247',
+      workflow:'stack.html#flow-3-1', action:'Trace a viewed mark',
+      cases:[
+        ['Edited hunk', 'The diff changed, so the file needs review. The letters represent hunk hashes. Comparing them reveals that only C is new.'],
+        ['Reordered hunks', 'Swapping A and B changes the file hash. The file needs review again, but both hunk hashes still match the saved set.']
+      ]
     },
     {
-      region: 'reader', name: 'Diff reader', color: 'var(--tint)', crate: 'rain-diffview',
-      title: 'Read code in context',
-      text: 'The reader places replies beside the line they discuss. The orphaned comment above line 1 still shows the code its author saw.',
-      path: 'view/diff.rs'
+      region:'reader', name:'Diff reader', color:'var(--tint)', crate:'rain-diffview / DiffState::draw',
+      title:'Split, but only one column?', model:'diff', type:'Block', diagram:layout,
+      path:'rain-diffview/src/state.rs#L879-L909',
+      workflow:'flow.html', action:'Follow a comment across a rewrite',
+      cases:[
+        ['Added file', 'The voucher form has no old side. Even with room for two columns, Rain gives the new file the full width.'],
+        ['Modified', 'With room for two sides, Rain pairs similar edits. An inserted line leaves a gap on the left so later rows stay aligned.'],
+        ['Narrow', 'When fewer than 60 code columns fit per side, Rain falls back to unified rows. The Split preference survives resizing.']
+      ]
     },
     {
-      region: 'conversation', name: 'Conversation', color: 'var(--amber)', crate: 'rain-app',
-      title: 'Decide who acts next',
-      text: 'The same threads appear here by state. Your turn needs a reply. Addressed asks you to confirm a fix. Orphaned keeps the original excerpt.',
-      path: 'view/conversation.rs#L731-L779'
+      region:'conversation', name:'Conversation', color:'var(--amber)', crate:'rain-app / ConvFilter::keeps',
+      title:'Why three waiting?', model:'agent', type:'Answer', diagram:waiting,
+      path:'rain-app/src/app/conversation.rs#L80-L119',
+      workflow:'stack.html#flow-2-1', action:'Trace a question and its reply',
+      cases:[
+        ['All threads', 'The agent spoke last on the issue and orphaned note. F2 needs confirmation. Your own question and the settled nit do not count.'],
+        ['Waiting filter', 'The filter keeps only Your turn and Addressed. The orphaned note still counts toward the badge, but the filter hides its Orphaned section.']
+      ]
     }
   ];
+
+  // Each drawing fits a 500 × 250 space. The example text under it also
+  // communicates the outcome for readers who cannot see the illustration.
+  const label = (x,y,text,style='',align='start') =>
+    `<text x="${x}" y="${y}" class="${style}" text-anchor="${align}">${text}</text>`;
+
+  /** A, B and C stand for three distinct hunk hashes in a two-hunk example. */
+  function hunks(reordered) {
+    const hunk = (x,y,id) => `<g transform="translate(${x} ${y})">
+      <rect class="signal" width="153" height="62" rx="9"/>
+      ${label(18,40,id,'mark')}
+      <path stroke="currentColor" class="bar" d="M53 19h77M53 32h${{A:52,B:31,C:68}[id]}M53 45h39"/>
+    </g>`;
+    return label(23,30,'Viewed','caption-line') + label(324,30,'Reloaded','caption-line') +
+      hunk(21,49,'A') + hunk(21,129,'B') +
+      hunk(325,49,reordered ? 'B' : 'A') + hunk(325,129,reordered ? 'A' : 'C') +
+      (reordered
+        ? '<path class="trace" d="M174 80C252 80 248 160 325 160M174 160C252 160 248 80 325 80"/>'
+        : '<path class="trace" d="M174 80H325M174 160H213M280 160H325"/>' + label(247,168,'≠','mark','middle')) +
+      label(249,234,reordered ? '0 new hunks' : '1 new hunk','mark','middle');
+  }
+
+  /** Compare three files or widths without changing the Split preference. */
+  function layout(scenario) {
+    const split = scenario === 1;
+    const lines = (x,width,rows) => rows.map((sign,i) => {
+      if (!sign) return '';
+      const y = 54+i*43;
+      return `<rect x="${x}" y="${y}" width="${width}" height="38" rx="5"
+        fill="var(--paper)" stroke="var(--line)" class="${sign==='·' ? '' : 'signal'}"/>
+        ${label(x+14,y+27,sign,'mark')}
+        <path class="bar" stroke="var(--muted)" d="M${x+50} ${y+19}h${(width-65)*[.84,.49,.69,.9][i]}"/>`;
+    }).join('');
+    if (split) return label(16,30,'Old','caption-line') + label(268,30,'New','caption-line') +
+      lines(16,218,['·','−','','·']) + lines(266,218,['·','+','+','·']);
+    return label(16,30,scenario ? 'Unified rows' : 'Only the new side','caption-line') +
+      lines(16,468,scenario ? ['·','−','+','·'] : ['+','+','+','+']);
+  }
+
+  /** Compare the global waiting predicate with the conversation filter. */
+  function waiting(filtered) {
+    const names = ['Your turn','Addressed','Yours','Orphaned','Settled'];
+    return label(14,29,'Section','caption-line') + label(285,29,'Badge','caption-line','middle') +
+      label(434,29,'Listed','caption-line','middle') + names.map((name,i) => {
+        const y = 62+i*40;
+        const counted = [0,1,3].includes(i);
+        const listed = !filtered || i < 2;
+        const dot = (x,on) => `<circle cx="${x}" cy="${y}" r="12"
+          stroke="${on?'currentColor':'var(--line)'}" stroke-width="2" fill="${on?'currentColor':'var(--paper)'}"/>
+          ${on?`<path d="M${x-6} ${y}l4 4 8-9" stroke="var(--paper)" fill="none" stroke-width="3"/>`:''}`;
+        return label(14,y+8,name,i===3 ? 'mark' : '') + dot(285,counted) + dot(434,listed);
+      }).join('');
+  }
+
   const find = selector => document.querySelector(selector);
   const panels = find('.panels');
   const floor = find('.floor');
@@ -103,20 +170,47 @@
     frame();
   }
 
+  // The native scene contains one thread per section. The rounds list is
+  // independent of thread filtering and stays visible in both cases.
+  const conversation = panels.querySelector('.rw-conversation');
+  for (const heading of [...conversation.querySelectorAll('.rw-section')].slice(2,5)) {
+    heading.classList.add('filtered');
+    if (heading.nextElementSibling.matches('.rw-summary')) heading.nextElementSibling.classList.add('filtered');
+  }
+
+  function compare(index) {
+    const part = parts[selected];
+    Array.from(find('#scenarios').children).forEach((button,i) => button.setAttribute('aria-pressed', index === i));
+    find('#example').innerHTML = part.diagram(index);
+    find('#message').textContent = part.cases[index][1];
+    conversation.classList.toggle('waiting-only', part.region === 'conversation' && index === 1);
+  }
+
   /** Pin a pane or release it on a second click. The last description stays visible. */
   function select(index, hold = true) {
     pinned = hold && !(pinned && selected === index);
     selected = index;
     const part = parts[selected];
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', pinned && i === selected));
+    buttons.forEach((button, i) => {
+      button.setAttribute('aria-pressed', pinned && i === selected);
+      button.classList.toggle('current',i === selected);
+    });
     find('.description').style.setProperty('--part', part.color);
     find('#package').textContent = part.crate;
     find('#subject').textContent = part.title;
-    find('#message').textContent = part.text;
-    find('#guide').href = 'atlas.html#' + ['files','diff','agent'][index];
-    find('#guide').textContent = 'Guide ↗';
-    find('#code').textContent = part.path.split('/')[1].split('#')[0] + ' ↗';
-    find('#code').href = 'https://github.com/SumitPatel12/rain-diff/blob/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e/crates/rain-app/src/' + part.path;
+    find('#scenarios').replaceChildren(...part.cases.map(([title],i) => {
+      const choice = document.createElement('button');
+      choice.textContent = title;
+      choice.onclick = () => compare(i);
+      return choice;
+    }));
+    compare(0);
+    find('#guide').href = 'atlas.html#model-' + part.model;
+    find('#guide').textContent = part.type + ' and API ↗';
+    find('#workflow').href = part.workflow;
+    find('#workflow').textContent = part.action + ' →';
+    find('#code').textContent = part.path.split('/').pop().split('#')[0] + ' ↗';
+    find('#code').href = 'https://github.com/SumitPatel12/rain-diff/blob/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e/crates/' + part.path;
     const pane = panes[index];
     find('#dimension').textContent = `${part.name}   /   ${pane.offsetWidth} × ${pane.offsetHeight} pt`;
     draw();
