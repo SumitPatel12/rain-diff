@@ -105,11 +105,12 @@
   const buttons = [...page.querySelectorAll('.pick')];
   let pinned = -1;
   let preview = -1;
+  let exploring = false;
   let current = -1;
 
   /** Keep the explanation and the layer selection in sync during inspection. */
   function render() {
-    const open = pinned >= 0 || preview >= 0;
+    const open = exploring || pinned >= 0 || preview >= 0;
     drawing.classList.toggle('open',open);
     drawing.classList.toggle('pinned',pinned >= 0);
     close.disabled = pinned < 0;
@@ -142,18 +143,28 @@
   function readLocation() {
     pinned = diagrams.findIndex(d => d.id === location.hash.slice(1));
     preview = -1;
+    exploring = false;
     render();
   }
   drawing.onpointermove = event => {
     if (event.pointerType === 'touch' || pinned >= 0) return;
     const layer = event.target.closest('.plate');
     if (layer && Number(layer.dataset.layer) !== preview) {
+      exploring = true;
       preview = Number(layer.dataset.layer);
       render();
     }
   };
-  drawing.onpointerleave = () => { preview = -1; render(); };
+  drawing.onpointerleave = () => { exploring = false; preview = -1; render(); };
   plates.forEach((plate,i) => {
+    // The pointer can land on a different surface while the stack opens.
+    // Keep the stack open in a gap without highlighting the wrong surface.
+    plate.onpointerenter = () => {
+      if (exploring) { preview = i; render(); }
+    };
+    plate.onpointerleave = () => {
+      if (exploring && preview === i) { preview = -1; render(); }
+    };
     plate.onclick = event => {
       if (pinned === i && event.target.closest('a')) return;
       event.preventDefault();

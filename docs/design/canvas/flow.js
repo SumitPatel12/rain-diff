@@ -260,6 +260,10 @@
       play.click();
     }
   });
-  compare(false);
-  seek(0);
+  window.addEventListener('pagehide', () => {
+    pause();
+    history.replaceState({current,keep:steps[3]===outdated[0]},'');
+  });
+  compare(history.state?.keep ?? false);
+  seek(history.state?.current ?? 0);
 })();

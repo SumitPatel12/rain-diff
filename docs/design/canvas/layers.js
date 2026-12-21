@@ -102,6 +102,7 @@
   let selected = 1;
   let preview = null;
   let pinned = false;
+  let scenario = 0;
   let flat = false;
   let alone = false;
   const buttons = [];
@@ -179,6 +180,7 @@
   }
 
   function compare(index) {
+    scenario = index;
     const part = parts[selected];
     Array.from(find('#scenarios').children).forEach((button,i) => button.setAttribute('aria-pressed', index === i));
     find('#example').innerHTML = part.diagram(index);
@@ -253,5 +255,22 @@
       select(selected,false);
     }
   });
-  select(selected,false);
+  // Reopen the same pane and example after a trip to its data sheet.
+  window.addEventListener('pagehide', () => {
+    history.replaceState({selected,scenario,flat,alone,pinned,separation:range.value},'');
+  });
+  function restore() {
+    const saved = history.state;
+    if (saved && parts[saved.selected]) {
+      flat = saved.flat;
+      alone = saved.alone;
+      range.value = saved.separation;
+      pinned = false;
+      select(saved.selected,saved.pinned);
+      compare(saved.scenario);
+    } else select(selected,false);
+    draw(false);
+  }
+  window.addEventListener('pageshow', () => requestAnimationFrame(() => draw(false)));
+  restore();
 })();

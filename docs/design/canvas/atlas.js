@@ -1,5 +1,5 @@
 /**
- * The overview and its six sheets share one canvas. Section keys double as URL
+ * The overview, guides and data sheets share one canvas. Section keys double as URL
  * fragments so each sheet can be bookmarked and browser history works offline.
  */
 (() => {
@@ -153,10 +153,15 @@
     sample.labels.forEach((label,index) => {
       const button = document.createElement('button');
       button.textContent = label;
-      button.onclick = () => show(index);
+      button.onclick = () => {
+        show(index);
+        // Back from a workflow should restore the case that prompted the visit.
+        history.replaceState({topic:key,example:index},'');
+      };
       group.append(button);
     });
-    show(sample.initial);
+    const saved = history.state;
+    show(saved?.topic === key && sample.labels[saved.example] ? saved.example : sample.initial);
   }
 
   function draw() {
