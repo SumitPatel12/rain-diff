@@ -96,7 +96,8 @@
     page.innerHTML = `<article class="sheet" data-area="${key}">
       <header class="atlas-bar"><a href="#overview">← System atlas</a>
         <span>Rain &nbsp; / &nbsp; Section ${number(key)} of 06</span>
-        <a class="model-link" href="#model-${key}">API &amp; data · ${window.rainContracts[key].type} →</a>${trace(key)}</header>
+        <a class="model-link" href="#model-${key}">API &amp; data · ${window.rainContracts[key].type} →</a>
+        ${key==='api' ? '<a href="#model-events">Events →</a>' : ''}${trace(key)}</header>
       <div class="intro"><h1>${title}</h1><p>${summary}</p></div>
       <div class="body">
         <figure>${window.rainFigure(key)}<figcaption>${window.rainCaptions[key]}</figcaption></figure>
@@ -118,8 +119,9 @@
   function model(key) {
     const {title,question,type,typeSource,fields,calls,invariant} = window.rainContracts[key];
     const sample = window.rainModels[key];
-    page.innerHTML = `<article class="sheet implementation" data-area="${key}">
-      <header class="atlas-bar"><a href="#${key}">← ${sections[key].title}</a>
+    const topic = key==='events' ? 'api' : key;
+    page.innerHTML = `<article class="sheet implementation" data-area="${topic}">
+      <header class="atlas-bar"><a href="#${topic}">← ${sections[topic].title}</a>
         <a href="#overview">System atlas</a>
         <a href="architecture.html#${architecture(key)}">Architecture ↗</a>${trace(key)}</header>
       <div class="intro"><h1>${title}</h1><p>${question}</p></div>
@@ -160,7 +162,7 @@
   function draw() {
     const key = location.hash.slice(1);
     const topic = key.slice(6);
-    if (key.startsWith('model-') && Object.hasOwn(sections,topic)) model(topic);
+    if (key.startsWith('model-') && Object.hasOwn(window.rainContracts,topic)) model(topic);
     else if (Object.hasOwn(sections,key)) sheet(key);
     else overview(key);
     document.title = 'Rain · ' + (page.querySelector('.sheet h1')?.textContent || 'System atlas');

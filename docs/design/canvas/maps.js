@@ -48,26 +48,26 @@ window.rainMaps = (() => {
     nodes:{
       ask:      node(159,407,'thread','Question','Thread + line','agent'),
       offer:    node(506,407,'queue','Handoff','Check ownership','agent'),
-      events:   node(506,162,'cli','Event watch','CLI reads cursor','api'),
+      events:   node(506,162,'cli','Event watch','kinds=ask','model-events'),
       agent:    node(966,162,'agent','Attached agent','Claim thread','agent'),
       prompt:   node(506,681,'notes','Build prompt','Code + discussion','agent'),
       command:  node(966,681,'command','Local command','Run in free slot','agent'),
-      gate:     node(966,407,'check','Check reply','Still pending?','agent'),
+      gate:     node(966,407,'check','Check owner','Launcher only','agent'),
       reply:    node(1280,407,'session','Session','Publish reply','session')
     },
     paths:[
       path('M228 407H435',331,387,'enqueue'),
       path('M450 364L362 276V199L437 162',230,246,'prefer agent'),
       path('M575 162H895',736,142,'question + ID'),
-      path('M1026 196L1127 248V336L1030 382',1245,309,'reply via CLI'),
+      path('M1030 162H1248L1280 194V331',1224,138,'CLI + API'),
       path('M448 450L362 536V617L438 681',228,588,'no claim'),
       path('M575 681H895',738,661,'if approved'),
       path('M1024 636L1099 561V490L1031 434',1178,567,'output',true),
       path('M1036 407H1209',1122,387,'valid'),
-      path('M897 407H675',786,387,'discard late',true)
+      path('M897 407H675',766,387,'discard stdout',true)
     ],
     stop:'<path d="M647 395l24 24m0-24l-24 24" stroke="currentColor" stroke-width="6"/>',
-    footer:'A waiting question can stay queued. A late command result cannot overwrite an agent’s answer.'
+    footer:'Only the local command needs the ownership check. Attached replies go through the import API.'
   };
 
   function component(id,n,base) {

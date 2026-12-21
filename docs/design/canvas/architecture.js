@@ -13,13 +13,13 @@
       crates:'rain-app · rain-tree · rain-diffview · rain-syntax',
       foot:'rain-diagram renders overview graphs. The separate rain-lab playground compares layouts.',
       rows:[
-        ['files','tree','File keys','TreeState','matches','filter','Visible files','shown_keys','indices','queue','Reader subset','global → local'],
-        ['diff','diff','Changed lines','FileDiff.lines','runs','loader','Pairing','Block','pairs','syntax','Visible rows','DiffView'],
-        ['session','session','Window copy','App.mirror','threads','thread','Annotations','line + side','anchors','window','Inline cards','thread ID']
+        ['model-files','tree','File keys','TreeState','matches','filter','Visible files','is_shown','indices','queue','Reader subset','global → local'],
+        ['model-diff','diff','Changed lines','FileDiff.lines','runs','loader','Pairing','Block','pairs','syntax','Visible rows','DiffView'],
+        ['model-session','session','Window copy','App.mirror','threads','thread','Annotations','line + side','anchors','window','Inline cards','thread ID']
       ],
-      example:'What changes when you mark a file viewed?', flow:3,
+      example:'What changes when you mark a file viewed?', target:'stack.html#flow-3-1', action:'Trace the viewed mark',
       steps:[
-        ['tree','Update the tree','A file key locates the entry. Only a matching file changes the counts of its parent folders.','rain-tree/src/model.rs#L338-L360'],
+        ['tree','Update the tree','A file key locates the entry. Only files matching the filter affect their parent folders’ counts.','rain-tree/src/model.rs#L338-L360'],
         ['diff','Fold both readers','Rain maps the global index into the filtered subset. It folds the file in both layouts.','rain-app/src/app/session.rs#L148-L172'],
         ['session','Remember the content','Rain stores the file hash and each hunk’s text hash. A later reload can identify changed hunks.','rain-app/src/app/session.rs#L149-L163']
       ]
@@ -31,11 +31,11 @@
       crates:'rain-git · rain-triage · rain-overview · rain-core · rain-comments · rain-server',
       foot:'The worker prepares data. The UI installs it. Disk writes run after the session lock is released.',
       rows:[
-        ['load','git','Git comparison','base + target','patch','loader','Parse hunks','FileDiff','files','filter','Review order','Triage'],
-        ['session','thread','Old threads','base snapshot','match','diff','New anchors','Publication','merge','session','Live session','Shared::lock'],
+        ['model-load','git','Git comparison','base + target','patch','loader','Parse hunks','FileDiff','files','filter','Review order','Triage'],
+        ['flow.html','thread','Old threads','base snapshot','match','diff','New anchors','Publication','merge','session','Live session','Shared::lock'],
         ['session','session','Session edit','version','capture','notes','Snapshot','JSON + sequence','unlock','disk','Atomic save','latest wins']
       ],
-      example:'A reply arrives while a reload is in flight', flow:4,
+      example:'A reply arrives while a reload is in flight', target:'flow.html', action:'Compare two reloads',
       steps:[
         ['loader','Save a baseline','The worker matches old anchors against the new patch. It keeps the original threads for comparison.','rain-app/src/load.rs#L17-L47'],
         ['api','Accept a live edit','A reply arrives through the local API. It changes the comment version while the worker is busy.','rain-server/src/routes/compat.rs#L107-L140'],
@@ -45,15 +45,15 @@
     {
       id:'agent', title:'Agent access', label:'External clients + jobs',
       brief:'An attached agent can watch and claim a question. With approval, Rain can also send the prompt to a local command over stdin.',
-      guides:{api:'ImportBody',agent:'Answer'},
+      guides:{api:'ImportBody',events:'Event',agent:'Answer'},
       crates:'rain · rain-cli · rain-ask',
       foot:'The CLI runs separately. The HTTP routes and the final decision to post a reply live inside Rain.',
       rows:[
-        ['api','cli','CLI client','comment add','JSON','api','Local API','comment-imports','apply','thread','New thread','line + excerpt'],
-        ['agent','watch','Watch events','GET /api/events','ask','agent','Attached agent','claim by ID','reply','session','Thread update','Answer'],
-        ['agent','notes','Code excerpt','PromptCtx','stdin','command','Local child','ask.command','stdout','check','Check owner','finish']
+        ['model-api','cli','CLI client','comment add','JSON','api','Local API','comment-imports','apply','thread','New thread','line + excerpt'],
+        ['model-events','watch','Watch events','kinds=ask','ask','agent','Attached agent','claim by ID','reply','session','Thread update','Answer'],
+        ['model-agent','notes','Code excerpt','PromptCtx','stdin','command','Local child','ask.command','stdout','check','Check owner','finish']
       ],
-      example:'Can a late answer overwrite a reply?', flow:5,
+      example:'Can a late answer overwrite a reply?', target:'atlas.html#model-agent', action:'Compare answer owners',
       steps:[
         ['queue','Reserve one slot','A queued question waits for a claim or for capacity to run the approved command.','rain-app/src/app/ask.rs#L449-L514'],
         ['agent','Accept a claim','An attached agent can take ownership while the command is running. Rain cancels the local job.','rain-app/src/app/ask.rs#L566-L591'],
@@ -78,7 +78,7 @@
           <text y="111">${title}</text><text class="type" y="149">${type}</text>
         </g>`;
     }).join('');
-    return `<a transform="translate(0,${159+index*254})" href="atlas.html#model-${key}"
+    return `<a transform="translate(0,${159+index*254})" href="${key.endsWith('.html') ? key : 'atlas.html#'+key}"
       aria-label="${items[1]} to ${items[9]}. Open implementation guide">
       <rect x="15" y="-83" width="1410" height="249" rx="18"/>
       <text class="order" x="64" y="-35">0${index+1}</text>${nodes}
@@ -128,7 +128,7 @@
     const data = diagrams[current];
     trace.dataset.layer = current;
     trace.innerHTML = `<div class="case-head">
-      <h2>${data.example}</h2><a href="stack.html#flow-${data.flow}-1">Trace the workflow →</a>
+      <h2>${data.example}</h2><a href="${data.target}">${data.action} →</a>
       </div><ol>${data.steps.map(([icon,title,text,path]) =>
         `<li><svg viewBox="0 0 100 100" aria-hidden="true">${window.rainSymbol(icon)}</svg>
           <div><a class="source" href="${source+path}" title="${path}" target="_blank" rel="noopener">${title} ↗</a>

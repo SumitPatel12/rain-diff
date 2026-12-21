@@ -128,6 +128,25 @@ window.rainModels = (() => {
       + json(40,bodies[i])+json(531,replies[i]);
   }
 
+  // The tail is the same for each scenario. Before event 504 there are
+  // 499 other slots in the ring. Here 5 is the oldest retained sequence.
+  function events(i) {
+    const since=[500,503,2][i];
+    const result=i===1?504:503;
+    return title(36,60,'GET /api/events') + code(948,60,'?kinds=ask&amp;since='+since+'&amp;timeout=0',accent,23,'end')
+      + path('M35 94H965') + code(38,148,'Event ring',muted) + code(963,148,'head = 504',muted,24,'end')
+      + ['…','reply','ask','ask','viewed'].map((kind,j) => {
+        const x=35+j*189;
+        const matched=kind==='ask' && since<500+j;
+        return box(x,183,171,129,matched?tint:'none',matched?accent:line)
+          + code(x+85,229,j?500+j:'5…500',muted,21,'middle')
+          + code(x+85,278,kind,matched?accent:ink,26,'middle');
+      }).join('') + path('M35 360H965') + symbol('cli',31,382,1.05)
+      + code(162,422,'seq = '+result,accent) + code(417,422,'changed = '+(i!==1))
+      + code(746,422,'gap = '+(i===2),i===2?warm:ink)
+      + code(162,473,i===1?'events = []':'events = [#502, #503]',muted);
+  }
+
   function agent(i) {
     const paths = [
       ['Queued','Answering','Answered'],
@@ -175,6 +194,11 @@ window.rainModels = (() => {
       'The server counted one input and applied zero edits. A CLI reply with this warning exits with code 3.',
       'A blank body fails validation before any entry is applied.'
     ],1),
+    events: example(events,['Matching events','No match','Expired cursor'],[
+      'The last matching event is 503. The later viewed event remains beyond this response’s cursor.',
+      'Only event 504 follows the cursor. It fails the filter, so an empty poll advances to the head.',
+      'Events 3 and 4 have been evicted. Even with two recent matches the response reports a gap.'
+    ]),
     agent: example(agent,['Command answers','Agent claims','Timeout'],[
       'With no claim, a successful command can attach its output as message m2.',
       'A claim changes the owner. The command stops and only the attached agent’s reply reaches the thread.',

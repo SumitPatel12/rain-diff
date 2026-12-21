@@ -150,6 +150,32 @@ window.rainContracts = (() => {
       invariant: 'In a 200 response, count includes skipped entries. Check changed and warnings to learn whether the batch edited the session.',
       flow: 0, step: 1
     },
+    events: {
+      title: 'Reading the event queue',
+      question: 'Which number should the next watch send when a poll returns no events?',
+      type: 'Event',
+      typeSource: session + '#L380-L399',
+      fields: [
+        field('seq', 'The ring assigns each event a sequence number. This is separate from Session.version.',
+          session + '#L578-L593'),
+        field('kind', 'The kinds query selects events. An empty kinds value requests all types.',
+          'rain-server/src/routes/events.rs#L77-L111'),
+        field('author', 'For agent polls, the default excludes events by claude to avoid echoing replies.',
+          'rain-server/src/routes/events.rs#L104-L123'),
+        field('data', 'For imports, an ask carries question and threadId. A reply carries messageId.',
+          routes + '#L72-L93')
+      ],
+      calls: [
+        call('GET /api/events?kinds=ask', 'Include for=agent to refresh presence. Omitting kinds selects the legacy snapshot API.',
+          'rain-server/src/routes/events.rs#L13-L24'),
+        call('Shared::poll_events', 'Read matching records after since, the unfiltered head and any gap under one lock.',
+          session + '#L618-L636'),
+        call('rain watch', 'Reuse the returned seq for since. The command exits 0 on a match or 2 on an empty poll.',
+          'rain-cli/src/client.rs#L948-L980')
+      ],
+      invariant: 'The ring holds 500 events. If gap is true, older changes have fallen out of the ring. A longer wait cannot recover them.',
+      flow: 1, step: 2
+    },
     agent: {
       title: 'Who owns the answer?',
       question: 'What if an attached agent claims a question after a local command has started?',
