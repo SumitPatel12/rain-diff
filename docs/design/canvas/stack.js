@@ -444,5 +444,11 @@
     if (e.key===' ' && !e.target.closest('button')) { e.preventDefault(); play.click(); }
   });
   setCamera(page.dataset.camera);
-  choose(-1);
+  function openStep() {
+    const link = window.readRainStep();
+    choose(link?.flow ?? -1,false);
+    if (link) seek(link.step);
+  }
+  window.addEventListener('hashchange',openStep);
+  openStep();
 })();

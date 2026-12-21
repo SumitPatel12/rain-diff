@@ -9,24 +9,24 @@ window.rainWorkflows = (() => {
   const session = app + 'session.rs';
   const step = (from, to, payload, detail, source) => ({from, to, payload, detail, source});
   const question = step('reader', 'session', 'Question and line',
-    'The reviewer asks about a line. Rain keeps the question on a thread and tracks its answer status.', ask + '#L382-L405');
+    'The inline card and Conversation read one thread. Its Answer records who owns the question while the reply is pending.', ask + '#L382-L405');
   const answer = step('session', 'conversation', 'Updated conversation',
-    'The window sees a new session version and copies the changes. The answer appears on the original thread.', session + '#L11-L39');
+    'The session version changes. One reply updates the inline card and moves the question from Yours to Your turn.', session + '#L11-L39');
   return [
     {title:'Agent adds a comment', steps:[
       step('agent','cli','rain comment add',
-        'The attached agent gives the CLI a file, a line and a comment for the running review.',client + '#L520-L557'),
+        'The agent flags a missing NaN check on the new side of line 12. The CLI sends a path and position, without opening a second window.',client + '#L520-L557'),
       step('cli','api','POST /api/comment-imports',
-        'The CLI converts the comment into an import and sends it to the local server. The CLI is a separate client.',client + '#L544-L567'),
+        'The local server accepts an object or a batch. HTTP 200 can still carry warnings, which cause the CLI to exit with code 3.',client + '#L349-L360'),
       step('api','session','New review thread',
-        'The server applies the import to the shared session, adds an excerpt when available and records the change.',imports),
+        'The server captures a code excerpt if the diff is available. It emits events only when the import changes the session.',imports),
       step('session','reader','Updated thread list',
-        'The window checks the session version and refreshes the reader. The comment now sits beside the code.',session + '#L11-L39')
+        'The UI compares versions and refreshes its local copy. A thread change also rebuilds tree badges and inline annotations.',session + '#L11-L39')
     ]},
     {title:'Ask an attached agent', steps:[
       question,
       step('session','api','Question event',
-        'An agent already has a watch request open. The API reads the next matching event from the session.', 'rain-server/src/routes/events.rs#L1-L38'),
+        'An agent already has a watch request open. The API reads the next matching event from the session.', 'rain-server/src/routes/events.rs#L80-L144'),
       step('api','cli','GET /api/events returns',
         'The waiting CLI receives a matching ask event and a sequence number for the next poll.',client + '#L951-L980'),
       step('cli','agent','Question and thread ID',
@@ -41,9 +41,9 @@ window.rainWorkflows = (() => {
     ]},
     {title:'Mark a file viewed', steps:[
       step('reader','session','File and hunk hashes',
-        'Checking Viewed saves the file identity and hunk marks in the session. This action needs no agent or HTTP request.',session + '#L141-L172'),
+        'Viewed folds the file in the full and filtered readers. Rain saves the file hash and hunk marks directly in the shared session.',session + '#L141-L172'),
       step('session','files','Viewed mark',
-        'The file list reflects the viewed state. Rain can compare a later revision with what the reviewer saw.',session + '#L124-L172')
+        'The checkbox advances to the next open file in the stream. Space instead looks for the next unread file in review order.',app + 'nav.rs#L198-L219')
     ]},
     {title:'Reload after a commit', steps:[
       step('watch','reader','New commit notice',
@@ -69,3 +69,12 @@ window.rainWorkflows = (() => {
     ]}
   ];
 })();
+
+/** Deep links use one-based workflow and step numbers. Ignore unknown steps. */
+window.readRainStep = (hash = location.hash) => {
+  const match = /^#flow-(\d+)-(\d+)$/.exec(hash);
+  if (!match) return null;
+  const flow = Number(match[1])-1;
+  const step = Number(match[2])-1;
+  return window.rainWorkflows[flow]?.steps[step] ? {flow,step} : null;
+};
