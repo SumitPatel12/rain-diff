@@ -40,7 +40,7 @@
 }
 .deck > * { pointer-events:none }
 .chosen .deck .system-map { pointer-events:auto }
-.tier:is(.over,:hover,.chosen) .deck {
+.tier:is(.over,.chosen) .deck {
   box-shadow:0 22px var(--tone),0 50px 88px color-mix(in srgb,var(--tone) 27%,transparent);
 }
 .tier.faded { opacity:.27; filter:grayscale(.85) }

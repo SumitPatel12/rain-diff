@@ -87,7 +87,7 @@
   let index = 0;
   let inspecting = null;
   let preview = false;
-  let tabPreview = null;
+  let previewLayer = null;
   let running = false;
   let phase = 0;
   let previous = 0;
@@ -98,13 +98,23 @@
   const closed = i => [.664,.19,-.28,.55,276,183+i*24];
   const transforms = tiers.map((_,i) => closed(i));
   const stage = find('.stage');
+  // Keep the stack open across the gaps. Only actual pointer movement can
+  // begin a preview, so a page loaded under a stationary cursor stays closed.
   stage.onpointermove = event => {
-    if (event.pointerType !== 'touch' && !preview && inspecting === null && event.target.closest('.deck')) {
-      preview = true;
-      schedule();
-    }
+    if (event.pointerType === 'touch' || inspecting !== null) return;
+    const layer = event.target.closest('.tier');
+    if (!preview && !layer) return;
+    const next = layer ? Number(layer.dataset.tier) : null;
+    if (preview && next === previewLayer) return;
+    preview = true;
+    previewLayer = next;
+    schedule();
   };
-  stage.onpointerleave = () => { preview = false; schedule(); };
+  stage.onpointerleave = () => {
+    preview = false;
+    previewLayer = null;
+    schedule();
+  };
 
   function button(parent, label, action) {
     const item = document.createElement('button');
@@ -125,9 +135,17 @@
     tab.dataset.tier = i;
     tabs.push(tab);
     tab.onpointerenter = e => {
-      if (e.pointerType !== 'touch') { tabPreview = i; schedule(); }
+      if (e.pointerType !== 'touch') { previewLayer = i; schedule(); }
     };
-    tab.onpointerleave = () => { tabPreview = null; schedule(); };
+    tab.onpointerleave = () => { previewLayer = null; schedule(); };
+    // When the top surface moves away, the pointer can land on a different
+    // layer even before the user moves it again.
+    plane.onpointerenter = () => {
+      if (preview) { previewLayer = i; schedule(); }
+    };
+    plane.onpointerleave = () => {
+      if (preview && previewLayer === i) { previewLayer = null; schedule(); }
+    };
     const deck = plane.querySelector('.deck');
     if (i === 0) {
       window.mountRain(deck);
@@ -256,7 +274,7 @@
     }
     previous = now;
     const step = active();
-    const expanded = Boolean(step || preview || tabPreview !== null);
+    const expanded = Boolean(step || preview || previewLayer !== null);
     stage.classList.toggle('open', expanded || inspecting !== null);
     stage.classList.toggle('inspecting', inspecting !== null);
     stage.classList.toggle('tracing', Boolean(step));
@@ -273,7 +291,11 @@
         if (boundary && boundary[0] !== boundary[1]) {
           y += boundary[0] === 0 ? [-8,52,6][i] : [-8,-52,6][i];
         }
-        target = [.664,.098,-.28,.274,276,y];
+        // Give the hovered drawing more depth without moving its neighbors
+        // out of the stage. Playback takes precedence over this preview.
+        const deepen = !step && previewLayer === i;
+        if (deepen) y -= [8,34,68][i];
+        target = [.664,.098,-.28,deepen ? .344 : .274,276,y];
       }
       const matrix = transforms[i];
       target.forEach((value,k) => {
@@ -285,7 +307,7 @@
       });
       plane.querySelector('.deck').style.transform = `matrix(${matrix.join(',')})`;
       plane.querySelector('.tier-name').style.transform = `translateY(${matrix[5]+5}px)`;
-      plane.classList.toggle('over', tabPreview === i);
+      plane.classList.toggle('over', !step && previewLayer === i);
     });
     if (step) {
       connect(step);
@@ -379,7 +401,7 @@
     running = false;
     inspecting = inspecting === i ? null : i;
     preview = false;
-    tabPreview = null;
+    previewLayer = null;
     render();
   }
   function seek(i) {
@@ -393,7 +415,7 @@
   function choose(i, autoplay = !reduced.matches) {
     steps = flows[i]?.steps ?? [];
     menu.value = steps.length ? String(i) : '';
-    inspecting = tabPreview = null;
+    inspecting = previewLayer = null;
     preview = false;
     index = phase = 0;
     running = steps.length > 0 && autoplay;
@@ -408,7 +430,7 @@
   play.onclick = () => {
     if (!steps.length) return choose(0,true);
     if (phase===1) return choose(menu.selectedIndex-1,true);
-    inspecting = tabPreview = null;
+    inspecting = previewLayer = null;
     preview = false;
     running = !running;
     previous = performance.now();
