@@ -21,6 +21,13 @@ The Rain window is a static example from [story.patch](../../crates/rain-app/fix
 Its buttons do not change a real review. Native icons and font metrics can
 differ slightly from the HTML rendering.
 
+## Exploring a subsystem
+
+Switch the center of the atlas between the window, the
+[process map](canvas/atlas.html#process) and the [agent map](canvas/atlas.html#handoff).
+Select a symbol to open its guide. The arrows show possible paths. Dashed arrows
+show responses and notifications. Browser Back returns to the previous drawing.
+
 ## Following a workflow
 
 Try **Ask an attached agent** for a round trip. Orange outlines identify the
@@ -70,6 +77,11 @@ related section. Keep citations relative to `crates/` at the linked revision.
 `rainFigure(key)` returns the complete example SVG for a sheet.
 Use `focusDrawing(element)` to fit an element in the viewport or
 `focusDrawing()` to restore automatic page fitting.
+
+[maps.js](canvas/maps.js) defines the process and agent drawings.
+`rainMaps.draw(key, base)` returns a 1440 × 900 SVG for `process` or `agent`.
+The default base links to the atlas. Pass an empty string inside the atlas.
+Node coordinates locate the center of each symbol in the unscaled drawing.
 
 Both interaction views use [stack.js](canvas/stack.js). The entry page sets
 `data-camera` to `full` or `follow`. To add a workflow, define its ordered steps

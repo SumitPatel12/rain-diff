@@ -87,3 +87,9 @@
 .branches h3 { color:var(--accent); font-size:32px }
 .branches div+div { padding-left:30px; border-left:2px solid var(--line) }
 .branches p { min-height:103px; margin-top:12px; font-size:26px }
+.atlas-bar nav { display:flex; border:2px solid var(--line); border-radius:12px; margin-left:40px }
+.atlas-bar nav a { padding:12px 24px; color:var(--muted) }
+.atlas-bar nav [aria-current] { background:var(--ink); color:var(--paper); border-radius:9px }
+.closer { display:flex; align-items:center; gap:10px; font-size:24px }
+.closer:hover { color:var(--accent) }
+.closer svg { width:28px; fill:none; stroke:currentColor; stroke-width:1.7 }

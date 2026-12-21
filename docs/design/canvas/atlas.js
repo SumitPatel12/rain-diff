@@ -43,20 +43,32 @@
     </a>`;
   }
 
-  function overview() {
+  function overview(view) {
+    const maps = {overview:'Window',process:'Process',handoff:'Agent'};
+    if (!Object.hasOwn(maps,view)) view = 'overview';
+    const windowView = view === 'overview';
     const keys = Object.keys(sections);
     page.innerHTML = `<header class="atlas-bar">
         <h1>Rain <span>/</span> System atlas</h1>
-        <p>Choose a section to see how it works.</p>${trace}
+        <nav aria-label="Center drawing">
+          ${Object.entries(maps).map(([key,label]) =>
+            `<a href="#${key}" ${key===view ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
+        </nav><button class="closer">${zoomIcon} Zoom in</button>${trace}
       </header>
       <div class="overview">
         <div class="scene"></div>
-        <svg class="leaders" viewBox="0 0 2000 1414">${keys.map(leader).join('')}</svg>
+        <svg class="leaders" viewBox="0 0 2000 1414">${windowView ? keys.map(leader).join('') : ''}</svg>
         ${keys.map(area).join('')}
       </div>
-      <footer><span>Conversation view &nbsp; / &nbsp; <a href="screen.html">Open the full window ↗</a></span>
+      <footer><span>Choose a section or a numbered pin to open its guide.</span>
         <span>Use the magnifier for a closer look &nbsp; · &nbsp; Esc to fit</span></footer>`;
-    window.mountRain(page.querySelector('.scene'));
+    const scene = page.querySelector('.scene');
+    if (windowView) window.mountRain(scene);
+    else {
+      scene.innerHTML = window.rainMaps.draw(view === 'process' ? 'process' : 'agent','');
+      page.querySelector('footer span').textContent = 'Select a component on the map to open its guide.';
+    }
+    page.querySelector('.closer').onclick = () => window.focusDrawing(scene);
     for (const key of keys) {
       const pair = page.querySelectorAll('[data-area="'+key+'"]');
       const highlight = on => pair.forEach(node => node.classList.toggle('lit',on));
@@ -97,7 +109,7 @@
   function draw() {
     const key = location.hash.slice(1);
     if (Object.hasOwn(sections,key)) sheet(key);
-    else overview();
+    else overview(key);
     document.title = 'Rain · ' + (sections[key]?.title || 'System atlas');
     window.focusDrawing();
     const title = page.querySelector('h1');
