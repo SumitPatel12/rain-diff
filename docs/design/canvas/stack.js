@@ -350,11 +350,12 @@
     const scene = find('.scene-link');
     scene.href = 'screen.html'+(steps.length ? `#flow-${flow+1}-${index+1}` : '');
     scene.textContent = steps.length ? 'See this step in the window ↗' : 'Try the review window ↗';
-    const section = step && flow===1 && (index===1 || index===2) ? 'events'
-      : step ? nodes[step.to].section : ['files','session','agent'][inspecting] ?? 'session';
+    const payload = step ?? steps[index];
+    const section = inspecting !== null ? ['files','session','agent'][inspecting]
+      : payload?.model ?? nodes[payload?.to]?.section ?? 'session';
     const link = find('.type-link');
     link.href = 'atlas.html#model-'+section;
-    link.textContent = 'Inspect '+({files:'TreeState',diff:'Block',agent:'Answer',api:'ImportBody',load:'FileDiff',session:'Session',events:'Event'})[section]+' ↗';
+    link.textContent = 'Inspect '+window.rainContracts[section].type+' ↗';
     find('.step-list').classList.toggle('choices', !steps.length && inspecting === null);
     const members = new Set(steps.flatMap(s => [s.from,s.to]));
     const layers = new Set([...members].map(id => nodes[id].layer));
