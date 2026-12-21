@@ -36,10 +36,27 @@
     agent:[2, 'Attached agent', 410, 145],
     command:[2, 'Local command', 850, 224]
   };
+  const duties = {
+    files:'Shows review groups and viewed marks.',
+    reader:'Pairs changed lines with inline discussion.',
+    conversation:'Groups threads by who needs to act.',
+    watch:'Detects changes to Git references.',
+    loader:'Reads the patch and ranks files.',
+    session:'Holds threads and review progress.',
+    cli:'Sends commands over localhost.',
+    api:'Handles requests and event watches.',
+    queue:'Tracks claims and command slots.',
+    agent:'Watches for work and replies through the CLI.',
+    command:'Runs locally with the approved prompt.'
+  };
   page.innerHTML = `
     <header class="masthead">
       <div class="row"><h1>Rain in motion</h1><p>Follow a review across<br>three layers of Rain.</p></div>
-      <div class="row camera"></div>
+      <div class="row camera" role="group" aria-label="Camera mode">
+        <small>Camera</small>
+        <button id="full">Full stack</button>
+        <button id="follow">Follow flow</button>
+      </div>
     </header>
     <div class="stage">
       <div class="world">
@@ -117,8 +134,9 @@
     hit.setAttribute('points', `272,0 1237,173 985,${173+h} 20,${h}`);
     hit.setAttribute('transform', 'translate(0 ' + heights[i] + ')');
     find('.hit-map').append(hit);
-    hit.onclick = () => inspect(i);
-    for (const target of [tab, hit]) {
+    const label = plane.querySelector('.tier-name');
+    label.onclick = hit.onclick = () => inspect(i);
+    for (const target of [tab, hit, label]) {
       target.onpointerenter = e => {
         if (e.pointerType !== "touch") { hover = i; schedule(); }
       };
@@ -170,6 +188,57 @@
     find('.dot').style.opacity = fraction === 1 ? 0 : 1;
   }
 
+  // The camera moves only the stage. The step list and playback controls
+  // retain their screen positions. Keep source and destination in frame.
+  const camera = { zoom:1, x:0, y:0 };
+  function moveCamera(step) {
+    const width = 1260;
+    const height = 1182;
+    const target = { zoom:1, x:0, y:0 };
+    if (step && page.dataset.camera === 'follow') {
+      const [x,y] = point(step.from);
+      const [a,b] = point(step.to);
+      target.zoom = Math.min(2.2, width/(Math.abs(a-x)+440), height/(Math.abs(b-y)+310));
+      // Same-layer paths arc above their endpoints.
+      const lift = nodes[step.from][0] === nodes[step.to][0] ? 50 : 0;
+      target.x = width/2 - target.zoom*(x+a)/2;
+      target.y = height/2 - target.zoom*((y+b)/2-lift);
+      // Avoid pushing an edge component out of view when centering near a corner.
+      target.x = Math.min(0,Math.max(width*(1-target.zoom),target.x));
+      target.y = Math.min(0,Math.max(height*(1-target.zoom),target.y));
+    }
+    let moving = false;
+    for (const key of Object.keys(target)) {
+      const delta = target[key]-camera[key];
+      if (!reduced.matches && Math.abs(delta) > .0005) {
+        camera[key] += delta*.16;
+        moving = true;
+      } else camera[key] = target[key];
+    }
+    find('.world').style.transform = `translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
+    return moving;
+  }
+
+  function setCamera(mode) {
+    page.dataset.camera = mode;
+    const selector = document.querySelector('.viewer select');
+    selector.value = mode === 'full' ? 'stack.html' : 'follow.html';
+    for (const button of find('.camera').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed',button.id === mode);
+    }
+    schedule();
+  }
+  // Changing between the two viewer entries preserves the running clock.
+  document.querySelector('.viewer select').addEventListener('change', event => {
+    const file = event.target.value;
+    if (file === 'stack.html' || file === 'follow.html') {
+      event.stopImmediatePropagation();
+      setCamera(file === 'stack.html' ? 'full' : 'follow');
+    }
+  }, {capture:true});
+  find('#full').onclick = () => setCamera('full');
+  find('#follow').onclick = () => setCamera('follow');
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick);
   }
@@ -215,7 +284,8 @@
       connect(step);
       find('.rail').children[index].style.setProperty('--progress',phase*100+'%');
     }
-    if (running || moving) schedule();
+    const panning = moveCamera(step);
+    if (running || moving || panning) schedule();
   }
 
   function controls() {
@@ -245,7 +315,7 @@
     rail.replaceChildren();
     list.replaceChildren();
     if (step) {
-      const tag = id => `<span data-tier="${nodes[id][0]}">${nodes[id][1]}</span>`;
+      const tag = id => `<span data-tier="${nodes[id][0]}"><em>${labels[nodes[id][0]]}</em>${nodes[id][1]}</span>`;
       summary.innerHTML = `<div class="row"><small>Step ${index+1} / ${steps.length}</small>
         <a href="${source+step.source}" target="_blank" rel="noopener">Source ↗</a></div>
         <div class="pair">${tag(step.from)} <b>→</b> ${tag(step.to)}</div>
@@ -259,10 +329,10 @@
     }
     // In layer inspection, keep the timeline as the way back into the workflow.
     if (inspecting !== null) {
-      const rows = Object.values(nodes).filter(node => node[0] === inspecting);
-      const components = document.createElement('p');
+      const rows = Object.keys(nodes).filter(id => nodes[id][0] === inspecting);
+      const components = document.createElement('dl');
       components.className = 'inventory';
-      components.textContent = rows.map(node => node[1]).join('  ·  ');
+      components.innerHTML = rows.map(id => `<dt>${nodes[id][1]}</dt><dd>${duties[id]}</dd>`).join('');
       list.append(components);
     }
     if (inspecting !== null && !steps.length) {
@@ -329,5 +399,6 @@
     if (e.key==='ArrowRight') seek(index+1);
     if (e.key===' ' && !e.target.closest('button')) { e.preventDefault(); play.click(); }
   });
-  choose(-1);
+  setCamera(page.dataset.camera);
+  choose(page.dataset.camera === 'follow' ? 0 : -1, false);
 })();

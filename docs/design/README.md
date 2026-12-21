@@ -2,22 +2,38 @@
 
 ## Explore the Rain window
 
-Open [the window guide](canvas/atlas.html) locally in a browser. The menu
+Open [the full stack](canvas/stack.html) locally in a browser. The menu
 beside Rain switches views. **Fit page** keeps the entire drawing visible.
 Use **+** or **−** to zoom, or select the percentage to see it at actual size.
 
 | View | What to try |
 | --- | --- |
+| [Full stack](canvas/stack.html) | Select a workflow to see the entire tilted window, Rain services and agent while messages travel between them. |
+| [Follow the flow](canvas/follow.html) | Press Play to follow the active sender and receiver. Switch cameras without losing your place. |
 | [Rain window](canvas/screen.html) | Inspect the HTML reconstruction of the 1440 × 900 Conversation scene. |
 | [Window guide](canvas/atlas.html) | Hover or focus a note to magnify the corresponding control. Select the note to pin it. Escape releases it. |
 | [Comment reload](canvas/flow.html) | Play the five steps or choose a step to see why a thread lost its original line and how to reattach it. |
 | [Architecture layers](canvas/architecture.html) | Choose a layer to trace its work across the Rust packages. |
 | [Exploded window](canvas/layers.html) | Drag the separation slider, select a pane and isolate it for a closer look. Escape restores the tilted view. |
 
-The four guides use a landscape A2 canvas. Their controls run in the browser.
+The illustrated guides use a landscape A2 canvas. Their controls run in the browser.
 The Rain window is a static example from [story.patch](../../crates/rain-app/fixtures/story.patch).
 Its buttons do not change a real review. Native icons and font metrics can
 differ slightly from the HTML rendering.
+
+## Following a workflow
+
+Try **Ask an attached agent** for a round trip. Orange outlines identify the
+sender and receiver. The arrow shows which way data travels, including replies
+to earlier requests. Components outside the workflow fade. Select a layer to
+pause and inspect its responsibilities, then choose a step or press Play.
+With reduced motion enabled, workflows start paused.
+
+The layers group responsibilities. The window and local server share a session
+in the Rain process. The CLI runs separately and calls the server over localhost.
+The diagrams trace examples from the source code without connecting to Rain.
+The Git example waits for a reviewer to request a reload. The local command
+example assumes that the reviewer has configured an approved command.
 
 ## Original guides
 
@@ -45,6 +61,13 @@ dedicated element. The function replaces its contents with a static window.
 Scale the host from its top left. The five `data-region` values are `toolbar`,
 `files`, `reader`, `conversation` and `status`. Measure them in the unscaled
 window before converting a point or rectangle to canvas coordinates.
+
+Both interaction views use [stack.js](canvas/stack.js). The entry page sets
+`data-camera` to `full` or `follow`. To add a workflow, define its ordered steps
+in [workflows.js](canvas/workflows.js). Use node keys from `nodes` for the
+sender and receiver. Give each step a short payload label, an explanation and
+a source path relative to `crates/` with the relevant line range. The viewer
+derives membership from the endpoints and opens the gap between active layers.
 
 To compare the replica with Rain, use an existing debug binary from the
 repository root. Run once for each theme and change the output path each time.

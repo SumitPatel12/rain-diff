@@ -12,6 +12,7 @@
     ['architecture', 'Architecture layers'],
     ['layers', 'Exploded window'],
     ['stack', 'Full stack'],
+    ['follow', 'Follow the flow'],
   ];
   const bar = document.createElement('nav');
   bar.className = 'viewer';
