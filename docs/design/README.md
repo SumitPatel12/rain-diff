@@ -30,6 +30,11 @@ show responses and notifications. Browser Back returns to the previous drawing.
 
 ## Following a workflow
 
+Both cameras start with a closed stack. Hover over the window to spread the
+layers. Move away to close them. Pick a layer or use **UI**, **Process** or
+**Agent** to hold it open and face it toward you. Select a pane or symbol for
+its atlas sheet. Escape clears the selection and resets the workflow.
+
 Try **Ask an attached agent** for a round trip. Orange outlines identify the
 sender and receiver. The arrow shows which way data travels, including replies
 to earlier requests. Components outside the workflow fade. Select a layer to
@@ -85,8 +90,8 @@ Node coordinates locate the center of each symbol in the unscaled drawing.
 
 Both interaction views use [stack.js](canvas/stack.js). The entry page sets
 `data-camera` to `full` or `follow`. To add a workflow, define its ordered steps
-in [workflows.js](canvas/workflows.js). Use node keys from `nodes` for the
-sender and receiver. Give each step a short payload label, an explanation and
+in [workflows.js](canvas/workflows.js). Use the window and map node keys
+collected in `nodes` for the sender and receiver. Give each step a short payload label, an explanation and
 a source path relative to `crates/` with the relevant line range. The viewer
 derives membership from the endpoints and opens the gap between active layers.
 

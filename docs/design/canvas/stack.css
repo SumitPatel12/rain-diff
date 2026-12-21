@@ -12,7 +12,8 @@
 }
 .masthead { position:absolute; inset:0 50px auto; height:140px; border-bottom:2px solid var(--ink) }
 .masthead h1 { font-size:70px; letter-spacing:-.055em; margin:0; font-weight:610 }
-.masthead p { color:var(--muted); font-size:25px; margin:0; line-height:1.4 }
+.atlas-link { color:var(--accent); font-size:26px; text-decoration:none }
+.atlas-link:hover { text-decoration:underline; text-underline-offset:6px }
 .masthead .row { gap:25px }
 .interaction .foot {
   position:absolute; inset:auto 50px 0; height:72px; font-size:23px; color:var(--muted);
@@ -23,44 +24,43 @@
   background:radial-gradient(circle,color-mix(in srgb,var(--line) 65%,transparent) 1px,transparent 1.5px) center/26px 26px;
 }
 .world { position:absolute; inset:0; transform-origin:0 0 }
-.tier { position:absolute; left:0; width:1260px; pointer-events:none; transition:opacity .28s }
+.tier { position:absolute; inset:0; pointer-events:none; transition:opacity .32s }
+.tier[data-tier="0"] { z-index:3 }
+.tier[data-tier="1"] { z-index:2 }
+.tier[data-tier="2"] { z-index:1 }
+.tier.chosen { z-index:4 }
 [data-tier="0"] { --tone:var(--ui) }
 [data-tier="1"] { --tone:var(--work) }
 [data-tier="2"] { --tone:var(--agent) }
 .deck {
-  position:absolute; left:272px; top:0; width:1440px; height:600px;
-  transform:matrix(.67,.12,-.42,.325,0,0); transform-origin:0 0;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 16%,var(--paper)),color-mix(in srgb,var(--tone) 5%,var(--paper)));
-  outline:3px solid var(--tone); border-radius:22px;
-  box-shadow:0 22px 0 color-mix(in srgb,var(--tone) 46%,var(--paper)),0 26px 0 var(--tone),0 64px 65px #07172a2e;
+  position:absolute; left:0; top:0; width:1440px; height:900px; transform-origin:0 0;
+  pointer-events:auto; cursor:pointer; overflow:hidden; outline:3px solid var(--tone); border-radius:18px;
+  box-shadow:0 20px 0 color-mix(in srgb,var(--tone) 40%,var(--paper)),0 24px 0 var(--tone),0 58px 65px #07172a33;
   transition:box-shadow .25s;
 }
-.tier.over .deck,.tier.chosen .deck {
-  box-shadow:0 24px var(--tone),0 50px 80px color-mix(in srgb,var(--tone) 36%,transparent);
+.deck > * { pointer-events:none }
+.chosen .deck .system-map { pointer-events:auto }
+.tier:is(.over,:hover,.chosen) .deck {
+  box-shadow:0 22px var(--tone),0 50px 88px color-mix(in srgb,var(--tone) 27%,transparent);
 }
-.deck.screen { height:900px; transform:matrix(.67,.12,-.28,.281,0,0); overflow:hidden }
-.tier.faded { opacity:.33; filter:grayscale(.85) }
-.tier .inactive { opacity:.26; filter:grayscale(1) }
+.tier.faded { opacity:.27; filter:grayscale(.85) }
+.tier .inactive { opacity:.18; filter:grayscale(1) }
 .tier [data-region] { transition:opacity .3s }
-.tier [data-region].endpoint { outline:8px solid var(--pulse); outline-offset:-8px }
-.chip {
-  position:absolute; width:276px; height:78px; display:flex; gap:16px;
-  justify-content:center; align-items:center; border:2px solid var(--tone);
-  background:var(--surface); color:var(--tone); border-radius:14px;
-  box-shadow:0 7px color-mix(in srgb,var(--tone) 48%,var(--paper)),0 15px 22px #0a1c3220;
-  transform:translate(-50%,-50%) skewY(10deg);
-  font-size:30px; font-weight:600; letter-spacing:-.8px; transition:opacity .3s;
+.tier [data-region].endpoint { outline:9px solid var(--pulse); outline-offset:-9px }
+.tracing .routes { opacity:.16 }
+.system-map .endpoint .halo { fill:var(--paper); stroke:var(--pulse); stroke-width:10px }
+.system-map .endpoint .map-label { fill:var(--pulse) }
+.rest-hint,.tier-name {
+  position:absolute; left:22px; top:0; color:var(--tone); transition:opacity .2s;
+  letter-spacing:-.5px; font-size:29px; font-weight:600;
 }
-.chip svg { width:34px; height:34px; stroke:currentColor; fill:none; stroke-width:1.7 }
-.chip.endpoint { color:var(--ink); border:5px solid var(--pulse) }
-[data-tier="2"] .chip { width:362px; height:102px; font-size:33px }
-.tier-name {
-  position:absolute; left:15px; top:9px; font-weight:650; font-size:30px; color:var(--tone);
-  background:var(--paper); letter-spacing:-.6px; padding:6px 11px; border-radius:10px;
-}
+.tier-name { padding:5px 8px; border-bottom:3px solid currentColor; opacity:0; background:var(--paper) }
 .tier-name b { font:21px var(--mono); margin-right:9px }
-.hit-map,.wire { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none }
-.hit-map polygon { pointer-events:fill; fill:transparent; cursor:pointer }
+.open:not(.inspecting) .tier-name { opacity:1; pointer-events:auto; cursor:pointer }
+.inspecting .chosen .tier-name { opacity:1; transform:translateY(135px)!important }
+.rest-hint { color:var(--muted); top:auto; bottom:72px; left:0; width:100%; text-align:center; font-weight:480 }
+.open .rest-hint { opacity:0 }
+.wire { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:5 }
 .wire { color:var(--pulse); fill:none; stroke-linecap:round; stroke-linejoin:round }
 .wire path { stroke:currentColor; stroke-width:5 }
 .wire .under { stroke:var(--surface); stroke-width:12 }
@@ -126,7 +126,8 @@
 .inventory dt,.inventory dd { margin:0; padding:12px 0; border-top:1px solid var(--line) }
 .inventory dt { font-weight:600 }
 .inventory dd { color:var(--muted) }
-.tier-name { pointer-events:auto; cursor:pointer }
+.inventory a { font:inherit; color:var(--accent); text-decoration:none }
+.inventory a:hover { text-decoration:underline }
 .console [hidden] { display:none }
 .step-list button:hover:not([aria-current]) { box-shadow:none; color:var(--accent); background:transparent }
 .masthead .camera { gap:10px }
@@ -134,3 +135,10 @@
 .camera button { padding-inline:26px }
 .info .pair em { display:block; font:500 19px var(--mono); letter-spacing:.05em; text-transform:uppercase; margin-bottom:4px }
 .info .pair b { margin-top:24px }
+
+.pane-link { position:absolute; inset:0 }
+.chosen .pane-link { pointer-events:auto }
+.chosen .pane-link:is(:hover,:focus-visible) { outline:5px solid var(--ui); outline-offset:-5px }
+[data-camera=follow] .tracing .tier-name { display:none }
+.choices button { min-height:82px; border-top:1px solid var(--line); border-radius:0; font-weight:580; font-size:27px }
+.choices button span small { display:block; margin-top:4px; font-size:19px; letter-spacing:.015em; text-transform:none; font-weight:450 }
