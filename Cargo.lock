@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "rain"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rain-cli",
  "winresource",
@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "rain-app"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "memchr",
  "rain-ask",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "rain-ask"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "globset",
  "rain-core",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "rain-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "clap",
  "rain-app",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "rain-comments"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "blake3",
  "rain-core",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "rain-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "blake3",
  "neo_frizbee",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "rain-diagram"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rain-core",
  "rune",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "rain-diffview"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "blake3",
  "rain-core",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "rain-git"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "memchr",
  "notify",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "rain-lab"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rain-core",
  "rain-diagram",
@@ -902,7 +902,7 @@ dependencies = [
 
 [[package]]
 name = "rain-overview"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "globset",
  "rain-core",
@@ -913,7 +913,7 @@ dependencies = [
 
 [[package]]
 name = "rain-server"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "blake3",
  "rain-comments",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "rain-syntax"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rune",
  "rune-kit",
@@ -937,7 +937,7 @@ dependencies = [
 
 [[package]]
 name = "rain-tree"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rain-core",
  "rune",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "rain-triage"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rain-core",
  "rain-git",
@@ -2476,7 +2476,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ico",
  "resvg",
