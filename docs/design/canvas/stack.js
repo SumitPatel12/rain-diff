@@ -8,7 +8,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const source = 'https://github.com/SumitPatel12/rain-diff/blob/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e/crates/';
   const tiers = [
-    ['Window', 'Rain UI', 'Read and respond', 'The Files pane shows review progress. The reader places threads beside the diff. Conversation groups those same threads by who needs to act next.', 'rain-app/src/view/conversation.rs#L731-L779'],
+    ['Window', 'Rain UI', 'One thread, two views', 'The reader anchors a thread to a line. Conversation groups the same thread by who needs to act. A single reply can change both views without changing the file badge.', 'rain-app/src/view/conversation.rs#L731-L779'],
     ['Process', 'Rain process', 'Coordinate the review', 'The window and local API share one session. Git work runs on a loader thread. The CLI is a separate client of the API, grouped here to show the path into Rain.', 'rain-app/src/app/session.rs#L11-L39'],
     ['Agent', 'Agent', 'Two ways to answer', 'An attached agent watches for questions and replies by thread ID. If nobody claims a question, an approved command can answer instead. Without either, it waits.', 'rain-app/src/app/ask.rs#L449-L514']
   ];
@@ -23,21 +23,21 @@
     for (const [id,node] of Object.entries(map.nodes)) nodes[id] = {...node,layer};
   }
   const duties = {
-    files:'Shows review groups and viewed marks.',
-    reader:'Pairs changed lines with inline discussion.',
-    conversation:'Groups threads by who needs to act.',
-    watch:'Detects changes to Git references.',
-    loader:'Reads the patch and ranks files.',
-    session:'Holds threads and review progress.',
-    cli:'Sends commands over localhost.',
-    api:'Handles requests and event watches.',
-    queue:'Tracks claims and command slots.',
-    agent:'Watches for work and replies through the CLI.',
-    command:'Runs locally with the approved prompt.'
+    files:'Folder counts respect the filter. Total progress ignores it.',
+    reader:'Pairing moves rows without changing saved anchors.',
+    conversation:'Orphans can count as waiting yet fail the Waiting filter.',
+    watch:'Signals a change without replacing the open patch.',
+    loader:'Matches anchors on a copy during reload.',
+    session:'Tracks edits and comments with distinct counters.',
+    cli:'A warning can turn HTTP 200 into exit 3.',
+    api:'Event cursors advance past filtered events.',
+    queue:'Only one pending answer per thread.',
+    agent:'Can claim a question after a local job starts.',
+    command:'Rain checks ownership before posting stdout.'
   };
   page.innerHTML = `
     <header class="masthead">
-      <div class="row"><h1>Rain in motion</h1><a href="atlas.html" class="atlas-link">System atlas ↗</a></div>
+      <div class="row"><h1>Rain in motion</h1><a href="atlas.html" class="atlas-link">System atlas ↗</a><a href="architecture.html" class="atlas-link">Architecture ↗</a></div>
       <div class="row camera" role="group" aria-label="Camera mode">
         <small>Camera</small>
         <button id="full">Full stack</button>
@@ -72,7 +72,8 @@
       <div class="row"><small>Inspect a layer</small><button class="reset">Reset view ↺</button></div>
       <div class="row tabs"></div>
     </aside>
-    <footer class="foot"><span>Select a layer, then a component to open its guide.</span>
+    <footer class="foot"><a class="scene-link" href="screen.html">Try the review window ↗</a>
+      <a class="type-link" href="atlas.html#model-session">Inspect session data ↗</a>
       <span>← → &nbsp; Step &nbsp; · &nbsp; Space &nbsp; Play / pause &nbsp; · &nbsp; Esc &nbsp; Overview</span></footer>`;
   const find = selector => page.querySelector(selector);
   const wire = find('.wire');
@@ -92,9 +93,10 @@
   let phase = 0;
   let previous = 0;
   let frame;
+  let awaitingWindow = false;
   const duration = 4400;
   // Matrices project the three native drawings into the same stage. At rest
-  // only the lower edges show. The top surface never changes its contents.
+  // only the lower edges show. The window updates at the same scale as the maps.
   const closed = i => [.664,.19,-.28,.55,276,183+i*24];
   const transforms = tiers.map((_,i) => closed(i));
   const stage = find('.stage');
@@ -268,9 +270,19 @@
       phase += Math.min(100, now - previous) * Number(find('#speed').value) / duration;
       if (phase >= 1) {
         if (index === steps.length - 1) { running = false; phase = 1; }
-        else { index++; phase = 0; }
+        else {
+          index++;
+          phase = 0;
+          awaitingWindow = nodes[steps[index].to].layer === 0 && !reduced.matches;
+        }
         render();
       }
+    }
+    // A timed response becomes visible when the packet reaches the window.
+    // Seeking to a step instead shows its result immediately.
+    if (awaitingWindow && phase >= .77) {
+      awaitingWindow = false;
+      window.replayRain(planes[0],menu.selectedIndex-1,index);
     }
     previous = now;
     const step = active();
@@ -325,6 +337,15 @@
 
   function render() {
     const step = active();
+    const flow = menu.selectedIndex-1;
+    window.replayRain(planes[0],flow,awaitingWindow ? index-1 : index);
+    const scene = find('.scene-link');
+    scene.href = 'screen.html'+(steps.length ? `#flow-${flow+1}-${index+1}` : '');
+    scene.textContent = steps.length ? 'See this step in the window ↗' : 'Try the review window ↗';
+    const section = step ? nodes[step.to].section : ['files','session','agent'][inspecting] ?? 'session';
+    const link = find('.type-link');
+    link.href = 'atlas.html#model-'+section;
+    link.textContent = 'Inspect '+({files:'TreeState',diff:'Block',agent:'Answer',api:'ImportBody',load:'FileDiff',session:'Session'})[section]+' ↗';
     find('.step-list').classList.toggle('choices', !steps.length && inspecting === null);
     const members = new Set(steps.flatMap(s => [s.from,s.to]));
     const layers = new Set([...members].map(id => nodes[id].layer));
@@ -362,7 +383,7 @@
       summary.innerHTML = `<small>Workflow complete</small><h2>${steps[index].payload}</h2>
         <p>${steps[index].detail}</p>`;
     } else {
-      summary.innerHTML = '<small>Interaction map</small><h2>Choose a workflow</h2><p>Watch a message travel between the window, Rain’s local services and an agent. Select any step to hold the view.</p>';
+      summary.innerHTML = '<small>Review playback</small><h2>Where does a change go?</h2><p>A viewed mark stays inside Rain. A question can leave through the CLI or reach a local command. Pick a path to see the data and the resulting edits.</p>';
     }
     // In layer inspection, keep the timeline as the way back into the workflow.
     if (inspecting !== null) {
@@ -398,6 +419,7 @@
   }
 
   function inspect(i) {
+    awaitingWindow = false;
     running = false;
     inspecting = inspecting === i ? null : i;
     preview = false;
@@ -406,6 +428,7 @@
   }
   function seek(i) {
     if (!steps[i]) return;
+    awaitingWindow = false;
     running = false;
     inspecting = null;
     index = i;
@@ -413,6 +436,7 @@
     render();
   }
   function choose(i, autoplay = !reduced.matches) {
+    awaitingWindow = false;
     steps = flows[i]?.steps ?? [];
     menu.value = steps.length ? String(i) : '';
     inspecting = previewLayer = null;

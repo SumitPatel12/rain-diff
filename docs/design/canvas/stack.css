@@ -146,3 +146,7 @@
 [data-camera=follow] .tracing .tier-name { display:none }
 .choices button { min-height:82px; border-top:1px solid var(--line); border-radius:0; font-weight:580; font-size:27px }
 .choices button span small { display:block; margin-top:4px; font-size:19px; letter-spacing:.015em; text-transform:none; font-weight:450 }
+
+.foot a { color:var(--accent); text-decoration:none; font-weight:540 }
+.foot a:hover { text-decoration:underline }
+.inventory dt,.inventory dd { padding-block:8px }

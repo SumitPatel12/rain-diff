@@ -1,0 +1,40 @@
+/* Outline only the elements changed by the current step. Keep secondary
+   updates readable even if that panel is outside the selected route. */
+.rain-window .rw-change {
+  --signal:var(--pulse,light-dark(#b5480c,#ffb263));
+  outline:3px solid var(--signal);
+  outline-offset:1px;
+}
+.rain-window :is(.rw-summary,.rw-answer,.rw-import).rw-change {
+  background:color-mix(in srgb,var(--signal) 9%,var(--panel));
+}
+.rain-window :is(.rw-code,.rw-reload,.rw-file-head).rw-change { outline-offset:-2px }
+.tier .rain-window [data-region].inactive:has(.rw-change) { opacity:.74; filter:grayscale(.18) }
+.rain-window .rw-import { height:104px }
+.rain-window .rw-replied { height:168px }
+.rain-window .rw-replied .rw-answer { border-radius:4px }
+.rain-window .rw-source { white-space:pre; font-size:11.5px }
+.rain-window .rw-source .rw-key { color:var(--red) }
+.rain-window .rw-source + .rw-file-head { margin-top:14px; border-top:1px solid var(--hair) }
+.rain-window .rw-summary .rw-mono.rw-change { font-size:10px; letter-spacing:-.3px }
+.rain-window .rw-checked { background:var(--add); color:var(--green); gap:6px; border-color:var(--green) }
+.rain-window .rw-progress { background:linear-gradient(to right,var(--green) 12.5%,var(--well) 12.5%) }
+.rain-window .rw-viewed { position:relative; color:var(--mid) }
+.rain-window .rw-viewed > svg:last-child { position:absolute; right:9px; color:var(--green); width:16px }
+.rain-window .rw-reload {
+  height:36px; padding:0 12px; background:var(--waiting);
+  color:var(--gold); font-size:14px; font-weight:540;
+}
+.rain-window .rw-installed { background:var(--add); color:var(--green) }
+@media (prefers-reduced-motion:no-preference) {
+  .rain-window .rw-change { animation:rain-highlight .55s ease-out }
+  .rain-window :is(.rw-summary.rw-change,.rw-import,.rw-replied .rw-answer,.rw-reload) {
+    animation:rain-arrive .4s ease-out;
+  }
+}
+@keyframes rain-highlight {
+  from { outline-width:7px; outline-offset:6px }
+}
+@keyframes rain-arrive {
+  from { opacity:.4; transform:translateY(-8px) }
+}
