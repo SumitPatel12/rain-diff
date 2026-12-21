@@ -1,0 +1,63 @@
+/* Fixed drawing coordinates. Only the outer frame scales or scrolls. */
+:root {
+  --paper:#fcfbf7; --ink:#162c32; --muted:#50636a; --line:#bfcac8;
+  --accent:#006d5c; --desk:#dce3e3;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+:root[data-theme=dark] {
+  --paper:#121d24; --ink:#ecf5f5; --muted:#b0c3cc; --line:#39505b;
+  --accent:#77e2c4; --desk:#070e13; color-scheme:dark;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--desk); color:var(--ink) }
+button,select { color:inherit; font:inherit; cursor:pointer }
+button { background:none; border:none }
+a { color:inherit }
+:focus-visible { outline:3px solid var(--accent); outline-offset:4px }
+.canvas {
+  position:relative; width:2000px; height:1414px; overflow:hidden;
+  transform-origin:top left; background:var(--paper); isolation:isolate;
+}
+.canvas.native { width:1440px; height:900px }
+.viewer {
+  display:flex; position:fixed; inset:0 0 auto; z-index:100;
+  height:48px; padding:0 14px; gap:6px; align-items:center;
+  font-size:14px; font-weight:510; background:var(--paper);
+  border-bottom:1px solid var(--line);
+}
+.viewer img { width:25px; margin-right:2px }
+.viewer select,.viewer button {
+  border:1px solid transparent; padding:0 9px; height:32px;
+  background:var(--paper); border-radius:6px;
+}
+.viewer select { max-width:46vw; font-weight:600 }
+.viewer select:hover,.viewer button:hover,.viewer [aria-pressed=true] {
+  background:color-mix(in srgb,var(--accent) 9%,var(--paper)); color:var(--accent);
+}
+.viewer button:disabled { opacity:.4; cursor:default }
+.viewer .minus { margin-left:auto }
+.viewer .zoom { font:12px ui-monospace,monospace; min-width:45px; color:var(--muted) }
+.viewer .theme { margin-left:8px; min-width:76px; border-color:var(--line) }
+.viewport { position:fixed; inset:48px 0 0; overflow:auto; display:grid }
+.frame {
+  margin:auto; flex:none; overflow:hidden; background:var(--paper);
+  box-shadow:0 6px 22px #10232a20;
+}
+@media(max-width:600px) {
+  .viewer { gap:1px; padding:0 4px; font-size:12px }
+  .viewer img,.viewer strong,.viewer .zoom { display:none }
+  .viewer select,.viewer button { padding:0 5px }
+  .viewer select { min-width:0; flex:1 }
+  .viewer .theme { min-width:46px; margin-left:0 }
+}
+@media(prefers-reduced-motion:reduce) {
+  .canvas *,.canvas *::before,.canvas *::after { animation:none!important; transition:none!important }
+}
+@page { size:594mm 420mm; margin:0 }
+@media print {
+  .viewer { display:none }
+  .viewport,.frame { position:static; display:block; background:none; box-shadow:none; overflow:visible }
+  .frame { width:594mm!important; height:420mm!important; display:grid; place-items:center }
+  .canvas { transform:none!important; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+}

@@ -1,0 +1,161 @@
+/* The shell uses the point measurements in rain-app/src/theme.rs, app/layout.rs
+   and view/conversation.rs. Scale the parent to preserve native proportions. */
+.rain-window {
+  --ground:#dcdde1; --panel:#eeeff1; --reader:#fbfbfc; --head:#f3f4f6;
+  --well:#f4f5f7; --hair:#dcdee2; --edge:#c4c6cb; --strong:#b4b7bd;
+  --fg:#191a1e; --mid:#53545b; --low:#74757d; --blue:#257ce3;
+  --green:#00853c; --red:#bd2636; --gold:#995e0a; --violet:#8951ef;
+  --add:#e5f4e7;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --selected:#d7e1ee;
+  position:relative; display:grid; width:1440px; height:900px; padding:0 8px;
+  grid-template:44px 826px 30px/284px 744px 380px; column-gap:8px;
+  color:var(--fg); background:var(--ground); text-align:left; letter-spacing:normal;
+  font:400 13px/20px "Segoe UI",-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+  text-transform:none; white-space:nowrap; overflow:hidden;
+}
+[data-theme=dark] .rain-window {
+  --ground:#18191c; --panel:#232529; --reader:#1c1d20; --head:#26282c;
+  --well:#141517; --hair:#2e3035; --edge:#3a3d44; --strong:#464950;
+  --fg:#ededef; --mid:#b1b2b9; --low:#91939a; --blue:#68b0ff;
+  --green:#6edb96; --red:#ff847a; --gold:#ffb821; --violet:#9b65ff;
+  --selected:#283548; --add:#242f29;
+}
+.rain-window, .rain-window * { box-sizing:border-box }
+.rain-window > * { position:relative; overflow:hidden; min-width:0 }
+.rain-window .rw-panel { background:var(--panel); border-radius:10px }
+.rain-window .rw-bar {
+  display:flex; align-items:center; grid-column:1/-1; margin:0 -8px;
+  color:var(--mid); padding:0 12px 0 10px; font-size:12px; gap:10px;
+}
+.rain-window .rw-icon { flex:none; display:inline-block; vertical-align:middle }
+.rain-window .rw-row { display:flex; align-items:center; gap:6px }
+.rain-window .rw-right { margin-left:auto }
+.rain-window .rw-muted { color:var(--low) }
+.rain-window .rw-bold { color:var(--fg); font-weight:600 }
+.rain-window .rw-mono { font:400 11px/16px var(--mono) }
+.rain-window .rw-tag {
+  display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:5px;
+  font:400 11px/16px "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  background:color-mix(in srgb,currentColor 12%,transparent);
+}
+.rain-window .rw-warning { color:var(--gold) }
+.rain-window .rw-accent { color:var(--blue) }
+.rain-window .rw-good { color:var(--green) }
+.rain-window .rw-danger { color:var(--red) }
+.rain-window .rw-clip { overflow:hidden; text-overflow:ellipsis }
+.rain-window .rw-box { width:14px; height:14px; border:1px solid var(--strong); border-radius:4px; flex:none }
+.rain-window .rw-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor }
+.rain-window .rw-brand { font-weight:700; font-size:13px; padding-right:14px; border-right:1px solid var(--hair) }
+.rain-window .rw-brand svg { color:var(--blue); background:var(--selected); border-radius:6px }
+.rain-window .rw-meter { width:132px; height:6px; border-radius:3px; border:1px solid var(--hair); background:var(--well) }
+.rain-window .rw-toolbar { padding-left:86px; gap:11px }
+.rain-window .rw-toolbar .rw-danger { font-weight:600 }
+.rain-window .rw-toolbar > svg { margin:0 7px }
+.rain-window .rw-toolbar .rw-bold { font-size:14px }
+.rain-window .rw-primary { font-weight:600; border-radius:6px; width:122px; text-align:center; font-size:13px; background:#2d81e8; color:white; padding:4px }
+[data-theme=dark] .rain-window .rw-primary { background:#4493f8; color:#111820 }
+.rain-window .rw-more { font-size:17px; font-weight:600; width:28px; text-align:center; color:var(--fg) }
+.rain-window .rw-action {
+  display:inline-flex; font-size:12px; color:var(--fg); padding:0 7px; align-items:center;
+  height:24px; border:1px solid var(--edge); border-radius:5px;
+}
+
+/* File board */
+.rain-window .rw-files { padding:0 6px }
+.rain-window .rw-filter { height:42px; padding:6px 10px 0 4px; gap:12px }
+.rain-window .rw-filter > span { flex:1; border-radius:5px; background:var(--well); height:28px; padding:0 8px; color:var(--mid) }
+.rain-window .rw-group { height:30px; padding:0 10px 0 2px; font-size:12px; color:var(--mid) }
+.rain-window .rw-group svg { color:var(--fg) }
+.rain-window .rw-group .rw-right { margin-right:10px }
+.rain-window .rw-bucket { height:30px; padding-left:9px; color:var(--mid); font-size:12px }
+.rain-window .rw-file { height:26px; padding:0 35px 0 3px; border-radius:6px; gap:6px }
+.rain-window .rw-current { background:var(--selected) }
+.rain-window .rw-file::before { content:''; background:var(--red); height:12px; width:2px; flex:none }
+.rain-window .rw-file:nth-last-child(-n+3)::before { background:var(--blue) }
+.rain-window .rw-file > span:first-child { width:14px; flex:none }
+.rain-window .rw-cs { color:#0096de; font:bold 12px/16px Arial; letter-spacing:-1px }
+.rain-window .rw-ts,.rain-window .rw-service {
+  height:14px; background:#087fe0; clip-path:polygon(0 18%,36% 5%,0 77%,43% 64%,58% 64%,98% 77%,64% 5%,100% 18%,90% 80%,50% 100%,10% 80%);
+}
+.rain-window .rw-service { background:#ffbc10 }
+.rain-window .rw-file .rw-mono { font-size:11px }
+.rain-window .rw-file .rw-danger { margin-left:-4px }
+.rain-window .rw-file .rw-tag { height:16px; gap:3px; margin-right:5px; color:var(--blue); border-radius:10px }
+.rain-window .rw-file svg { width:11px }
+.rain-window .rw-tray {
+  position:absolute; bottom:8px; left:8px; right:8px; padding:0 6px;
+  background:var(--well); border:1px solid var(--hair); border-radius:8px; font-size:12px;
+}
+.rain-window .rw-tray .rw-row { height:37px }
+.rain-window .rw-tray .rw-row + .rw-row { border-top:1px solid var(--hair) }
+
+/* Changes tab and inline comments */
+.rain-window .rw-reader { background:var(--reader); font-size:12px; color:var(--mid) }
+.rain-window .rw-reader::before { content:''; position:absolute; inset:76px 0 0 auto; width:13px; border-left:1px solid var(--hair) }
+.rain-window .rw-tabs { height:40px; padding:0 8px 0 5px; background:var(--panel); border-bottom:1px solid var(--hair) }
+.rain-window .rw-switch { background:var(--well); border:1px solid var(--hair); border-radius:7px; height:28px; padding:1px; gap:0 }
+.rain-window .rw-switch > span { padding:1px 10px; height:24px; text-align:center; border:1px solid transparent }
+.rain-window .rw-switch .rw-on { background:var(--head); border-color:var(--edge); color:var(--fg); border-radius:5px }
+.rain-window .rw-tabs > .rw-right { margin-right:12px }
+.rain-window .rw-selected { background:#8080801e; border-radius:6px; padding:4px 8px; margin-left:17px; color:var(--fg) }
+.rain-window .rw-selected .rw-tag { height:16px; padding:0 5px; border-radius:10px }
+.rain-window .rw-compare { height:36px; padding:0 12px; font-size:13px; background:var(--head); gap:10px }
+.rain-window .rw-compare .rw-switch { background:transparent; height:30px; border-radius:4px }
+.rain-window .rw-compare .rw-switch span { width:118px; height:28px; padding:3px }
+.rain-window .rw-compare .rw-on { background:var(--reader) }
+.rain-window .rw-file-head { background:var(--head); height:38px; margin-right:14px; padding:0 8px; gap:11px; font-size:13px; border-bottom:1px solid var(--hair) }
+.rain-window .rw-file-head .rw-tag { width:16px; height:16px; justify-content:center; border:1px solid; border-radius:3px; font-weight:600 }
+.rain-window .rw-file-head .rw-mono { font-size:12px }
+.rain-window .rw-file-head .rw-action { height:26px; width:80px; border-color:var(--strong) }
+.rain-window .rw-orphan { height:173px; background:var(--head); margin-right:14px; padding:6px 38px; border-bottom:1px solid var(--hair) }
+.rain-window .rw-card {
+  background:var(--panel); border:1px solid var(--edge); border-radius:8px; width:574px;
+  box-shadow:0 6px 18px #0003;
+}
+.rain-window .rw-orphan .rw-card { display:grid; grid-template-rows:20px 20px 48px 24px; gap:4px; padding:3px 11px; height:134px; margin-top:7px }
+.rain-window .rw-orphan .rw-row { min-width:0 }
+.rain-window .rw-orphan .rw-card > .rw-row:first-child { font-size:13px; gap:8px; margin-right:-4px }
+.rain-window .rw-ring { display:inline-block; width:10px; height:10px; border:2px solid; border-radius:50%; opacity:.7; flex:none }
+.rain-window .rw-orphan .rw-ring { margin-left:-3px }
+.rain-window .rw-snapshot { padding:6px 30px; border-radius:4px; background:color-mix(in srgb,var(--mid) 15%,transparent); font:12px/18px var(--mono); color:var(--fg); position:relative }
+.rain-window .rw-snapshot::before { content:''; position:absolute; left:6px; inset-block:6px; width:2px; background:var(--gold) }
+.rain-window .rw-code { height:20px; font:13px/20px var(--mono); color:var(--fg); background:var(--add); margin-right:14px }
+.rain-window .rw-number { display:inline-block; text-align:right; color:var(--mid); width:60px; padding-right:6px; border-right:3px solid var(--gold); margin-right:4px }
+.rain-window .rw-key { color:#ff7b72 }
+.rain-window .rw-type { color:#ffa657 }
+.rain-window .rw-str { color:#a5d6ff }
+.rain-window .rw-thread { height:244px; position:relative; padding:7px 11px; margin:6px 0 14px 12px }
+.rain-window .rw-avatar { display:inline-block; border-radius:50%; text-align:center; font-weight:600; color:var(--violet); background:color-mix(in srgb,currentColor 10%,transparent); width:22px; line-height:22px; flex:none }
+.rain-window .rw-avatar.rw-you { color:#398fec }
+.rain-window .rw-thread > .rw-row { gap:8px }
+.rain-window .rw-time { font-size:11px }
+.rain-window .rw-body { font-size:14px; line-height:22px; margin:4px 0 6px 30px; color:var(--fg) }
+.rain-window .rw-answer { margin-left:30px; padding-top:5px; border-top:1px solid var(--hair) }
+.rain-window .rw-answer .rw-body { margin:2px 0 6px 26px }
+.rain-window .rw-thread .rw-tools { position:absolute; inset:auto 11px 9px 41px; gap:6px }
+.rain-window .rw-question { height:142px }
+.rain-window .rw-pending { height:30px; color:var(--blue); background:var(--selected); border-radius:6px; margin:8px 0 0 30px; padding:0 11px }
+.rain-window .rw-closed { height:104px; opacity:.76 }
+
+/* Conversation island and status line */
+.rain-window .rw-conversation { font-size:12px; color:var(--mid) }
+.rain-window .rw-heading { height:42px; padding:0 14px; font-size:14px }
+.rain-window .rw-presence { padding:0 14px; height:18px }
+.rain-window .rw-filters { height:41px; padding:0 14px; border-bottom:1px solid var(--hair) }
+.rain-window .rw-filters span { border:1px solid var(--edge); height:24px; padding:1px 9px; border-radius:12px }
+.rain-window .rw-filters span:first-child { background:#8882; color:var(--fg) }
+.rain-window .rw-section { height:38px; padding-left:17px }
+.rain-window .rw-summary { display:grid; gap:6px; background:var(--head); border:1px solid var(--edge); padding:10px 11px; border-radius:8px; margin:0 10px 8px; color:var(--fg); line-height:18px }
+.rain-window .rw-summary > * { min-width:0 }
+.rain-window .rw-summary .rw-avatar { width:20px; line-height:20px }
+.rain-window .rw-summary .rw-tag { flex:none }
+.rain-window .rw-summary .rw-muted { color:var(--mid) }
+.rain-window .rw-summary .rw-row.rw-muted { height:24px }
+.rain-window .rw-summary:has(.rw-action) { padding-bottom:12px }
+.rain-window .rw-excerpt { padding:4px 10px; font:11px/18px var(--mono); color:var(--mid); background:var(--well); border-radius:5px }
+.rain-window .rw-status { gap:16px; padding:0 14px }
+.rain-window .rw-keycap { display:inline-block; border:1px solid var(--hair); background:var(--well); padding:0 3px; border-radius:3px; font:11px/14px var(--mono) }
+.rain-window .rw-status > span:first-child,.rain-window .rw-status > span:last-child { color:var(--fg) }
+.rain-window .rw-status > span:last-child { background:#8881; border-radius:4px; padding:1px 6px }
+.rain-window .rw-star { color:var(--violet) }

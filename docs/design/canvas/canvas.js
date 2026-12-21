@@ -1,0 +1,100 @@
+/**
+ * Fit one fixed-size .canvas to the browser. Load after the drawing's markup.
+ * Views keep their native coordinates, even during manual zoom or resizing.
+ */
+(() => {
+  const page = document.querySelector('.canvas');
+  const root = document.documentElement;
+  const views = [
+    ['screen', 'Rain window'],
+  ];
+  const bar = document.createElement('nav');
+  bar.className = 'viewer';
+  bar.setAttribute('aria-label', 'Design viewer');
+  bar.innerHTML = `
+    <img alt="" src="../../../assets/icon/rain-small.svg">
+    <strong>Rain</strong>
+    <select aria-label="Design"></select>
+    <button class="minus" aria-label="Zoom out">−</button>
+    <button class="zoom" title="Show at actual size"></button>
+    <button class="plus" aria-label="Zoom in">+</button>
+    <button class="fit">Fit page</button>
+    <button class="theme"></button>`;
+  const viewport = document.createElement('div');
+  viewport.className = 'viewport';
+  const frame = document.createElement('div');
+  frame.className = 'frame';
+  page.before(bar, viewport);
+  viewport.append(frame);
+  frame.append(page);
+  const control = name => bar.querySelector('.' + name);
+  const selector = bar.querySelector('select');
+  const url = new URL(location.href);
+  // File URLs can have separate storage. Carry the explicit choice across views.
+  const validTheme = value => ['light', 'dark'].includes(value);
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  let choice = url.searchParams.get('theme');
+  try {
+    if (!validTheme(choice)) choice = localStorage.getItem('rain.design.theme');
+  } catch { /* Local file storage can be disabled. */ }
+  function applyTheme() {
+    const dark = validTheme(choice) ? choice === 'dark' : system.matches;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    control('theme').textContent = dark ? 'Light' : 'Dark';
+    control('theme').title = 'Switch to ' + control('theme').textContent.toLowerCase() + ' theme';
+  }
+  control('theme').onclick = () => {
+    choice = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('rain.design.theme', choice); } catch {}
+    if (url.searchParams.has('theme')) {
+      url.searchParams.set('theme', choice);
+      try { history.replaceState(null, '', url); } catch {}
+    }
+    applyTheme();
+  };
+  system.addEventListener('change', applyTheme);
+  applyTheme();
+
+  for (const [name, title] of views) {
+    const path = name + '.html';
+    selector.add(new Option(title, path, false, url.pathname.endsWith('/' + path)));
+  }
+  selector.onchange = () => {
+    const target = new URL(selector.value, location.href);
+    if (validTheme(choice)) target.searchParams.set('theme', choice);
+    location.assign(target);
+  };
+
+  let scale = 1;
+  let fitted = true;
+  const width = page.offsetWidth;
+  const height = page.offsetHeight;
+  function resize() {
+    const room = Math.min((viewport.clientWidth - 16) / width, (viewport.clientHeight - 16) / height);
+    if (fitted) scale = Math.max(0.01, room);
+    frame.style.width = Math.ceil(width * scale) + 'px';
+    frame.style.height = Math.ceil(height * scale) + 'px';
+    page.style.transform = 'scale(' + scale + ')';
+    control('zoom').textContent = Math.round(scale * 100) + '%';
+    control('fit').setAttribute('aria-pressed', fitted);
+    control('minus').disabled = scale <= 0.05;
+    control('plus').disabled = scale >= 3;
+  }
+  /** Zoom to a numeric scale, or pass null to resume automatic fitting. */
+  function zoom(value) {
+    // Preserve the drawing point at the viewport center.
+    const bounds = page.getBoundingClientRect();
+    const x = (viewport.clientWidth / 2 - bounds.left) / scale;
+    const y = (viewport.clientHeight / 2 + viewport.offsetTop - bounds.top) / scale;
+    fitted = value == null;
+    if (!fitted) scale = Math.max(.05, Math.min(3, value));
+    resize();
+    viewport.scrollTo(x * scale - viewport.clientWidth / 2, y * scale - viewport.clientHeight / 2);
+  }
+  control('plus').onclick = () => zoom(scale * 1.3);
+  control('minus').onclick = () => zoom(scale / 1.3);
+  control('zoom').onclick = () => zoom(1);
+  control('fit').onclick = () => zoom(null);
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+})();
