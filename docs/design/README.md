@@ -2,7 +2,7 @@
 
 ## Explore the Rain window
 
-Open [the full stack](canvas/stack.html) locally in a browser. The menu
+Open [the system atlas](canvas/atlas.html) locally in a browser. The menu
 beside Rain switches views. **Fit page** keeps the entire drawing visible.
 Use **+** or **−** to zoom, or select the percentage to see it at actual size.
 
@@ -11,7 +11,7 @@ Use **+** or **−** to zoom, or select the percentage to see it at actual size.
 | [Full stack](canvas/stack.html) | Select a workflow to see the entire tilted window, Rain services and agent while messages travel between them. |
 | [Follow the flow](canvas/follow.html) | Press Play to follow the active sender and receiver. Switch cameras without losing your place. |
 | [Rain window](canvas/screen.html) | Inspect the HTML reconstruction of the 1440 × 900 Conversation scene. |
-| [Window guide](canvas/atlas.html) | Hover or focus a note to magnify the corresponding control. Select the note to pin it. Escape releases it. |
+| [System atlas](canvas/atlas.html) | Use the magnifier to zoom in. Open a numbered section for an illustrated example, decisions and source references. Escape returns to the overview. |
 | [Comment reload](canvas/flow.html) | Play the five steps or choose a step to see why a thread lost its original line and how to reattach it. |
 | [Architecture layers](canvas/architecture.html) | Choose a layer to trace its work across the Rust packages. |
 | [Exploded window](canvas/layers.html) | Drag the separation slider, select a pane and isolate it for a closer look. Escape restores the tilted view. |
@@ -61,6 +61,15 @@ dedicated element. The function replaces its contents with a static window.
 Scale the host from its top left. The five `data-region` values are `toolbar`,
 `files`, `reader`, `conversation` and `status`. Measure them in the unscaled
 window before converting a point or rectangle to canvas coordinates.
+
+The atlas uses the keys in [sections.js](canvas/sections.js) as URL fragments.
+For example, [review state](canvas/atlas.html#session) opens the session sheet.
+Each entry describes three overview items, four steps, three cases and a
+related section. Keep citations relative to `crates/` at the linked revision.
+`rainSymbol(name)` returns an SVG group in a 100 × 100 coordinate system.
+`rainFigure(key)` returns the complete example SVG for a sheet.
+Use `focusDrawing(element)` to fit an element in the viewport or
+`focusDrawing()` to restore automatic page fitting.
 
 Both interaction views use [stack.js](canvas/stack.js). The entry page sets
 `data-camera` to `full` or `follow`. To add a workflow, define its ordered steps

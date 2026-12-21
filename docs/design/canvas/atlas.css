@@ -1,53 +1,89 @@
-.atlas { --mono:ui-monospace,Menlo,monospace }
-.atlas-heading,.atlas-footer {
-  position:absolute; left:50px; right:50px; display:flex;
-  align-items:center; justify-content:space-between;
+.atlas { --mono:ui-monospace,Menlo,monospace; padding:0 38px }
+.atlas [data-area=load]    { --accent:light-dark(#006d62,#67dec5) }
+.atlas [data-area=files]   { --accent:light-dark(#2258a0,#89c4ff) }
+.atlas [data-area=diff]    { --accent:light-dark(#9c510a,#ffc266) }
+.atlas [data-area=session] { --accent:light-dark(#7a4294,#d6aaff) }
+.atlas [data-area=api]     { --accent:light-dark(#5247aa,#b8b6ff) }
+.atlas [data-area=agent]   { --accent:light-dark(#ab3754,#ff9fad) }
+.atlas-bar,.atlas footer,.intro { display:flex; align-items:center; gap:44px }
+.atlas-bar { height:102px; border-bottom:2px solid var(--ink); font-size:26px }
+.atlas h1,.atlas h2,.atlas h3,.atlas p { margin:0 }
+.atlas h1 { font-size:58px; font-weight:640; letter-spacing:-.052em; outline:none }
+.atlas h1 span { font-weight:300; color:var(--line) }
+.atlas-bar p,.atlas-bar>span,.atlas footer { color:var(--muted); font-size:24px }
+.atlas-bar a,.atlas footer a { text-decoration:none; color:var(--accent); font-weight:560 }
+.atlas-bar a:hover,.atlas footer a:hover { text-decoration:underline; text-underline-offset:5px }
+.atlas .trace { margin-left:auto }
+.atlas footer { height:72px; border-top:2px solid var(--line); justify-content:space-between }
+.overview { height:1240px }
+.scene {
+  position:absolute; left:467px; top:387px; transform:scale(.74); transform-origin:0 0;
+  border-radius:16px; outline:2px solid var(--muted); overflow:hidden;
+  box-shadow:0 14px 35px #10284024;
 }
-.atlas-heading { top:35px; border-bottom:2px solid var(--ink); padding-bottom:27px }
-.atlas-heading p {
-  font:600 20px var(--mono); letter-spacing:.12em; text-transform:uppercase;
-  margin:0 0 10px; color:var(--accent);
+.leaders { position:absolute; inset:0; pointer-events:none }
+.leaders a { pointer-events:visiblePainted; cursor:pointer }
+.leaders path { stroke:var(--accent); stroke-width:2.8; fill:none; stroke-linejoin:round }
+.leaders .under { stroke:var(--paper); stroke-width:7 }
+.leaders circle { fill:var(--accent); stroke:var(--paper); stroke-width:3 }
+.leaders text { text-anchor:middle; font:650 19px var(--mono); fill:var(--paper) }
+.leaders .lit path:not(.under) { stroke-width:5.5 }
+.leaders .lit circle { r:27 }
+.area {
+  position:absolute; width:388px; height:580px; border-radius:16px;
+  border:2px solid var(--line); background:var(--paper);
+  transition:border-color .15s,background .15s;
 }
-.atlas-heading h1 { margin:0; font:normal 83px/1 Georgia,serif; letter-spacing:-.055em }
-.atlas-intro { display:flex; align-items:center; gap:24px; font-size:26px; line-height:1.44; color:var(--muted) }
-.atlas-intro svg { color:var(--accent) }
-.specimen {
-  position:absolute; left:352px; top:224px; width:1296px; height:810px;
-  border-radius:13px; overflow:hidden; outline:1.5px solid var(--line);
-  box-shadow:0 20px 46px -18px #0b2d3d55;
+.area.lit,.area:focus-within {
+  border-color:var(--accent); background:color-mix(in srgb,var(--accent) 5%,var(--paper));
 }
-.specimen .sample,.specimen .crop { width:1440px; height:900px; transform-origin:top left }
-.atlas .detail {
-  position:absolute; z-index:2; overflow:hidden; width:842px; height:362px;
-  border-radius:14px; background:var(--paper); outline:4px solid var(--accent);
-  box-shadow:0 0 0 9px var(--paper),0 12px 70px #02171a55;
+.area[data-area=files],.area[data-area=diff] { left:38px }
+.area[data-area=api],.area[data-area=agent] { right:38px }
+.area[data-area=files],.area[data-area=api],.area[data-area=load] { top:126px }
+.area[data-area=diff],.area[data-area=agent],.area[data-area=session] { bottom:96px }
+.area.wide { left:461px; width:1078px; height:215px }
+.sheet-link { display:block; height:100%; padding:0 20px; text-decoration:none }
+.area h2,.sheet h3 { display:flex; align-items:center; gap:14px; font-size:31px; letter-spacing:-.032em }
+.area h2 { color:var(--accent); height:70px; border-bottom:1.5px solid var(--line); gap:10px }
+.area h2 span { font-size:24px; font-weight:400 }
+.atlas h2 b,.sheet h3 b { font:600 20px var(--mono); letter-spacing:0; color:var(--accent) }
+.enlarge {
+  width:54px; height:54px; position:absolute; top:7px; right:6px;
+  display:grid; place-items:center; color:var(--muted); border-radius:50%;
 }
-.atlas .pointers { position:absolute; inset:0; pointer-events:none; color:var(--accent) }
-.pointers .leader { stroke:currentColor; stroke-width:2.6; fill:none; marker-end:url(#arrow) }
-.pointers .origin { fill:currentColor; stroke:var(--paper); stroke-width:3 }
-.pointers g { filter:drop-shadow(0 0 2px var(--paper)) }
-.atlas.inspecting .pointers g:not(.active) { opacity:.24 }
-.pointers .active .leader { stroke-width:4 }
-.atlas-note { position:absolute; width:250px }
-.atlas-note button { text-align:left; display:block; padding:0; width:100% }
-.atlas-note kbd { font:550 .9em var(--mono); color:var(--ink) }
-.atlas-note strong { display:block; font-size:33px; font-weight:630; line-height:1.12; letter-spacing:-.045em }
-.atlas-note .number {
-  font:600 20px var(--mono); display:flex; align-items:center; gap:14px;
-  color:var(--accent); margin-bottom:13px;
+.enlarge:hover { background:var(--accent); color:var(--paper) }
+.enlarge svg { width:29px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round }
+.items { display:grid; height:calc(100% - 70px); grid-template-rows:repeat(3,1fr) }
+.wide .items { grid-template:1fr / repeat(3,1fr); column-gap:18px }
+.item { display:flex; gap:14px; align-items:center }
+.area:not(.wide) .item+.item { border-top:1.5px dashed var(--line) }
+.symbol { flex:none; color:var(--accent); width:100px; height:100px }
+.wide .symbol { width:90px; height:90px }
+.item strong { font-size:25px; font-weight:640; letter-spacing:-.028em }
+.item p { margin-top:5px; color:var(--muted); font-size:22px; line-height:1.23 }
+.sheet,.overview { animation:arrive .24s ease-out }
+@keyframes arrive { from { opacity:.3 } }
+.sheet .intro { height:155px; justify-content:space-between }
+.sheet .intro h1 { font-size:80px; color:var(--accent) }
+.sheet .intro p { font-size:31px; line-height:1.28; max-width:1000px }
+.sheet .body { display:grid; grid-template-columns:1150px 1fr; gap:52px; height:830px }
+.sheet figure { margin:0 }
+.sheet figure svg {
+  width:1150px; height:759px; display:block; border:2px solid var(--line); border-radius:16px;
+  background:radial-gradient(circle,color-mix(in srgb,var(--line) 60%,transparent) 1px,transparent 1.4px) center/22px 22px;
 }
-.atlas-note .number::after { content:''; height:2px; background:var(--line); flex:1 }
-.atlas-note .explanation { display:block; color:var(--muted); font-size:25px; line-height:1.32; margin:10px 0 13px; letter-spacing:-.014em }
-.atlas-note a,.atlas-footer a { color:var(--accent); font:500 20px var(--mono); text-decoration:none }
-.atlas-note a:hover,.atlas-footer a:hover { text-decoration:underline; text-underline-offset:.18em }
-.atlas-note button:is(:hover,:focus-visible,[aria-pressed=true]) strong { color:var(--accent) }
-.atlas-note button:is(:hover,:focus-visible,[aria-pressed=true]) .number::after { background:currentColor }
-.atlas-note button[aria-pressed=true] .number::before { content:""; height:12px; width:12px; border-radius:50%; background:currentColor }
-.atlas-note.left { left:50px }
-.atlas-note.right { right:50px }
-.atlas-note.below { width:570px; top:1103px }
-.atlas-footer { bottom:30px; padding-top:18px; border-top:2px solid var(--line); font-size:21px; color:var(--muted) }
-@media print {
-  .atlas .detail,.atlas-intro { display:none }
-  .atlas.inspecting .pointers g:not(.active) { opacity:1 }
+.sheet figcaption { font-size:23px; line-height:1.35; margin:13px 0; color:var(--muted) }
+.stages { display:grid; grid-template-rows:64px repeat(4,1fr); height:798px }
+.stages h2 { font-size:40px; font-weight:610; letter-spacing:-.04em }
+.sheet .step { display:flex; align-items:center; gap:30px; border-top:1.5px solid var(--line) }
+.step .symbol { width:122px; height:122px }
+.step p,.branches p { font-size:25px; line-height:1.26; color:var(--muted); margin:6px 0 9px }
+.citation { font:20px var(--mono); text-decoration:none; color:var(--accent) }
+.citation:hover { text-decoration:underline }
+.branches {
+  border-top:2px solid var(--ink); height:255px; display:grid; grid-template-columns:repeat(3,1fr);
+  padding:28px 0; gap:30px;
 }
+.branches h3 { color:var(--accent); font-size:32px }
+.branches div+div { padding-left:30px; border-left:2px solid var(--line) }
+.branches p { min-height:103px; margin-top:12px; font-size:26px }

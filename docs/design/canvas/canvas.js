@@ -7,7 +7,7 @@
   const root = document.documentElement;
   const views = [
     ['screen', 'Rain window'],
-    ['atlas', 'Window guide'],
+    ['atlas', 'System atlas'],
     ['flow', 'Comment reload'],
     ['architecture', 'Architecture layers'],
     ['layers', 'Exploded window'],
@@ -53,6 +53,7 @@
     choice = root.dataset.theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('rain.design.theme', choice); } catch {}
     if (url.searchParams.has('theme')) {
+      url.hash = location.hash;
       url.searchParams.set('theme', choice);
       try { history.replaceState(null, '', url); } catch {}
     }
@@ -60,6 +61,14 @@
   };
   system.addEventListener('change', applyTheme);
   applyTheme();
+  // Keep the theme on cross-document links, including the section fragment.
+  page.addEventListener('click', event => {
+    const link = event.target.closest('a[href*=".html"]');
+    if (!link) return;
+    const target = new URL(link.getAttribute('href'), location.href);
+    target.searchParams.set('theme', root.dataset.theme);
+    link.setAttribute('href', target.href);
+  }, true);
 
   for (const [name, title] of views) {
     const path = name + '.html';
@@ -101,6 +110,16 @@
   control('minus').onclick = () => zoom(scale / 1.3);
   control('zoom').onclick = () => zoom(1);
   control('fit').onclick = () => zoom(null);
+  /** Fit a region of the original drawing. Omit the element to restore the page. */
+  window.focusDrawing = element => {
+    if (!element) return zoom(null);
+    const box = element.getBoundingClientRect();
+    const origin = page.getBoundingClientRect();
+    const x = (box.left - origin.left + box.width / 2) / scale;
+    const y = (box.top - origin.top + box.height / 2) / scale;
+    zoom(scale * Math.min((viewport.clientWidth-56)/box.width, (viewport.clientHeight-56)/box.height));
+    viewport.scrollTo(x * scale - viewport.clientWidth / 2, y * scale - viewport.clientHeight / 2);
+  };
   new ResizeObserver(resize).observe(viewport);
   resize();
 })();

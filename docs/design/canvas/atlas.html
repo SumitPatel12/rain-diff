@@ -2,47 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rain · A guide to the review window</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Rain · System atlas</title>
   <link rel="stylesheet" href="canvas.css">
   <link rel="stylesheet" href="screen.css">
   <link rel="stylesheet" href="atlas.css">
 </head>
 <body>
-<main class="canvas atlas">
-  <header class="atlas-heading">
-    <div>
-      <p>Rain &nbsp; / &nbsp; Interface guide</p>
-      <h1>The review window</h1>
-    </div>
-    <div class="atlas-intro">
-      <svg width="54" height="54" viewBox="0 0 50 50" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-        <circle cx="19" cy="19" r="15"/><path d="M31 31L45 45M19 12v14M12 19h14"/>
-      </svg>
-      <span>Hover over a note to magnify its location.<br>Click to hold the detail. Esc releases it.</span>
-    </div>
-  </header>
-
-  <div class="specimen">
-    <div class="sample" role="img" aria-label="Rain reviewing voucher-form.component.ts. The file list is on the left, the diff and inline comments in the center, and the Conversation panel on the right."></div>
-    <div class="detail" hidden aria-hidden="true"><div class="crop"></div></div>
-  </div>
-  <svg class="pointers" viewBox="0 0 2000 1414" aria-hidden="true">
-    <defs>
-      <marker id="arrow" refX="9" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse">
-        <path d="M1 1L10 6L1 11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.6"/>
-      </marker>
-    </defs>
-  </svg>
-  <section class="notes" aria-label="Window details"></section>
-
-  <footer class="atlas-footer">
-    <span>Sample review &nbsp; / &nbsp; Vouchers at checkout &nbsp; · &nbsp; <a href="https://github.com/SumitPatel12/rain-diff/blob/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e/crates/rain-app/fixtures/story.patch" target="_blank" rel="noopener">story.patch ↗</a></span>
-    <span>Shortcuts use Rain’s Vim profile</span>
-  </footer>
-</main>
-<script src="screen.js"></script>
-<script src="canvas.js"></script>
-<script src="atlas.js"></script>
+  <main class="canvas atlas"></main>
+  <script src="canvas.js"></script>
+  <script src="screen.js"></script>
+  <script src="symbols.js"></script>
+  <script src="sections.js"></script>
+  <script src="figures.js"></script>
+  <script src="atlas.js"></script>
 </body>
 </html>
