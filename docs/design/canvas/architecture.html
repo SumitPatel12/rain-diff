@@ -11,7 +11,7 @@
 <main class="canvas stack">
   <header>
     <h1>Inside a Rain review</h1>
-    <p>15 Rust packages grouped by responsibility.<br>Hover to separate the layers. Select one to trace its work.</p>
+    <p>15 Rust packages grouped by responsibility.<br>Hover to expand. Select a layer to pin it. Esc to close.</p>
   </header>
 
   <!-- The drawings share a projection. Each plate is 635 × 355 before projection. -->
@@ -103,7 +103,7 @@
     <g class="leaders"></g>
   </svg>
   <section class="layers" aria-label="Select an architecture layer">
-    <button data-layer="0" aria-pressed="true" aria-controls="trace">
+    <button data-layer="0" aria-pressed="false" aria-controls="trace">
       <span>01</span><strong>Review window</strong>
       <small>Rune draws the file tree, visible rows and interactive maps.</small>
       <code>rain-app · rain-tree · rain-diffview · rain-syntax<br>rain-diagram · rain-lab</code>

@@ -34,13 +34,14 @@
 .floor div { position:absolute; border:2px dashed var(--part); border-radius:10px; opacity:.7 }
 .guides,.targets { position:absolute; inset:0; overflow:visible }
 .guides path { stroke:var(--part); opacity:.66; stroke-dasharray:5 8; stroke-width:2 }
-.panels .rain-window { background:transparent; overflow:visible }
-.panels [data-region] { background-color:var(--ground); transition:opacity .18s, box-shadow .18s, outline-color .18s }
-.panels [data-region].rw-panel {
+.panels .rain-window { overflow:visible; border-radius:16px }
+.panels.separated .rain-window { background:transparent }
+.panels [data-region] { transition:opacity .18s, box-shadow .18s, outline-color .18s }
+.panels.separated [data-region].rw-panel {
   outline:2px solid var(--part); box-shadow:0 7px 0 var(--part),0 28px 43px var(--shadow);
 }
-.panels [data-region].active { outline-width:5px }
-.panels [data-region].muted { opacity:.46 }
+.panels.separated [data-region].active { outline-width:5px }
+.panels.separated [data-region].muted { opacity:.46 }
 .targets polygon { fill:transparent; cursor:pointer }
 .inspector {
   position:absolute; top:206px; right:60px; width:377px; height:1110px;

@@ -16,7 +16,7 @@
       <h1>One review, three panes</h1>
     </div>
     <div class="tools">
-      <label>Separation <input type="range" min="0" max="100" value="78" aria-label="Pane separation"></label>
+      <label>Separation <input type="range" min="0" max="100" value="0" aria-label="Pane separation"></label>
       <button id="angle">Front view</button>
     </div>
   </header>
@@ -27,13 +27,13 @@
     <svg viewBox="0 0 1490 1110" class="targets" aria-hidden="true"></svg>
   </div>
   <aside class="inspector">
-    <p>Hover to lift a pane. Select it to inspect its contents and source.</p>
+    <p>Hover to lift a pane. Select it to keep it open. Esc closes the view.</p>
     <div class="parts" role="group" aria-label="Inspect a pane"></div>
     <div class="description" aria-live="polite">
       <small id="package"></small>
       <h2 id="subject"></h2>
       <p id="message"></p>
-      <a id="code" target="_blank" rel="noopener"></a>
+      <a id="guide"></a> &nbsp; <a id="code" target="_blank" rel="noopener"></a>
     </div>
     <button id="isolate" aria-pressed="false">Isolate pane</button>
   </aside>

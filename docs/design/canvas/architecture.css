@@ -44,14 +44,13 @@
   pointer-events:none;
 }
 .slab > use { filter:drop-shadow(0 9px 8px #091a3226) }
-.plates [data-layer]:not(.chosen,.preview) .slab { opacity:.84 }
 .plates .chosen { --spread:1.012 }
 .plates .preview { --spread:1.038 }
 .plates .hit { pointer-events:all; cursor:pointer }
 .plates .preview .slab, .plates .chosen .slab { filter:drop-shadow(0 9px 16px color-mix(in srgb,currentColor 23%,transparent)) }
 .plates .leaders { pointer-events:none }
-.plates .leaders path:first-child { stroke-width:2.5 }
-.plates .leaders circle { fill:var(--paper); stroke-width:3 }
+.plates .leaders path { stroke-width:2.5; transition:d .32s cubic-bezier(.2,.8,.3,1) }
+.plates .leaders circle { fill:var(--paper); stroke-width:3; transition:cy .32s cubic-bezier(.2,.8,.3,1) }
 .plates .leaders :is(.chosen,.preview) circle { fill:currentColor }
 .layers { position:absolute; right:72px; top:256px; width:790px }
 .layers button {
@@ -113,3 +112,4 @@
 #trace a::after { content:" ↗"; font-size:24px; color:var(--tint) }
 #trace a:hover { color:var(--tint); text-decoration-color:currentColor }
 #trace p { font-size:27px; line-height:1.36; margin:13px 0 0; color:var(--muted); text-wrap:pretty }
+#trace .sheet-link { float:right; margin-top:40px; color:var(--tint); font-size:25px }

@@ -34,6 +34,7 @@
 
   let selected = 1;
   let preview = null;
+  let pinned = false;
   let flat = false;
   let alone = false;
   const buttons = [];
@@ -63,6 +64,8 @@
     const matrix = alone ? detail : flat ? front : tilt;
     panels.style.transform = floor.style.transform = matrix.toString();
     floor.hidden = alone;
+    panels.classList.toggle('separated', !flat && !alone &&
+      (pinned || preview !== null || range.valueAsNumber > 0));
     for (const bar of panels.querySelectorAll('.rw-bar')) bar.style.visibility = alone ? 'hidden' : '';
     range.disabled = flat || alone;
     angle.textContent = alone || flat ? 'Tilt view' : 'Front view';
@@ -74,8 +77,9 @@
     const wanted = panes.map((node, i) => {
       node.style.visibility = alone && i !== selected ? 'hidden' : '';
       node.classList.toggle('muted', preview !== null && preview !== i && !alone);
-      node.classList.toggle('active', i === (preview ?? selected));
-      return flat || alone ? 0 : (148 + 62 * i) * range.valueAsNumber / 100 + (preview === i ? 66 : 0);
+      const raised = preview === i || (pinned && selected === i);
+      node.classList.toggle('active', raised || alone);
+      return flat || alone ? 0 : (148 + 62 * i) * range.valueAsNumber / 100 + (raised ? 136 - range.valueAsNumber * .9 : 0);
     });
     function frame() {
       let moving = false;
@@ -99,15 +103,18 @@
     frame();
   }
 
-  /** Select a component in all views without changing the projection. */
-  function select(index) {
+  /** Pin a pane or release it on a second click. The last description stays visible. */
+  function select(index, hold = true) {
+    pinned = hold && !(pinned && selected === index);
     selected = index;
     const part = parts[selected];
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === selected));
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', pinned && i === selected));
     find('.description').style.setProperty('--part', part.color);
     find('#package').textContent = part.crate;
     find('#subject').textContent = part.title;
     find('#message').textContent = part.text;
+    find('#guide').href = 'atlas.html#' + ['files','diff','agent'][index];
+    find('#guide').textContent = 'Guide ↗';
     find('#code').textContent = part.path.split('/')[1].split('#')[0] + ' ↗';
     find('#code').href = 'https://github.com/SumitPatel12/rain-diff/blob/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e/crates/rain-app/src/' + part.path;
     const pane = panes[index];
@@ -145,7 +152,12 @@
   angle.onclick = () => { flat = !alone && !flat; alone = false; draw(false); };
   isolate.onclick = () => { alone = !alone; draw(false); };
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { alone = flat = false; preview = null; draw(false); }
+    if (e.key === 'Escape') {
+      alone = flat = false;
+      preview = null;
+      range.value = 0;
+      select(selected,false);
+    }
   });
-  select(selected);
+  select(selected,false);
 })();

@@ -13,8 +13,8 @@ Use **+** or **−** to zoom, or select the percentage to see it at actual size.
 | [Rain window](canvas/screen.html) | Inspect the HTML reconstruction of the 1440 × 900 Conversation scene. |
 | [System atlas](canvas/atlas.html) | Use the magnifier to zoom in. Open a numbered section for an illustrated example, decisions and source references. Escape returns to the overview. |
 | [Comment reload](canvas/flow.html) | Play the five steps or choose a step to see why a thread lost its original line and how to reattach it. |
-| [Architecture layers](canvas/architecture.html) | Choose a layer to trace its work across the Rust packages. |
-| [Exploded window](canvas/layers.html) | Drag the separation slider, select a pane and isolate it for a closer look. Escape restores the tilted view. |
+| [Architecture layers](canvas/architecture.html) | Hover to separate the Rust packages by responsibility. Select a layer to pin the drawing and see its sources. |
+| [Exploded window](canvas/layers.html) | Hover to lift a pane, select to hold it or drag the separation slider. Escape closes the view and resets the slider. |
 
 The illustrated guides use a landscape A2 canvas. Their controls run in the browser.
 The Rain window is a static example from [story.patch](../../crates/rain-app/fixtures/story.patch).

@@ -43,36 +43,41 @@
   const trace = document.querySelector('#trace');
   let selected = 0;
 
-  // Keep pointer targets stationary while the artwork moves. Otherwise a
-  // plate moving away from the pointer would repeatedly trigger pointerleave.
+  let pinned = false;
+  // Each leader joins a moving corner to a fixed label.
   drawing.querySelector('.leaders').innerHTML = buttons.map((_, i) =>
     `<g data-layer="${i}" transform="translate(0 ${192 + i * 192})">
       <path d="M1035 0H1102"/><circle cx="1035" cy="0" r="8"/>
     </g>`).join('');
   const leaders = [...drawing.querySelectorAll('.leaders g')];
 
-  /** Separate the previewed plate without replacing the pinned explanation. */
+  /** Stack the plates with a narrow visible edge until preview or selection. */
   function separate(preview = null) {
     const active = preview ?? selected;
     for (const [i, button] of buttons.entries()) {
-      const lift = Math.sign(i - active) * (preview === null ? 10 : 25);
+      const lift = pinned || preview !== null
+        ? Math.sign(i - active) * 14
+        : (1.5 - i) * 162;
       plates[i].style.setProperty('--lift', lift + 'px');
       leaders[i].querySelector('path').setAttribute('d', `M1035 ${lift} 1102 0`);
       leaders[i].querySelector('circle').setAttribute('cy', lift);
       for (const node of [button, plates[i], leaders[i]]) {
         node.classList.toggle('preview', i === preview);
-        node.classList.toggle('chosen', i === selected);
+        node.classList.toggle('chosen', pinned && i === selected);
       }
     }
   }
 
   /** Pin one layer and expose the same ordered source links to all readers. */
-  function select(index) {
+  function select(index, hold = true) {
+    pinned = hold && !(pinned && selected === index);
     selected = index;
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', pinned && i === index));
     const { title, steps } = traces[index];
     trace.dataset.layer = index;
-    trace.innerHTML = `<h2><span>0${index + 1}</span>${title}</h2>
+    const key = ['diff','load','session','agent'][index];
+    trace.innerHTML = `<a class="sheet-link" href="atlas.html#${key}">Open illustrated guide</a>
+      <h2><span>0${index + 1}</span>${title}</h2>
       <ol>${steps.map(([label, text, path]) => `
         <li><a href="${source + path}" target="_blank" rel="noopener" title="${path}">${label}</a>
         <p>${text}</p></li>`).join('')}</ol>`;
@@ -84,16 +89,21 @@
     hit.setAttribute('class', 'hit');
     hit.setAttribute('stroke', 'none');
     hit.setAttribute('d', 'M45 121 400 0 1035 152V173L680 295 45 142Z');
-    plate.append(hit);
+    plate.querySelector('.slab').append(hit);
     for (const target of [buttons[i], hit]) {
       target.addEventListener('pointerenter', e => {
         if (e.pointerType !== 'touch') separate(i);
       });
-      target.addEventListener('pointerleave', () => separate());
+      if (target === buttons[i]) target.addEventListener('pointerleave', () => separate());
       target.addEventListener('click', () => select(i));
     }
     buttons[i].addEventListener('focus', () => separate(i));
     buttons[i].addEventListener('blur', () => separate());
   }
-  select(selected);
+  // Keep the preview open across the air between moving plates.
+  drawing.addEventListener('pointerleave', () => separate());
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') select(selected,false);
+  });
+  select(selected,false);
 })();
