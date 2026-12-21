@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain · Architecture in layers</title>
+<link rel="stylesheet" href="canvas.css">
+<link rel="stylesheet" href="architecture.css">
+</head>
+<body>
+<main class="canvas stack">
+  <header>
+    <h1>Inside a Rain review</h1>
+    <p>15 Rust packages grouped by responsibility.<br>Hover to separate the layers. Select one to trace its work.</p>
+  </header>
+
+  <!-- The drawings share a projection. Each plate is 635 × 355 before projection. -->
+  <svg class="plates" viewBox="0 0 1110 920" aria-hidden="true">
+    <defs>
+      <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+        <path d="M32 0H0V32" stroke="currentColor" opacity=".2" fill="none"/>
+      </pattern>
+      <g id="plate">
+        <path d="M45 121v21l635 153 355-122v-21L680 274Z" fill="var(--paper)"/>
+        <path d="M45 121v21l635 153 355-122v-21L680 274Z" fill="currentColor" opacity=".28"/>
+        <path d="M680 274v21l355-122v-21Z" fill="currentColor" opacity=".44"/>
+        <g transform="matrix(1 .24 -1 .34 400 0)">
+          <rect width="635" height="355" fill="var(--paper)"/>
+          <rect width="635" height="355" fill="currentColor" fill-opacity=".175" stroke-width="4"/>
+          <rect width="635" height="355" fill="url(#grid)" stroke="none"/>
+          <g fill="currentColor" stroke-width="3">
+            <circle cx="33" cy="33" r="8"/><circle cx="602" cy="33" r="8"/>
+            <circle cx="33" cy="322" r="8"/><circle cx="602" cy="322" r="8"/>
+          </g>
+        </g>
+        <path d="M78 139l84 20m585 99 228-78" stroke-width="7" stroke-dasharray="4 6"/>
+        <circle cx="998" cy="167" r="4" fill="currentColor"/>
+      </g>
+      <g id="file" stroke-width="4">
+        <path d="M0 0h91l29 29v115H0Z" fill="var(--paper)"/>
+        <path d="M91 0v29h29M21 43h42M21 67h78M21 91h78M21 115h45"/>
+      </g>
+    </defs>
+
+    <!-- Back to front so the lip of each higher plate covers the next one. -->
+    <g data-layer="3" transform="translate(0 616)">
+      <g class="slab">
+        <use href="#plate"/>
+        <g transform="matrix(1 .24 -1 .34 400 0)" stroke-width="5">
+          <path d="M85 119h189q16 0 16 16v108q0 16-16 16H156l-52 41v-41H85q-16 0-16-16V135q0-16 16-16Z" fill="var(--paper)"/>
+          <path d="M110 165h105m-105 29h140m-140 29h68" stroke-width="9"/>
+          <path d="M290 188h93m-93 42h93m-79-56-14 14 14 14m65 14 14 14-14 14"/>
+          <rect x="383" y="117" width="185" height="168" rx="14" fill="currentColor"/>
+          <path d="m421 164 42 38-42 38m62 0h47" stroke="var(--paper)" stroke-width="11"/>
+        </g>
+      </g>
+    </g>
+    <g data-layer="2" transform="translate(0 424)">
+      <g class="slab">
+        <use href="#plate"/>
+        <g transform="matrix(1 .24 -1 .34 400 0)">
+          <path d="M243 215H485" stroke-width="6" stroke-dasharray="10 8"/>
+          <use href="#file" x="425" y="123"/>
+        </g>
+        <g transform="translate(366 102)" fill="var(--paper)" stroke-width="3">
+          <path d="M-126 0V57A126 37 0 0 0 126 57V0"/>
+          <path d="M-126 0V57A126 37 0 0 0 126 57V0" fill="currentColor" opacity=".16"/>
+          <path d="M-126 29A126 37 0 0 0 126 29" fill="none"/>
+          <ellipse rx="126" ry="37"/><ellipse rx="103" ry="26" fill="currentColor" opacity=".16"/>
+          <path d="M-16 -6h32m-32 12h32" stroke-width="5"/>
+          <g fill="currentColor"><circle cx="74" cy="43" r="4"/><circle cx="74" cy="72" r="4"/></g>
+        </g>
+      </g>
+    </g>
+    <g data-layer="1" transform="translate(0 232)">
+      <g class="slab">
+        <use href="#plate"/>
+        <g transform="matrix(1 .24 -1 .34 400 0)">
+          <g stroke-width="7" fill="var(--paper)">
+            <path d="M103 233H456M141 233C178 233 164 126 225 126H270C330 126 310 233 367 233" fill="none"/>
+            <circle cx="103" cy="233" r="18"/><circle cx="246" cy="233" r="18"/>
+            <circle cx="245" cy="126" r="18" fill="currentColor"/><circle cx="365" cy="233" r="18"/>
+          </g>
+          <use href="#file" x="479" y="97"/><use href="#file" x="455" y="121"/><use href="#file" x="431" y="145"/>
+        </g>
+      </g>
+    </g>
+    <g data-layer="0" transform="translate(0 40)">
+      <g class="slab">
+        <use href="#plate"/>
+        <g transform="matrix(1 .24 -1 .34 400 -6)" stroke-width="4">
+          <rect x="65" y="44" width="505" height="267" rx="13" fill="currentColor" opacity=".28"/>
+          <rect x="51" y="30" width="505" height="267" rx="13" fill="var(--paper)"/>
+          <path d="M51 75H556M182 75V297M369 75V297"/>
+          <g fill="currentColor"><circle cx="83" cy="53" r="5"/><circle cx="104" cy="53" r="5"/><circle cx="125" cy="53" r="5"/></g>
+          <path d="M73 112h65m-52 31h70m-70 31h58m-71 31h76m-63 31h61m-61 31h37" stroke-width="9"/>
+          <path d="M184 176h183v43H184Z" fill="#e96958" opacity=".45" stroke="none"/>
+          <path d="M371 176h183v43H371Z" fill="#42ad76" opacity=".52" stroke="none"/>
+          <path d="M210 109h70m-55 29h107m-92 59h89m-105 47h80m-94 27h42m145-162h70m-55 29h107m-92 59h64m-80 47h80m-94 27h42" stroke-width="11"/>
+        </g>
+      </g>
+    </g>
+    <g class="leaders"></g>
+  </svg>
+  <section class="layers" aria-label="Select an architecture layer">
+    <button data-layer="0" aria-pressed="true" aria-controls="trace">
+      <span>01</span><strong>Review window</strong>
+      <small>Rune draws the file tree, visible rows and interactive maps.</small>
+      <code>rain-app · rain-tree · rain-diffview · rain-syntax<br>rain-diagram · rain-lab</code>
+    </button>
+    <button data-layer="1" aria-pressed="false" aria-controls="trace">
+      <span>02</span><strong>Background loading</strong>
+      <small>A worker sorts changes into reading order.</small>
+      <code>rain · rain-cli · rain-git<br>rain-overview · rain-triage</code>
+    </button>
+    <button data-layer="2" aria-pressed="false" aria-controls="trace">
+      <span>03</span><strong>Shared session</strong>
+      <small>The window and local API edit one review.</small>
+      <code>rain-core · rain-comments</code>
+    </button>
+    <button data-layer="3" aria-pressed="false" aria-controls="trace">
+      <span>04</span><strong>Agent access</strong>
+      <small>An agent or an approved command answers questions.</small>
+      <code>rain-server · rain-ask</code>
+    </button>
+  </section>
+  <section id="trace" aria-live="polite" aria-atomic="true"></section>
+</main>
+<script src="architecture.js"></script>
+<script src="canvas.js"></script>
+</body>
+</html>
