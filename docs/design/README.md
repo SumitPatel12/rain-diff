@@ -1,53 +1,74 @@
 # Rain design documents
 
-## Explore the Rain window
+Start with [Architecture layers](canvas/architecture.html). Open the file
+directly in a browser. Select **Rain process** to see how Rain loads a diff,
+merges a reply that arrived during the reload and saves the review. Select
+a row to follow its data, or a type name to inspect its fields and calls.
 
-Open [the system atlas](canvas/atlas.html) locally in a browser. The menu
-beside Rain switches views. **Fit page** keeps the entire drawing visible.
-Use **+** or **−** to zoom, or select the percentage to see it at actual size.
+The three layers group responsibilities. The review window and local HTTP
+server share a session in the Rain process. The CLI runs separately and talks
+to that server over localhost. An attached agent can use the CLI. Rain can
+also run an approved command and read its output.
+
+## Try a review
+
+1. In the [Rain window](canvas/screen.html), select **Ask** on the question
+   about `RefreshTotal`. The pending question appears in two places.
+2. Select **Trace through layers** to follow the same step in the
+   [full stack](canvas/stack.html). Orange outlines mark the sender and
+   receiver. **Follow flow** zooms in on the pair. Pause or use the arrow
+   keys to compare steps. Select a layer to inspect its components.
+3. At the [event poll](canvas/follow.html#flow-2-3), select **Inspect Event**.
+   Compare **No match** with **Expired cursor**. Browser Back returns to
+   the same step.
+4. Compare the [local command](canvas/stack.html#flow-5-4) with an
+   [attached agent’s reply](canvas/stack.html#flow-2-6). Rain checks who
+   still owns the question before it posts a command's output.
+
+The other workflows trace an [incoming comment](canvas/stack.html#flow-1-1),
+a [viewed mark](canvas/stack.html#flow-3-1) and a
+[reload](canvas/stack.html#flow-4-1). In the initial window, try **Viewed**
+or **Shift+R**. Escape resets playback. With reduced motion enabled, choose
+a workflow and advance one step at a time or press Play.
+
+The HTML window recreates Rain's 1440 × 900 Conversation scene from
+[story.patch](../../crates/rain-app/fixtures/story.patch). The interactions
+use illustrative edits and replies. They never start Rain, invoke an agent
+or change a review. Other controls in the replica are for illustration.
+Native icons and font metrics can differ slightly.
+
+## Compare outcomes
 
 | View | What to try |
 | --- | --- |
-| [Full stack](canvas/stack.html) | Select a workflow to see the entire tilted window, Rain services and agent while messages travel between them. |
-| [Follow the flow](canvas/follow.html) | Press Play to follow the active sender and receiver. Switch cameras without losing your place. |
-| [Rain window](canvas/screen.html) | Inspect the HTML reconstruction of the 1440 × 900 Conversation scene. |
-| [System atlas](canvas/atlas.html) | Use the magnifier to zoom in. Open a numbered section for an illustrated example, decisions and source references. Escape returns to the overview. |
-| [Comment reload](canvas/flow.html) | Play the five steps or choose a step to see why a thread lost its original line and how to reattach it. |
-| [Architecture layers](canvas/architecture.html) | Hover to separate the Rust packages by responsibility. Select a layer to pin the drawing and see its sources. |
-| [Exploded window](canvas/layers.html) | Hover to lift a pane, select to hold it or drag the separation slider. Escape closes the view and resets the slider. |
+| [Exploded window](canvas/layers.html) | Lift a pane or adjust separation. Compare edited and reordered hunks, try a narrow split view, or find the thread counted in the badge but hidden by the Waiting filter. |
+| [Comment reload](canvas/flow.html) | Switch from one matching neighbor to two. Follow the same reply through both outcomes and try **Attach here** or **Confirm**. |
+| [System atlas](canvas/atlas.html) | Switch between the window, [process](canvas/atlas.html#process) and [agent](canvas/atlas.html#handoff) maps. Select a pin or symbol to open a guide. Dashed arrows indicate responses or notifications. |
 
-The illustrated guides use a landscape A2 canvas. Their controls run in the browser.
-The Rain window is a static example from [story.patch](../../crates/rain-app/fixtures/story.patch).
-Its buttons do not change a real review. Native icons and font metrics can
-differ slightly from the HTML rendering.
+The menu beside Rain switches between canvases. **Fit page** fits a landscape
+A2 drawing in the viewport, with all controls active. Use **+** or **−** to
+zoom, or select the percentage for actual size.
 
-## Exploring a subsystem
+## APIs and data structures
 
-Switch the center of the atlas between the window, the
-[process map](canvas/atlas.html#process) and the [agent map](canvas/atlas.html#handoff).
-Select a symbol to open its guide. The arrows show possible paths. Dashed arrows
-show responses and notifications. Browser Back returns to the previous drawing.
+Each example shows selected fields and calls with links to the Rust code.
+Change the example above the diagram to see how the result depends on the
+input. **Trace related step** opens the corresponding workflow.
 
-## Following a workflow
-
-Both cameras start with a closed stack. Hover over the window to spread the
-layers. Move away to close them. Pick a layer or use **UI**, **Process** or
-**Agent** to hold it open and face it toward you. Select a pane or symbol for
-its atlas sheet. Escape clears the selection and resets the workflow.
-
-Try **Ask an attached agent** for a round trip. Orange outlines identify the
-sender and receiver. The arrow shows which way data travels, including replies
-to earlier requests. Components outside the workflow fade. Select a layer to
-pause and inspect its responsibilities, then choose a step or press Play.
-With reduced motion enabled, workflows start paused.
-
-The layers group responsibilities. The window and local server share a session
-in the Rain process. The CLI runs separately and calls the server over localhost.
-The diagrams trace examples from the source code without connecting to Rain.
-The Git example waits for a reviewer to request a reload. The local command
-example assumes that the reviewer has configured an approved command.
+| Guide | What the diagram explains |
+| --- | --- |
+| [FileDiff](canvas/atlas.html#model-load) | How a hunk finds the UTF-8 bytes of a removed or added line |
+| [TreeState](canvas/atlas.html#model-files) | Which folder counts change when a filter hides files |
+| [Block](canvas/atlas.html#model-diff) | Why pairing by text leaves a gap without changing line numbers |
+| [Session](canvas/atlas.html#model-session) | Why a viewed mark can advance `version` twice without changing `comments_version` |
+| [ImportBody](canvas/atlas.html#model-api) | How an unknown thread ID can produce HTTP 200 and CLI exit code 3 |
+| [Event](canvas/atlas.html#model-events) | Which cursor to send after a filtered poll, and what a gap means |
+| [Answer](canvas/atlas.html#model-agent) | What happens to a local answer when an agent claims the question |
 
 ## Original guides
+
+The design menu also opens the original guides. **Explore** on each guide
+leads back to its related diagram.
 
 | Guide | What it covers |
 | --- | --- |
@@ -57,14 +78,14 @@ example assumes that the reviewer has configured an approved command.
 
 All views work offline and support light and dark themes. Keep the folder
 structure intact so the viewer can find its styles, scripts and Rain icon.
-Source links point to
+Source links open GitHub when selected. They point to
 the [Rain revision these documents describe](https://github.com/SumitPatel12/rain-diff/tree/acd038ac38f3358327b396fb7bc9bd4bb9cdca9e).
 
 ## Maintaining a canvas
 
 Each HTML file loads classic scripts directly from disk. No build or server
 is required. Load `canvas.css` first and `canvas.js` after a single
-`<main class="canvas">`. The viewer scales a 2000 × 1414 drawing as one unit.
+`<main class="canvas">`. The viewer scales a 2000 × 1414 drawing or a 1440 × 900 window as one unit.
 Add the page basename and menu label to `views` in [canvas.js](canvas/canvas.js).
 
 For a window illustration, load [screen.css](canvas/screen.css) and
@@ -83,6 +104,14 @@ related section. Keep citations relative to `crates/` at the linked revision.
 Use `focusDrawing(element)` to fit an element in the viewport or
 `focusDrawing()` to restore automatic page fitting.
 
+The API sheets use `#model-<key>`. Each entry in
+[`rainContracts`](canvas/contracts.js) supplies the type, four fields, three
+calls, an invariant and a zero-based workflow and step. Pair it with the
+same key in [`rainModels`](canvas/models.js). Its `draw(index)` returns SVG
+markup for a 1000 × 520 viewport. Provide one button label and one caption
+per case. The caption should explain the result independently of color.
+The `events` sheet shares the [local API guide](canvas/atlas.html#api).
+
 [maps.js](canvas/maps.js) defines the process and agent drawings.
 `rainMaps.draw(key, base)` returns a 1440 × 900 SVG for `process` or `agent`.
 The default base links to the atlas. Pass an empty string inside the atlas.
@@ -91,9 +120,27 @@ Node coordinates locate the center of each symbol in the unscaled drawing.
 Both interaction views use [stack.js](canvas/stack.js). The entry page sets
 `data-camera` to `full` or `follow`. To add a workflow, define its ordered steps
 in [workflows.js](canvas/workflows.js). Use the window and map node keys
-collected in `nodes` for the sender and receiver. Give each step a short payload label, an explanation and
-a source path relative to `crates/` with the relevant line range. The viewer
-derives membership from the endpoints and opens the gap between active layers.
+collected in `nodes` for the sender and receiver. Give each step a payload
+label, an explanation and a source path relative to `crates/` with the line
+range. Set `model` to override the receiving component's default API sheet.
+The viewer derives workflow membership from the endpoints.
+
+For each workflow, add a matching entry in `scenes` in [replay.js](canvas/replay.js).
+Supply one state per step and a `draw(find, state)` function. Use `find(selector)`
+to update the fresh copy of the window for that state.
+
+Call `replayRain(host, flowIndex, stepIndex)` after `mountRain`. Indices start at
+zero. Pass `-1` for the workflow to restore the original scene. Give successive
+steps the same state when a background change has no visible effect. The
+renderer preserves the outer regions and links so seeking keeps the diagram
+aligned. The [window controls](canvas/demo.js) and both cameras share this
+renderer.
+
+Links such as [`#flow-2-3`](canvas/stack.html#flow-2-3) use one-based numbers.
+`readRainStep(hash)` returns zero-based `{flow, step}` or `null` for an unknown
+step. `saveRainStep(flow, step, extra)` replaces the current history entry
+so Back returns to the previous page. Optional camera and inspection settings
+stay in browser history. Preserve existing step numbers when adding examples.
 
 To compare the replica with Rain, use an existing debug binary from the
 repository root. Run once for each theme and change the output path each time.

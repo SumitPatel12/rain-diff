@@ -5,12 +5,12 @@
  */
 (() => {
   const rendered = new WeakMap();
-  const states = [
-    ['guard', 'guard', 'guard', 'imported'],
-    ['queued', 'queued', 'queued', 'claimed', 'claimed', 'claimed', 'claimed', 'attached'],
-    ['checked', 'viewed'],
-    ['notice', 'loading', 'loading', 'installed'],
-    ['unclaimed', 'unclaimed', 'running', 'running', 'running', 'launcher']
+  const scenes = [
+    {draw:comment, states:['guard', 'guard', 'guard', 'imported']},
+    {draw:question, states:['queued', 'queued', 'queued', 'claimed', 'claimed', 'claimed', 'claimed', 'attached']},
+    {draw:viewed, states:['checked', 'viewed']},
+    {draw:reload, states:['notice', 'loading', 'loading', 'installed']},
+    {draw:question, states:['unclaimed', 'unclaimed', 'running', 'running', 'running', 'launcher']}
   ];
 
   function highlight(...elements) {
@@ -259,19 +259,20 @@
    */
   window.replayRain = function replayRain(host, flowIndex, stepIndex) {
     const screen = host.querySelector('.rain-window');
-    const state = states[flowIndex]?.[stepIndex];
-    if (rendered.get(screen) === state) return;
+    const example = scenes[flowIndex];
+    const state = example?.states[stepIndex];
+    const last = rendered.get(screen);
+    if (last?.example === example && last?.state === state) return;
     const scene = document.createElement('div');
     window.mountRain(scene);
     if (state) {
-      const draw = [comment,question,viewed,reload,question][flowIndex];
-      draw(selector => scene.querySelector(selector),state);
+      example.draw(selector => scene.querySelector(selector),state);
     }
     for (const region of screen.querySelectorAll('[data-region]')) {
       const src = scene.querySelector('[data-region="' + region.dataset.region + '"]');
       const links = region.querySelectorAll(':scope > .pane-link');
       region.replaceChildren(...src.childNodes,...links);
     }
-    rendered.set(screen,state);
+    rendered.set(screen,{example,state});
   };
 })();
