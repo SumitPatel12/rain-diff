@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rain · Inside the window</title>
+  <link rel="stylesheet" href="canvas.css">
+  <link rel="stylesheet" href="screen.css">
+  <link rel="stylesheet" href="layers.css">
+</head>
+<body>
+<main class="canvas exploded">
+  <header class="title">
+    <div>
+      <small>Rain &nbsp; / &nbsp; Window components</small>
+      <h1>One review, three panes</h1>
+    </div>
+    <div class="tools">
+      <label>Separation <input type="range" min="0" max="100" value="78" aria-label="Pane separation"></label>
+      <button id="angle">Front view</button>
+    </div>
+  </header>
+  <div class="model">
+    <div class="matrix floor" aria-hidden="true"></div>
+    <svg viewBox="0 0 1490 1110" class="guides" aria-hidden="true"></svg>
+    <div class="matrix panels" inert></div>
+    <svg viewBox="0 0 1490 1110" class="targets" aria-hidden="true"></svg>
+  </div>
+  <aside class="inspector">
+    <p>Hover to lift a pane. Select it to inspect its contents and source.</p>
+    <div class="parts" role="group" aria-label="Inspect a pane"></div>
+    <div class="description" aria-live="polite">
+      <small id="package"></small>
+      <h2 id="subject"></h2>
+      <p id="message"></p>
+      <a id="code" target="_blank" rel="noopener"></a>
+    </div>
+    <button id="isolate" aria-pressed="false">Isolate pane</button>
+  </aside>
+  <footer class="caption">
+    <span>Conversation scene &nbsp; / &nbsp; 1440 × 900 pt</span>
+    <span id="dimension"></span>
+  </footer>
+</main>
+<script src="canvas.js"></script>
+<script src="screen.js"></script>
+<script src="layers.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+.exploded {
+  --tint:#225dd5; --shadow:#16273948;
+  --sea:#007565; --amber:#a74710;
+}
+[data-theme=dark] .exploded {
+  --tint:#98b9ff; --shadow:#000c;
+  --sea:#68debc; --amber:#ffaf78;
+}
+.exploded .title,.exploded .caption,.exploded .tools,.tools label {
+  display:flex; align-items:center; justify-content:space-between;
+}
+.exploded .title,.exploded .caption { position:absolute; left:60px; right:60px }
+.exploded .title { top:46px }
+.title small,.description small,.caption { font:550 22px ui-monospace,monospace }
+.title small,.description small { text-transform:uppercase; letter-spacing:.1em; color:var(--accent) }
+.title h1 { margin:10px 0 0; font-size:84px; letter-spacing:-4.5px; font-weight:600 }
+.exploded .tools,.tools label { gap:30px; font-size:27px }
+.tools input { width:245px; accent-color:var(--accent); cursor:pointer }
+.tools button,#isolate {
+  font-size:26px; font-weight:520; padding:14px 28px; background:var(--ink);
+  color:var(--paper); border-radius:38px; min-width:200px;
+}
+.tools button:hover,#isolate:hover { background:var(--accent) }
+.model {
+  position:absolute; left:35px; top:206px; width:1490px; height:1110px;
+  background:radial-gradient(circle,var(--line) 1.2px,transparent 1.4px) center/25px 25px;
+  border-block:2px solid var(--line);
+}
+.matrix { position:absolute; transform-origin:0 0; width:1440px; height:900px }
+.matrix.floor {
+  background:color-mix(in srgb,var(--tint) 11%,var(--paper)); border-radius:16px;
+  box-shadow:0 3px 0 var(--muted),0 12px 0 var(--line),0 35px 50px var(--shadow);
+}
+.floor div { position:absolute; border:2px dashed var(--part); border-radius:10px; opacity:.7 }
+.guides,.targets { position:absolute; inset:0; overflow:visible }
+.guides path { stroke:var(--part); opacity:.66; stroke-dasharray:5 8; stroke-width:2 }
+.panels .rain-window { background:transparent; overflow:visible }
+.panels [data-region] { background-color:var(--ground); transition:opacity .18s, box-shadow .18s, outline-color .18s }
+.panels [data-region].rw-panel {
+  outline:2px solid var(--part); box-shadow:0 7px 0 var(--part),0 28px 43px var(--shadow);
+}
+.panels [data-region].active { outline-width:5px }
+.panels [data-region].muted { opacity:.46 }
+.targets polygon { fill:transparent; cursor:pointer }
+.inspector {
+  position:absolute; top:206px; right:60px; width:377px; height:1110px;
+  border-top:2px solid var(--ink);
+}
+.inspector p { font-size:28px; line-height:1.42; color:var(--muted); margin:27px 0 34px }
+.parts button {
+  font-size:32px; font-weight:550; letter-spacing:-.8px; text-align:left;
+  width:100%; min-height:92px; border-top:2px solid var(--line); padding:0;
+}
+.parts button:last-child { border-bottom:2px solid var(--line) }
+.parts button::before {
+  content:attr(data-id); font:500 24px ui-monospace,monospace; padding-right:22px; color:var(--part);
+}
+.parts button[aria-pressed=true],.parts button:hover { color:var(--part) }
+.parts button[aria-pressed=true]::after { content:'●'; float:right; font-size:26px }
+.description { margin-top:52px }
+.description small { color:var(--part); font-size:20px; letter-spacing:0 }
+.description h2 { font-weight:560; font-size:42px; letter-spacing:-1.6px; line-height:1.06; margin:18px 0 0 }
+.description p { margin:22px 0; font-size:27px }
+.description a { font:24px ui-monospace,monospace; text-underline-offset:6px; color:var(--part) }
+#isolate { position:absolute; bottom:4px; left:0 }
+.exploded .caption { bottom:33px; color:var(--muted) }

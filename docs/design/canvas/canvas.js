@@ -10,6 +10,7 @@
     ['atlas', 'Window guide'],
     ['flow', 'Comment reload'],
     ['architecture', 'Architecture layers'],
+    ['layers', 'Exploded window'],
   ];
   const bar = document.createElement('nav');
   bar.className = 'viewer';
