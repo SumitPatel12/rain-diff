@@ -74,6 +74,14 @@
     const path = name + '.html';
     selector.add(new Option(title, path, false, url.pathname.endsWith('/' + path)));
   }
+  const guides = document.createElement('optgroup');
+  guides.label = 'Original guides';
+  guides.append(
+    new Option('Engineering brief','../index.html'),
+    new Option('Review session','../archify.html'),
+    new Option('Diff reader','../diagram-design.html')
+  );
+  selector.append(guides);
   selector.onchange = () => {
     const target = new URL(selector.value, location.href);
     const canReplay = path => /\/(stack|follow|screen)\.html$/.test(path);
