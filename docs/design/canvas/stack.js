@@ -85,6 +85,7 @@
   const tabs = [];
   const labels = ['UI', 'Process', 'Agent'];
   let steps = [];
+  let flow = -1;
   let index = 0;
   let inspecting = null;
   let preview = false;
@@ -240,8 +241,15 @@
     return moving;
   }
 
+  function savePosition() {
+    window.saveRainStep(flow,index,{
+      camera:page.dataset.camera, inspecting, done:phase===1, speed:find('#speed').value
+    });
+  }
+
   function setCamera(mode) {
     page.dataset.camera = mode;
+    savePosition();
     const selector = document.querySelector('.viewer select');
     selector.value = mode === 'full' ? 'stack.html' : 'follow.html';
     for (const button of find('.camera').querySelectorAll('button')) {
@@ -282,7 +290,7 @@
     // Seeking to a step instead shows its result immediately.
     if (awaitingWindow && phase >= .77) {
       awaitingWindow = false;
-      window.replayRain(planes[0],menu.selectedIndex-1,index);
+      window.replayRain(planes[0],flow,index);
     }
     previous = now;
     const step = active();
@@ -337,15 +345,16 @@
 
   function render() {
     const step = active();
-    const flow = menu.selectedIndex-1;
+    savePosition();
     window.replayRain(planes[0],flow,awaitingWindow ? index-1 : index);
     const scene = find('.scene-link');
     scene.href = 'screen.html'+(steps.length ? `#flow-${flow+1}-${index+1}` : '');
     scene.textContent = steps.length ? 'See this step in the window ↗' : 'Try the review window ↗';
-    const section = step ? nodes[step.to].section : ['files','session','agent'][inspecting] ?? 'session';
+    const section = step && flow===1 && (index===1 || index===2) ? 'events'
+      : step ? nodes[step.to].section : ['files','session','agent'][inspecting] ?? 'session';
     const link = find('.type-link');
     link.href = 'atlas.html#model-'+section;
-    link.textContent = 'Inspect '+({files:'TreeState',diff:'Block',agent:'Answer',api:'ImportBody',load:'FileDiff',session:'Session'})[section]+' ↗';
+    link.textContent = 'Inspect '+({files:'TreeState',diff:'Block',agent:'Answer',api:'ImportBody',load:'FileDiff',session:'Session',events:'Event'})[section]+' ↗';
     find('.step-list').classList.toggle('choices', !steps.length && inspecting === null);
     const members = new Set(steps.flatMap(s => [s.from,s.to]));
     const layers = new Set([...members].map(id => nodes[id].layer));
@@ -370,7 +379,7 @@
     rail.replaceChildren();
     list.replaceChildren();
     if (step) {
-      const tag = id => `<span data-tier="${nodes[id].layer}"><em>${labels[nodes[id].layer]}</em>${nodes[id].label}</span>`;
+      const tag = id => `<span data-tier="${nodes[id].layer}"><em>${id==='cli' ? 'CLI client' : labels[nodes[id].layer]}</em>${nodes[id].label}</span>`;
       summary.innerHTML = `<div class="row"><small>Step ${index+1} / ${steps.length}</small>
         <a href="${source+step.source}" target="_blank" rel="noopener">Source ↗</a></div>
         <div class="pair">${tag(step.from)} <b>→</b> ${tag(step.to)}</div>
@@ -438,7 +447,8 @@
   function choose(i, autoplay = !reduced.matches) {
     awaitingWindow = false;
     steps = flows[i]?.steps ?? [];
-    menu.value = steps.length ? String(i) : '';
+    flow = steps.length ? i : -1;
+    menu.selectedIndex = flow+1;
     inspecting = previewLayer = null;
     preview = false;
     index = phase = 0;
@@ -453,7 +463,7 @@
   find('#next').onclick = () => seek(index+1);
   play.onclick = () => {
     if (!steps.length) return choose(0,true);
-    if (phase===1) return choose(menu.selectedIndex-1,true);
+    if (phase===1) return choose(flow,true);
     inspecting = previewLayer = null;
     preview = false;
     running = !running;
@@ -467,12 +477,30 @@
     if (e.key==='ArrowRight') seek(index+1);
     if (e.key===' ' && !e.target.closest('button')) { e.preventDefault(); play.click(); }
   });
-  setCamera(page.dataset.camera);
+  const initialCamera = page.dataset.camera;
   function openStep() {
     const link = window.readRainStep();
+    const saved = history.state?.hash === location.hash ? history.state : {};
+    setCamera(saved.camera ?? initialCamera);
+    find('#speed').value = saved.speed ?? '1';
     choose(link?.flow ?? -1,false);
-    if (link) seek(link.step);
+    if (link) {
+      index = link.step;
+      if (saved.done) phase = 1;
+    }
+    inspecting = saved.inspecting ?? null;
+    render();
   }
+  find('#speed').onchange = savePosition;
+  window.addEventListener('pagehide',() => {
+    running = false;
+    controls();
+    savePosition();
+  });
+  window.addEventListener('pageshow', () => requestAnimationFrame(() => {
+    menu.selectedIndex = flow+1;
+    find('#speed').value = history.state?.speed ?? '1';
+  }));
   window.addEventListener('hashchange',openStep);
   openStep();
 })();

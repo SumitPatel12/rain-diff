@@ -20,7 +20,7 @@
   bar.innerHTML = `
     <img alt="" src="../../../assets/icon/rain-small.svg">
     <strong>Rain</strong>
-    <select aria-label="Design"></select>
+    <select autocomplete="off" aria-label="Design"></select>
     <button class="minus" aria-label="Zoom out">−</button>
     <button class="zoom" title="Show at actual size"></button>
     <button class="plus" aria-label="Zoom in">+</button>
@@ -55,7 +55,7 @@
     if (url.searchParams.has('theme')) {
       url.hash = location.hash;
       url.searchParams.set('theme', choice);
-      try { history.replaceState(null, '', url); } catch {}
+      try { history.replaceState(history.state, '', url); } catch {}
     }
     applyTheme();
   };
@@ -76,9 +76,18 @@
   }
   selector.onchange = () => {
     const target = new URL(selector.value, location.href);
+    const canReplay = path => /\/(stack|follow|screen)\.html$/.test(path);
+    if (canReplay(url.pathname) && canReplay(target.pathname)) target.hash = location.hash;
     if (validTheme(choice)) target.searchParams.set('theme', choice);
     location.assign(target);
   };
+
+  // Some browsers restore form values after pageshow on history traversal.
+  window.addEventListener('pageshow', () => requestAnimationFrame(() => {
+    selector.value = page.dataset.camera
+      ? (page.dataset.camera === 'full' ? 'stack.html' : 'follow.html')
+      : url.pathname.split('/').pop();
+  }));
 
   let scale = 1;
   let fitted = true;

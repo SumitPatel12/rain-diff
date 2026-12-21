@@ -28,6 +28,7 @@
   let timer = null;
 
   function render() {
+    window.saveRainStep(flow,step);
     window.replayRain(host,flow,step);
     const steps = flows[flow]?.steps;
     const end = steps && step === steps.length-1;
@@ -88,10 +89,12 @@
     move(position?.step ?? 0);
   }
   window.addEventListener('hashchange',sync);
+  window.addEventListener('pagehide', () => move(step));
+  window.addEventListener('pageshow', () => requestAnimationFrame(render));
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') select(-1);
     if (event.metaKey || event.ctrlKey || event.altKey || event.target.closest('select,input')) return;
-    if (event.key === 'R' && event.shiftKey) select(3);
+    if (event.key.toLowerCase() === 'r' && event.shiftKey) select(3);
     if (event.key === 'ArrowLeft') find('.prev').click();
     if (event.key === 'ArrowRight') find('.next').click();
   });

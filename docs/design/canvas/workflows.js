@@ -78,3 +78,15 @@ window.readRainStep = (hash = location.hash) => {
   const step = Number(match[2])-1;
   return window.rainWorkflows[flow]?.steps[step] ? {flow,step} : null;
 };
+
+/**
+ * Remember the last step without adding a browser history entry per packet.
+ * Keep transient choices (e.g. pinned layer) on the current page entry only.
+ * File viewers which restrict URL updates can still follow the explicit links.
+ */
+window.saveRainStep = (flow,step,extra = {}) => {
+  const hash = flow < 0 ? '' : '#flow-'+(flow+1)+'-'+(step+1);
+  const url = new URL(location.href);
+  url.hash = hash;
+  try { history.replaceState({...extra,hash},'',url); } catch { /* Restricted file viewer. */ }
+};
