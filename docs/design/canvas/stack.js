@@ -351,8 +351,10 @@
     scene.href = 'screen.html'+(steps.length ? `#flow-${flow+1}-${index+1}` : '');
     scene.textContent = steps.length ? 'See this step in the window ↗' : 'Try the review window ↗';
     const payload = step ?? steps[index];
+    // A map can already point directly at an implementation sheet.
+    const target = nodes[payload?.to]?.section;
     const section = inspecting !== null ? ['files','session','agent'][inspecting]
-      : payload?.model ?? nodes[payload?.to]?.section ?? 'session';
+      : payload?.model ?? target?.replace(/^model-/, '') ?? 'session';
     const link = find('.type-link');
     link.href = 'atlas.html#model-'+section;
     link.textContent = 'Inspect '+window.rainContracts[section].type+' ↗';

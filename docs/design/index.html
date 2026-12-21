@@ -27,7 +27,7 @@
     control.title='Switch to '+next+' theme';
     control.setAttribute('aria-label',control.title);
     control.querySelector('span').textContent=next==='light'?'Light':'Dark';
-    for(const link of document.querySelectorAll('nav a[href]')){
+    for(const link of document.querySelectorAll('nav a[href], main dt a[href]')){
       const url=new URL(link.href);
       if(url.protocol!=='file:') continue;
       if(selected) url.searchParams.set('theme',theme);
