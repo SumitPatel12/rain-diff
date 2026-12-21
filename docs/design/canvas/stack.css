@@ -35,13 +35,17 @@
 .deck {
   position:absolute; left:0; top:0; width:1440px; height:900px; transform-origin:0 0;
   pointer-events:auto; cursor:pointer; overflow:hidden; outline:3px solid var(--tone); border-radius:18px;
-  box-shadow:0 20px 0 color-mix(in srgb,var(--tone) 40%,var(--paper)),0 24px 0 var(--tone),0 58px 65px #07172a33;
+  /* Each sheet contributes one contour on both exposed edges. */
+  background:color-mix(in srgb,var(--tone) 14%,var(--paper));
+  box-shadow:0 26px 46px #07172a36;
   transition:box-shadow .25s;
 }
 .deck > * { pointer-events:none }
+.deck .system-map { transition:opacity .2s }
+.stage:not(.open) .system-map { opacity:0 }
 .chosen .deck .system-map { pointer-events:auto }
 .tier:is(.over,.chosen) .deck {
-  box-shadow:0 22px var(--tone),0 50px 88px color-mix(in srgb,var(--tone) 27%,transparent);
+  box-shadow:0 32px 65px color-mix(in srgb,var(--tone) 27%,transparent);
 }
 .tier.faded { opacity:.27; filter:grayscale(.85) }
 .tier .inactive { opacity:.18; filter:grayscale(1) }
