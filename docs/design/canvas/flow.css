@@ -1,0 +1,37 @@
+.flow { --signal:#ff9842; --rust:#a13e09; padding:48px 60px }
+[data-theme=dark] .flow { --rust:#ffab66 }
+.flow-heading,.transport,.flow-footer,.evidence { display:flex; justify-content:space-between; align-items:center }
+.flow small { font:600 23px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.07em; color:var(--rust) }
+.flow-heading h1 { margin:10px 0 0; font:normal 94px/1.06 Georgia,serif; letter-spacing:-4px }
+.flow-heading p { margin:0; width:640px; font-size:30px; line-height:1.4; color:var(--muted) }
+.flow .window {
+  position:absolute; left:60px; top:230px; transform-origin:0 0; transform:scale(.91);
+  box-shadow:0 16px 48px #162a3730;
+}
+.flow .route { position:absolute; inset:0; pointer-events:none; fill:none }
+.flow .steps { position:absolute; left:1460px; top:223px; width:480px }
+.flow .transport { height:70px; border-bottom:2px solid var(--ink) }
+.flow #play { border:2px solid var(--line); border-radius:30px; font-size:24px; padding:9px 22px }
+.flow #play:hover { background:var(--ink); color:var(--paper) }
+.flow .step {
+  display:block; width:100%; position:relative; text-align:left;
+  height:151px; border-bottom:1px solid var(--line); padding:0 0 0 66px;
+}
+.flow .step b { display:block; font-size:33px; font-weight:580; letter-spacing:-1px; margin-bottom:7px }
+.flow .step span { font-size:26px; line-height:1.24; color:var(--muted) }
+.flow .step i {
+  position:absolute; top:calc(50% - 23px); left:0; width:46px; height:46px;
+  display:grid; place-items:center; border:2px solid var(--line); border-radius:100%; font:24px ui-monospace,monospace;
+}
+.flow .step:hover b,.flow .step[aria-current] b { color:var(--rust) }
+.flow .step[aria-current] i { color:#1d2026; background:var(--signal); border-color:transparent }
+.flow .evidence {
+  position:absolute; inset:1100px 60px auto; height:190px;
+  border-block:2px solid var(--line); gap:42px;
+}
+.flow .evidence svg { width:132px; color:var(--rust) }
+.flow pre { margin:13px 0 0; font:26px/1.45 ui-monospace,monospace }
+.flow .result { width:802px }
+.flow .result p { margin:12px 0 0; font-size:29px; line-height:1.36 }
+.flow #source { font:24px ui-monospace,monospace; text-underline-offset:7px; min-width:232px; text-align:right }
+.flow-footer { position:absolute; inset:auto 60px 48px; font-size:24px; color:var(--muted) }

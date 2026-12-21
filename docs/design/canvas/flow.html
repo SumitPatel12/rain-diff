@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Rain · Following a comment through a reload</title>
+  <link rel="stylesheet" href="canvas.css">
+  <link rel="stylesheet" href="screen.css">
+  <link rel="stylesheet" href="flow.css">
+</head>
+<body>
+<main class="canvas flow">
+  <header class="flow-heading">
+    <div><small>Rain &nbsp; / &nbsp; Reload a review</small>
+      <h1>Where did the comment go?</h1>
+    </div>
+    <p>A rewrite removed the code behind a thread. Follow the original comment from its saved excerpt to the place a reviewer can recover it.</p>
+  </header>
+  <div class="window" inert></div>
+  <svg class="route" viewBox="0 0 2000 1414" aria-hidden="true">
+    <defs>
+      <mask id="cut"><rect width="2000" height="1414" fill="white"/><rect fill="black" id="opening" rx="9"/></mask>
+    </defs>
+    <rect x="60" y="230" width="1310.4" height="819" fill="#091622" opacity=".32" mask="url(#cut)"/>
+    <rect id="focus" rx="9" fill="none" stroke="var(--signal)" stroke-width="5"/>
+    <path id="halo" stroke="#151c24" stroke-width="8"/>
+    <path id="line" stroke="var(--signal)" stroke-width="4"/>
+    <circle id="packet" r="11" fill="var(--signal)" stroke="#151c24" stroke-width="3"/>
+  </svg>
+  <section class="steps" aria-label="Steps in a reload">
+    <div class="transport">
+      <small id="counter"></small>
+      <button id="play">▶ Play steps</button>
+    </div>
+    <div id="sequence"></div>
+  </section>
+  <section class="evidence" aria-label="Comment matching example">
+    <div>
+      <small>Saved at a1b2c3d</small>
+      <pre>var total = calc.Sum(payments);
+return total;</pre>
+    </div>
+    <svg viewBox="0 0 156 70" aria-hidden="true"><path d="M2 35H152m-20-19 20 19-20 19" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+    <div class="result" aria-live="polite">
+      <small id="event"></small>
+      <p id="explanation"></p>
+    </div>
+    <a id="source" target="_blank" rel="noopener"></a>
+  </section>
+  <footer class="flow-footer">Vouchers at checkout &nbsp; / &nbsp; voucher-form.component.ts
+    <span>Example from Rain’s Conversation scene</span>
+  </footer>
+</main>
+<script src="canvas.js"></script>
+<script src="screen.js"></script>
+<script src="flow.js"></script>
+</body>
+</html>

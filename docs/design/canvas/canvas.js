@@ -8,6 +8,7 @@
   const views = [
     ['screen', 'Rain window'],
     ['atlas', 'Window guide'],
+    ['flow', 'Comment reload'],
   ];
   const bar = document.createElement('nav');
   bar.className = 'viewer';
