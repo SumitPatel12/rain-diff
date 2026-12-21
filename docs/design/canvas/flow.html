@@ -11,22 +11,34 @@
 <body>
 <main class="canvas flow">
   <header class="flow-heading">
-    <div><small>Rain &nbsp; / &nbsp; Reload a review</small>
+    <div><small>Rain &nbsp; / &nbsp; Comment reload</small>
       <h1>Where did the comment go?</h1>
     </div>
-    <p>A rewrite removed the code behind a thread. Follow the original comment from its saved excerpt to the place a reviewer can recover it.</p>
+    <div class="cases">
+      <p>How many neighbors still match?</p>
+      <div role="group" aria-label="Matching lines around the comment">
+        <button aria-pressed="true">1 of 4</button>
+        <button aria-pressed="false">2 of 4</button>
+      </div>
+    </div>
   </header>
   <div class="window" inert></div>
   <svg class="route" viewBox="0 0 2000 1414" aria-hidden="true">
     <defs>
-      <mask id="cut"><rect width="2000" height="1414" fill="white"/><rect fill="black" id="opening" rx="9"/></mask>
+      <mask id="cut">
+        <rect width="2000" height="1414" fill="white"/>
+        <rect fill="black" id="opening" rx="9"/>
+        <rect fill="black" id="summary" rx="9"/>
+      </mask>
     </defs>
-    <rect x="60" y="230" width="1310.4" height="819" fill="#091622" opacity=".32" mask="url(#cut)"/>
+    <rect x="60" y="230" width="1310.4" height="819" fill="#091622" opacity=".27" mask="url(#cut)"/>
     <rect id="focus" rx="9" fill="none" stroke="var(--signal)" stroke-width="5"/>
     <path id="halo" stroke="#151c24" stroke-width="8"/>
     <path id="line" stroke="var(--signal)" stroke-width="4"/>
     <circle id="packet" r="11" fill="var(--signal)" stroke="#151c24" stroke-width="3"/>
   </svg>
+  <button class="review" id="review" hidden></button>
+  <button class="review" id="inline" hidden></button>
   <section class="steps" aria-label="Steps in a reload">
     <div class="transport">
       <small id="counter"></small>
@@ -34,21 +46,20 @@
     </div>
     <div id="sequence"></div>
   </section>
-  <section class="evidence" aria-label="Comment matching example">
-    <div>
-      <small>Saved at a1b2c3d</small>
-      <pre>var total = calc.Sum(payments);
-return total;</pre>
-    </div>
-    <svg viewBox="0 0 156 70" aria-hidden="true"><path d="M2 35H152m-20-19 20 19-20 19" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+  <section class="evidence" aria-label="Matching surrounding code">
+    <table>
+      <thead><tr><th>Line</th><th>Snapshot</th><th></th><th>New revision</th></tr></thead>
+      <tbody id="comparison"></tbody>
+    </table>
     <div class="result" aria-live="polite">
-      <small id="event"></small>
+      <div class="result-title"><small id="event"></small><a id="source" target="_blank" rel="noopener"></a></div>
       <p id="explanation"></p>
     </div>
-    <a id="source" target="_blank" rel="noopener"></a>
   </section>
-  <footer class="flow-footer">Vouchers at checkout &nbsp; / &nbsp; voucher-form.component.ts
-    <span>Example from Rain’s Conversation scene</span>
+  <footer class="flow-footer">
+    <span>Illustrative edit &nbsp; / &nbsp; voucher-form.component.ts</span>
+    <a href="atlas.html#model-session">Session and API ↗</a>
+    <a href="stack.html#flow-4-1">Trace a reload across layers →</a>
   </footer>
 </main>
 <script src="canvas.js"></script>

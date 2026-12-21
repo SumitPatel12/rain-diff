@@ -3,7 +3,14 @@
 .flow-heading,.transport,.flow-footer,.evidence { display:flex; justify-content:space-between; align-items:center }
 .flow small { font:600 23px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.07em; color:var(--rust) }
 .flow-heading h1 { margin:10px 0 0; font:normal 94px/1.06 Georgia,serif; letter-spacing:-4px }
-.flow-heading p { margin:0; width:640px; font-size:30px; line-height:1.4; color:var(--muted) }
+.flow-heading p { margin:0 0 13px; font-size:29px; color:var(--muted) }
+.cases [role=group] { display:flex; gap:10px }
+.cases button {
+  border:2px solid var(--line); min-height:62px; flex:1;
+  font-size:28px; font-weight:540; border-radius:12px;
+}
+.cases button:hover { border-color:var(--rust) }
+.cases button[aria-pressed=true] { background:var(--rust); color:var(--paper); border-color:var(--rust) }
 .flow .window {
   position:absolute; left:60px; top:230px; transform-origin:0 0; transform:scale(.91);
   box-shadow:0 16px 48px #162a3730;
@@ -26,12 +33,35 @@
 .flow .step:hover b,.flow .step[aria-current] b { color:var(--rust) }
 .flow .step[aria-current] i { color:#1d2026; background:var(--signal); border-color:transparent }
 .flow .evidence {
-  position:absolute; inset:1100px 60px auto; height:190px;
-  border-block:2px solid var(--line); gap:42px;
+  position:absolute; inset:1082px 60px auto;
+  height:242px; border-block:2px solid var(--line); gap:55px;
 }
-.flow .evidence svg { width:132px; color:var(--rust) }
-.flow pre { margin:13px 0 0; font:26px/1.45 ui-monospace,monospace }
-.flow .result { width:802px }
-.flow .result p { margin:12px 0 0; font-size:29px; line-height:1.36 }
-.flow #source { font:24px ui-monospace,monospace; text-underline-offset:7px; min-width:232px; text-align:right }
-.flow-footer { position:absolute; inset:auto 60px 48px; font-size:24px; color:var(--muted) }
+.flow table { width:950px; font:22px/1.5 ui-monospace,monospace; border-collapse:collapse }
+.flow th { color:var(--muted); text-align:left; font:550 22px/1.65 -apple-system,BlinkMacSystemFont,sans-serif }
+.flow :is(th,td) { padding:0 12px; white-space:nowrap }
+.flow tr.match { color:var(--accent) }
+.flow tr.anchor { color:var(--rust); background:color-mix(in srgb,var(--signal) 15%,transparent) }
+.flow .result { flex:1 }
+.flow .result-title { display:flex; justify-content:space-between; align-items:center; gap:12px }
+.flow .result-title small { font-size:22px; letter-spacing:0; text-transform:none }
+.flow .result p { margin:14px 0 0; font-size:28px; line-height:1.32 }
+.flow #source { font:22px ui-monospace,monospace }
+.flow-footer { position:absolute; inset:auto 60px 30px; font-size:24px; color:var(--muted) }
+.flow a { color:var(--accent); text-underline-offset:6px }
+.flow .rw-code { height:26px; line-height:26px; white-space:pre }
+.flow .rw-tag:empty { display:none }
+.flow .sample .rw-code.original-line { font-weight:600 }
+.flow .rw-thread { height:auto; padding:13px 16px 50px }
+.flow .rw-answer { margin-top:12px }
+.flow .rw-thread .rw-snapshot { padding-left:14px; margin-left:30px }
+.flow .rw-orphan { height:auto; font-size:13px }
+.flow .rw-orphan .rw-card { display:block; height:auto; margin:6px 0 0; padding:11px 16px 45px }
+.flow .rw-status { color:var(--fg) }
+.flow .review {
+  position:absolute; border:3px solid var(--signal);
+  border-radius:5px; padding:0;
+  background:var(--signal); color:#1d2026; font-size:15px; font-weight:600;
+  display:grid; place-items:center; white-space:nowrap;
+}
+.flow .review[hidden] { display:none }
+.flow .review:hover { background:var(--ink); color:var(--paper) }
