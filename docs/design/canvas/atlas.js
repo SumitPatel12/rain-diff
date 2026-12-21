@@ -20,7 +20,14 @@
   const symbol = name => `<svg viewBox="0 0 100 100" class="symbol" aria-hidden="true">${window.rainSymbol(name)}</svg>`;
   const citation = path => `<a class="citation" href="${source+path}" target="_blank" rel="noopener"
     title="${path}">${path.split('/').pop().replace('#L', ' · ').split('-L')[0]} ↗</a>`;
-  const trace = '<a class="trace" href="stack.html">Trace a workflow ↗</a>';
+  const architecture = key => {
+    if (key === 'files' || key === 'diff') return 'window';
+    return key === 'load' || key === 'session' ? 'process' : 'agent';
+  };
+  function trace(key) {
+    const {flow,step} = window.rainContracts[key];
+    return `<a class="trace" href="stack.html#flow-${flow+1}-${step+1}">Trace related step ↗</a>`;
+  }
 
   function area(key) {
     const {title, items} = sections[key];
@@ -53,7 +60,7 @@
         <nav aria-label="Center drawing">
           ${Object.entries(maps).map(([key,label]) =>
             `<a href="#${key}" ${key===view ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
-        </nav><button class="closer">${zoomIcon} Zoom in</button>${trace}
+        </nav><button class="closer">${zoomIcon} Zoom in</button><a class="trace" href="architecture.html">Architecture ↗</a>
       </header>
       <div class="overview">
         <div class="scene"></div>
@@ -88,7 +95,8 @@
     const {title, summary, stages, cases, related} = sections[key];
     page.innerHTML = `<article class="sheet" data-area="${key}">
       <header class="atlas-bar"><a href="#overview">← System atlas</a>
-        <span>Rain &nbsp; / &nbsp; Section ${number(key)} of 06</span>${trace}</header>
+        <span>Rain &nbsp; / &nbsp; Section ${number(key)} of 06</span>
+        <a class="model-link" href="#model-${key}">API &amp; data · ${window.rainContracts[key].type} →</a>${trace(key)}</header>
       <div class="intro"><h1>${title}</h1><p>${summary}</p></div>
       <div class="body">
         <figure>${window.rainFigure(key)}<figcaption>${window.rainCaptions[key]}</figcaption></figure>
@@ -106,11 +114,56 @@
       <a href="#${related}">Related &nbsp; / &nbsp; ${sections[related].title} →</a></footer></article>`;
   }
 
+  /** A type sheet pairs the field definitions with a changeable worked example. */
+  function model(key) {
+    const {title,question,type,typeSource,fields,calls,invariant} = window.rainContracts[key];
+    const sample = window.rainModels[key];
+    page.innerHTML = `<article class="sheet implementation" data-area="${key}">
+      <header class="atlas-bar"><a href="#${key}">← ${sections[key].title}</a>
+        <a href="#overview">System atlas</a>
+        <a href="architecture.html#${architecture(key)}">Architecture ↗</a>${trace(key)}</header>
+      <div class="intro"><h1>${title}</h1><p>${question}</p></div>
+      <div class="body">
+        <section class="sample">
+          <div class="modes" role="group" aria-label="Compare examples"></div>
+          <figure><svg viewBox="0 0 1000 520" role="img"></svg>
+            <figcaption aria-live="polite"></figcaption></figure>
+        </section>
+        <section class="stages fields">
+          <h2>${type} ${citation(typeSource)}</h2>
+          ${fields.map(f => `<div class="step"><div><h3><code>${f.name}</code></h3>
+            <p>${f.meaning}</p>${citation(f.source)}</div></div>`).join('')}
+        </section>
+      </div>
+      <section class="branches">
+        ${calls.map(c => `<div><h3><code>${c.name}</code></h3><p>${c.note}</p>${citation(c.source)}</div>`).join('')}
+      </section>
+      <footer><strong>What to watch for</strong><span>${invariant}</span></footer>
+      </article>`;
+    const group = page.querySelector('.modes');
+    const drawing = page.querySelector('.sample svg');
+    function show(index) {
+      [...group.children].forEach((button,j) => button.setAttribute('aria-pressed',j===index));
+      drawing.innerHTML = sample.draw(index);
+      drawing.setAttribute('aria-label',sample.labels[index]+'. '+sample.captions[index]);
+      page.querySelector('figcaption').textContent = sample.captions[index];
+    }
+    sample.labels.forEach((label,index) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => show(index);
+      group.append(button);
+    });
+    show(sample.initial);
+  }
+
   function draw() {
     const key = location.hash.slice(1);
-    if (Object.hasOwn(sections,key)) sheet(key);
+    const topic = key.slice(6);
+    if (key.startsWith('model-') && Object.hasOwn(sections,topic)) model(topic);
+    else if (Object.hasOwn(sections,key)) sheet(key);
     else overview(key);
-    document.title = 'Rain · ' + (sections[key]?.title || 'System atlas');
+    document.title = 'Rain · ' + (page.querySelector('.sheet h1')?.textContent || 'System atlas');
     window.focusDrawing();
     const title = page.querySelector('h1');
     title.tabIndex = -1;
@@ -119,7 +172,9 @@
   window.addEventListener('hashchange', draw);
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    if (page.querySelector('.sheet')) location.hash = 'overview';
+    const detail = page.querySelector('.implementation');
+    if (detail) location.hash = detail.dataset.area;
+    else if (page.querySelector('.sheet')) location.hash = 'overview';
     else window.focusDrawing();
   });
   draw();

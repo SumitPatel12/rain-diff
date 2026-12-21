@@ -93,3 +93,27 @@
 .closer { display:flex; align-items:center; gap:10px; font-size:24px }
 .closer:hover { color:var(--accent) }
 .closer svg { width:28px; fill:none; stroke:currentColor; stroke-width:1.7 }
+.atlas .model-link { margin-left:auto; background:var(--accent); color:var(--paper); padding:12px 23px; border-radius:9px }
+.atlas .model-link+.trace { margin-left:0 }
+.implementation .intro h1 { font-size:62px; max-width:1010px }
+.implementation .intro p { text-wrap:balance; max-width:850px; font-size:29px }
+.implementation .modes { display:flex; gap:14px; height:84px }
+.modes button {
+  padding:0 26px; font-size:26px; font-weight:570; height:60px;
+  border-radius:9px; border:2px solid var(--line);
+}
+.modes button:hover { border-color:var(--accent) }
+.modes button[aria-pressed=true] { background:var(--accent); color:var(--paper); border-color:var(--accent) }
+.implementation figure svg { height:598px; font-family:var(--mono); color:var(--accent); white-space:pre }
+.sample svg text { white-space:pre }
+.sample .diagram-title { font:630 29px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+.implementation figcaption { font-size:26px; line-height:1.35; margin-top:21px; color:var(--ink) }
+.implementation code { font:600 28px var(--mono) }
+.implementation .branches h3 { letter-spacing:0 }
+.implementation .fields h2 { display:flex; align-items:center; justify-content:space-between; letter-spacing:0; font:620 38px var(--mono) }
+.implementation .fields h3 { color:var(--accent); letter-spacing:0 }
+.implementation footer { justify-content:flex-start }
+.implementation footer strong { flex-shrink:0; color:var(--accent) }
+@media (prefers-reduced-motion:no-preference) {
+  .sample svg>* { animation:arrive .18s ease-out }
+}
