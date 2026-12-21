@@ -5,7 +5,7 @@
   --well:#f4f5f7; --hair:#dcdee2; --edge:#c4c6cb; --strong:#b4b7bd;
   --fg:#191a1e; --mid:#53545b; --low:#74757d; --blue:#257ce3;
   --green:#00853c; --red:#bd2636; --gold:#995e0a; --violet:#8951ef;
-  --add:#e5f4e7;
+  --add:#e4eee6; --pending:#deefff; --waiting:#ffedd0;
   --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --selected:#d7e1ee;
   position:relative; display:grid; width:1440px; height:900px; padding:0 8px;
@@ -19,7 +19,7 @@
   --well:#141517; --hair:#2e3035; --edge:#3a3d44; --strong:#464950;
   --fg:#ededef; --mid:#b1b2b9; --low:#91939a; --blue:#68b0ff;
   --green:#6edb96; --red:#ff847a; --gold:#ffb821; --violet:#9b65ff;
-  --selected:#283548; --add:#242f29;
+  --selected:#283548; --add:#242f29; --pending:#23364b; --waiting:#45351e;
 }
 .rain-window, .rain-window * { box-sizing:border-box }
 .rain-window > * { position:relative; overflow:hidden; min-width:0 }
@@ -40,6 +40,8 @@
   background:color-mix(in srgb,currentColor 12%,transparent);
 }
 .rain-window .rw-warning { color:var(--gold) }
+.rain-window :is(.rw-heading,.rw-thread) .rw-tag.rw-warning { background:var(--waiting) }
+.rain-window .rw-summary .rw-tag.rw-accent { background:var(--pending) }
 .rain-window .rw-accent { color:var(--blue) }
 .rain-window .rw-good { color:var(--green) }
 .rain-window .rw-danger { color:var(--red) }
@@ -63,13 +65,13 @@
 
 /* File board */
 .rain-window .rw-files { padding:0 6px }
-.rain-window .rw-filter { height:42px; padding:6px 10px 0 4px; gap:12px }
-.rain-window .rw-filter > span { flex:1; border-radius:5px; background:var(--well); height:28px; padding:0 8px; color:var(--mid) }
+.rain-window .rw-filter { height:40px; padding:6px 10px 0 4px; gap:12px }
+.rain-window .rw-filter > span { flex:1; border-radius:5px; background:var(--reader); border:1px solid var(--edge); height:30px; padding:0 8px; color:var(--mid) }
 .rain-window .rw-group { height:30px; padding:0 10px 0 2px; font-size:12px; color:var(--mid) }
 .rain-window .rw-group svg { color:var(--fg) }
 .rain-window .rw-group .rw-right { margin-right:10px }
 .rain-window .rw-bucket { height:30px; padding-left:9px; color:var(--mid); font-size:12px }
-.rain-window .rw-file { height:26px; padding:0 35px 0 3px; border-radius:6px; gap:6px }
+.rain-window .rw-file { height:26px; padding:0 35px 0 3px; border-radius:6px; gap:6px; font-size:13.5px }
 .rain-window .rw-current { background:var(--selected) }
 .rain-window .rw-file::before { content:''; background:var(--red); height:12px; width:2px; flex:none }
 .rain-window .rw-file:nth-last-child(-n+3)::before { background:var(--blue) }
@@ -79,6 +81,7 @@
   height:14px; background:#087fe0; clip-path:polygon(0 18%,36% 5%,0 77%,43% 64%,58% 64%,98% 77%,64% 5%,100% 18%,90% 80%,50% 100%,10% 80%);
 }
 .rain-window .rw-service { background:#ffbc10 }
+.rain-window .rw-file .rw-muted { font-size:12px }
 .rain-window .rw-file .rw-mono { font-size:11px }
 .rain-window .rw-file .rw-danger { margin-left:-4px }
 .rain-window .rw-file .rw-tag { height:16px; gap:3px; margin-right:5px; color:var(--blue); border-radius:10px }
@@ -93,7 +96,7 @@
 /* Changes tab and inline comments */
 .rain-window .rw-reader { background:var(--reader); font-size:12px; color:var(--mid) }
 .rain-window .rw-reader::before { content:''; position:absolute; inset:76px 0 0 auto; width:13px; border-left:1px solid var(--hair) }
-.rain-window .rw-tabs { height:40px; padding:0 8px 0 5px; background:var(--panel); border-bottom:1px solid var(--hair) }
+.rain-window .rw-tabs { height:38px; padding:0 8px 0 5px; background:var(--panel); border-bottom:1px solid var(--hair) }
 .rain-window .rw-switch { background:var(--well); border:1px solid var(--hair); border-radius:7px; height:28px; padding:1px; gap:0 }
 .rain-window .rw-switch > span { padding:1px 10px; height:24px; text-align:center; border:1px solid transparent }
 .rain-window .rw-switch .rw-on { background:var(--head); border-color:var(--edge); color:var(--fg); border-radius:5px }
@@ -104,7 +107,7 @@
 .rain-window .rw-compare .rw-switch { background:transparent; height:30px; border-radius:4px }
 .rain-window .rw-compare .rw-switch span { width:118px; height:28px; padding:3px }
 .rain-window .rw-compare .rw-on { background:var(--reader) }
-.rain-window .rw-file-head { background:var(--head); height:38px; margin-right:14px; padding:0 8px; gap:11px; font-size:13px; border-bottom:1px solid var(--hair) }
+.rain-window .rw-file-head { background:var(--head); height:38px; margin-right:14px; padding:0 8px; gap:11px; font-size:13.5px; border-bottom:1px solid var(--hair) }
 .rain-window .rw-file-head .rw-tag { width:16px; height:16px; justify-content:center; border:1px solid; border-radius:3px; font-weight:600 }
 .rain-window .rw-file-head .rw-mono { font-size:12px }
 .rain-window .rw-file-head .rw-action { height:26px; width:80px; border-color:var(--strong) }
@@ -130,17 +133,17 @@
 .rain-window .rw-avatar.rw-you { color:#398fec }
 .rain-window .rw-thread > .rw-row { gap:8px }
 .rain-window .rw-time { font-size:11px }
-.rain-window .rw-body { font-size:14px; line-height:22px; margin:4px 0 6px 30px; color:var(--fg) }
+.rain-window .rw-body { font-size:15px; line-height:22px; margin:4px 0 6px 30px; color:var(--fg) }
 .rain-window .rw-answer { margin-left:30px; padding-top:5px; border-top:1px solid var(--hair) }
 .rain-window .rw-answer .rw-body { margin:2px 0 6px 26px }
 .rain-window .rw-thread .rw-tools { position:absolute; inset:auto 11px 9px 41px; gap:6px }
 .rain-window .rw-question { height:142px }
-.rain-window .rw-pending { height:30px; color:var(--blue); background:var(--selected); border-radius:6px; margin:8px 0 0 30px; padding:0 11px }
+.rain-window .rw-pending { height:30px; color:var(--blue); background:var(--pending); border-radius:6px; margin:8px 0 0 30px; padding:0 11px }
 .rain-window .rw-closed { height:104px; opacity:.76 }
 
 /* Conversation island and status line */
 .rain-window .rw-conversation { font-size:12px; color:var(--mid) }
-.rain-window .rw-heading { height:42px; padding:0 14px; font-size:14px }
+.rain-window .rw-heading { height:40px; padding:0 14px; font-size:14px }
 .rain-window .rw-presence { padding:0 14px; height:18px }
 .rain-window .rw-filters { height:41px; padding:0 14px; border-bottom:1px solid var(--hair) }
 .rain-window .rw-filters span { border:1px solid var(--edge); height:24px; padding:1px 9px; border-radius:12px }
