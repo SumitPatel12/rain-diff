@@ -1,5 +1,5 @@
 /**
- * Fit one fixed-size .canvas to the browser. Load after the drawing's markup.
+ * Fit one .canvas to the browser. Load after the drawing's markup.
  * Views keep their native coordinates, even during manual zoom or resizing.
  */
 (() => {

@@ -16,8 +16,9 @@ also run an approved command and read its output.
    about `RefreshTotal`. The pending question appears in two places.
 2. Select **Trace through layers** to follow the same step in the
    [full stack](canvas/stack.html). Orange outlines mark the sender and
-   receiver. **Follow flow** zooms in on the pair. Pause or use the arrow
-   keys to compare steps. Select a layer to inspect its components.
+   receiver. **Follow flow** zooms in on the pair. Open the step title
+   below the playback controls or select a segment of the progress bar
+   to jump to a message. Select a layer to inspect its components.
 3. At the [event poll](canvas/follow.html#flow-2-3), select **Inspect Event**.
    Compare **No match** with **Expired cursor**. Browser Back returns to
    the same step.
@@ -45,9 +46,10 @@ Native icons and font metrics can differ slightly.
 | [Comment reload](canvas/flow.html) | Switch from one matching neighbor to two. Follow the same reply through both outcomes and try **Attach here** or **Confirm**. |
 | [System atlas](canvas/atlas.html) | Switch between the window, [process](canvas/atlas.html#process) and [agent](canvas/atlas.html#handoff) maps. Select a pin or symbol to open a guide. Dashed arrows indicate responses or notifications. |
 
-The menu beside Rain switches between canvases. **Fit page** fits a landscape
-A2 drawing in the viewport, with all controls active. Use **+** or **−** to
-zoom, or select the percentage for actual size.
+The menu beside Rain switches between canvases. **Fit page** keeps the
+whole drawing and its controls in view. Both stack cameras adapt to wide
+screens by changing the tilt and spacing of the layers. Use **+** or **−**
+to zoom, or select the percentage for actual size.
 
 ## APIs and data structures
 
@@ -118,7 +120,12 @@ The default base links to the atlas. Pass an empty string inside the atlas.
 Node coordinates locate the center of each symbol in the unscaled drawing.
 
 Both interaction views use [stack.js](canvas/stack.js). The entry page sets
-`data-camera` to `full` or `follow`. To add a workflow, define its ordered steps
+`data-camera` to `full` or `follow`. With `data-min-height="1000"` the viewer
+keeps the drawing 2000 units wide and adjusts its height from 1000 to 1414.
+The same projection positions each sheet, its upright component labels and
+the ends of the arrows. Selecting a sheet restores its original proportions.
+
+To add a workflow, define its ordered steps
 in [workflows.js](canvas/workflows.js). Use the window and map node keys
 collected in `nodes` for the sender and receiver. Give each step a payload
 label, an explanation and a source path relative to `crates/` with the line

@@ -56,7 +56,15 @@
       </div>
     </header>
     <section class="info" aria-label="Workflow details" hidden>
-      <div class="summary" aria-live="polite"></div>
+      <div class="summary">
+        <div>
+          <div class="pair"></div>
+          <h2 hidden></h2>
+          <select class="step-list" aria-label="Jump to step"></select>
+        </div>
+        <p aria-live="polite"></p>
+        <a target="_blank" rel="noopener">Source ↗</a>
+      </div>
       <div class="rail" role="group" aria-label="Jump to step"></div>
     </section>
     <div class="stage">
@@ -78,6 +86,8 @@
   const wire = find('.wire');
   const route = find('.route');
   const menu = find('#workflow');
+  const stepMenu = find('.step-list');
+  const rail = find('.rail');
   const play = find('#play');
   const parts = {};
   const badges = {};
@@ -379,7 +389,7 @@
     }
     if (step) {
       connect(step);
-      find('.rail').children[index].style.setProperty('--progress',phase*100+'%');
+      rail.children[index].style.setProperty('--progress',phase*100+'%');
     }
     const panning = moveCamera(step);
     if (running || moving || panning) schedule();
@@ -430,46 +440,53 @@
     schedule();
   }
 
+  // Keep step controls mounted while the playhead advances. Replacing a
+  // focused menu or segment would close the menu or lose keyboard focus.
+  function buildTimeline() {
+    rail.replaceChildren();
+    stepMenu.replaceChildren();
+    steps.forEach((item,i) => {
+      stepMenu.add(new Option(item.payload,i));
+      const segment = button(rail,'',() => seek(i));
+      segment.title = `Step ${i+1} · ${item.payload}`;
+      segment.setAttribute('aria-label',segment.title);
+    });
+  }
+
   /** Keep the transport in place. Only open the caption when there is a selection. */
   function renderDetails(payload) {
     const info = find('.info');
-    const summary = find('.summary');
-    const rail = find('.rail');
-    const hint = find('.hint');
     const selected = inspecting !== null;
     info.hidden = !payload && !selected;
-    hint.textContent = selected ? 'Select a component to open its guide'
+    find('.hint').textContent = selected ? 'Select a component to open its guide'
       : payload ? '← →  Step   ·   Space  Play / pause   ·   Esc  Overview'
       : 'Hover to separate the layers or select one to inspect it';
     if (info.hidden) return;
 
-    const citation = path => `<a href="${source+path}" target="_blank" rel="noopener">Source ↗</a>`;
+    const pair = find('.pair');
+    const heading = find('.summary h2');
+    const note = find('.summary p');
+    const citation = find('.summary a');
+    heading.hidden = !selected;
+    stepMenu.hidden = selected;
     if (selected) {
-      const [name,,heading,detail,path] = tiers[inspecting];
-      summary.innerHTML = `<div data-tier="${inspecting}"><small>${name}</small><h2>${heading}</h2></div>
-        <p>${detail}</p>${citation(path)}`;
+      const [name,,title,detail,path] = tiers[inspecting];
+      pair.innerHTML = `<small data-tier="${inspecting}">${name}</small>`;
+      heading.textContent = title;
+      note.textContent = detail;
+      citation.href = source+path;
     } else {
       const tag = id => `<span data-tier="${nodes[id].layer}">${id==='cli' ? 'CLI client' : nodes[id].label}</span>`;
       const status = phase === 1 ? 'Complete' : `Step ${index+1} / ${steps.length}`;
-      summary.innerHTML = `<div>
-        <div class="pair"><small>${status}</small>${tag(payload.from)} <b>→</b> ${tag(payload.to)}</div>
-        <select class="step-list" aria-label="Jump to step"></select>
-        </div><p>${payload.detail}</p>${citation(payload.source)}`;
-      const list = find('.step-list');
-      steps.forEach((item,i) => list.add(new Option(item.payload,i)));
-      list.selectedIndex = index;
-      list.onchange = () => {
-        seek(list.selectedIndex);
-        find('.step-list').focus({preventScroll:true});
-      };
+      pair.innerHTML = `<small>${status}</small>${tag(payload.from)} <b>→</b> ${tag(payload.to)}`;
+      note.textContent = payload.detail;
+      citation.href = source+payload.source;
+      stepMenu.selectedIndex = index;
     }
-    rail.replaceChildren();
-    steps.forEach((item,i) => {
-      const segment = button(rail,'',() => seek(i));
-      segment.title = `Step ${i+1} · ${item.payload}`;
-      segment.setAttribute('aria-label',segment.title);
+    [...rail.children].forEach((segment,i) => {
       segment.style.setProperty('--progress', (i<index ? 100 : i===index ? phase*100 : 0)+'%');
       if (index===i) segment.setAttribute('aria-current','step');
+      else segment.removeAttribute('aria-current');
     });
   }
 
@@ -495,6 +512,7 @@
     steps = flows[i]?.steps ?? [];
     flow = steps.length ? i : -1;
     menu.selectedIndex = flow+1;
+    buildTimeline();
     inspecting = previewLayer = null;
     preview = false;
     index = phase = 0;
@@ -504,6 +522,11 @@
   }
   flows.forEach((flow,i) => menu.add(new Option(flow.title,i)));
   menu.onchange = () => choose(menu.selectedIndex-1);
+  stepMenu.onchange = () => seek(stepMenu.selectedIndex);
+  stepMenu.onfocus = stepMenu.onpointerdown = () => {
+    running = false;
+    controls();
+  };
   find('.reset').onclick = () => choose(-1);
   find('#prev').onclick = () => seek(index-1);
   find('#next').onclick = () => seek(index+1);
@@ -545,6 +568,7 @@
   });
   window.addEventListener('pageshow', () => requestAnimationFrame(() => {
     menu.selectedIndex = flow+1;
+    stepMenu.selectedIndex = index;
     find('#speed').value = history.state?.speed ?? '1';
   }));
   window.addEventListener('hashchange',openStep);
