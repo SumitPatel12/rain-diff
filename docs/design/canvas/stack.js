@@ -37,27 +37,8 @@
   };
   page.innerHTML = `
     <header class="masthead">
-      <div class="row"><h1>Rain in motion</h1><a href="atlas.html" class="atlas-link">System atlas ↗</a><a href="architecture.html" class="atlas-link">Architecture ↗</a></div>
-      <div class="row camera" role="group" aria-label="Camera mode">
-        <small>Camera</small>
-        <button id="full">Full stack</button>
-        <button id="follow">Follow flow</button>
-      </div>
-    </header>
-    <div class="stage">
-      <div class="world">
-        <svg class="wire" aria-hidden="true">
-          <path class="under"/><path class="route"/>
-          <circle class="pin" r="10"/><polygon class="tip" points="0,0 -25,-12 -25,12"/>
-          <circle class="dot" r="12"/>
-        </svg>
-        <div class="rest-hint">Hover to open the stack &nbsp; ↑</div>
-      </div>
-    </div>
-    <aside class="console">
-      <label><small>Workflow</small>
-        <select id="workflow"><option value="">Explore the layers</option></select>
-      </label>
+      <h1>Rain in motion</h1>
+      <select id="workflow" aria-label="Workflow"><option value="">Choose a workflow</option></select>
       <div class="row transport">
         <button id="prev" aria-label="Previous step">←</button>
         <button id="play"></button>
@@ -66,21 +47,40 @@
           <option value=".5">0.5×</option><option value="1" selected>1×</option>
           <option value="1.5">1.5×</option><option value="2">2×</option>
         </select>
+        <button class="reset" aria-label="Reset view" title="Reset view (Esc)">↺</button>
       </div>
-      <div class="rail"></div>
-      <div class="info"><div class="summary" aria-live="polite"></div><div class="step-list"></div></div>
-      <div class="row"><small>Inspect a layer</small><button class="reset">Reset view ↺</button></div>
-      <div class="row tabs"></div>
-    </aside>
-    <footer class="foot"><a class="scene-link" href="screen.html">Try the review window ↗</a>
-      <a class="type-link" href="atlas.html#model-session">Inspect session data ↗</a>
-      <span>← → &nbsp; Step &nbsp; · &nbsp; Space &nbsp; Play / pause &nbsp; · &nbsp; Esc &nbsp; Overview</span></footer>`;
+      <div class="row tabs" role="group" aria-label="Inspect a layer"></div>
+      <div class="row camera" role="group" aria-label="Camera mode">
+        <button id="full">Full stack</button>
+        <button id="follow">Follow flow</button>
+      </div>
+    </header>
+    <section class="info" aria-label="Workflow details" hidden>
+      <div class="summary" aria-live="polite"></div>
+      <div class="rail" role="group" aria-label="Jump to step"></div>
+    </section>
+    <div class="stage">
+      <div class="world">
+        <svg class="wire" aria-hidden="true">
+          <path class="under"/><path class="route"/>
+          <circle class="pin" r="10"/><polygon class="tip" points="0,0 -25,-12 -25,12"/>
+          <circle class="dot" r="12"/>
+        </svg>
+      </div>
+    </div>
+    <footer class="foot">
+      <div class="row"><a href="atlas.html">System atlas ↗</a><a href="architecture.html">Architecture ↗</a></div>
+      <span class="hint"></span>
+      <div class="row"><a class="scene-link" href="screen.html">Try the review window ↗</a>
+        <a class="type-link" href="atlas.html#model-session">Inspect session data ↗</a></div>
+    </footer>`;
   const find = selector => page.querySelector(selector);
   const wire = find('.wire');
   const route = find('.route');
   const menu = find('#workflow');
   const play = find('#play');
   const parts = {};
+  const badges = {};
   const planes = [];
   const tabs = [];
   const labels = ['UI', 'Process', 'Agent'];
@@ -96,11 +96,26 @@
   let frame;
   let awaitingWindow = false;
   const duration = 4400;
-  // Matrices project the three native drawings into the same stage. At rest
-  // only the lower edges show. The window updates at the same scale as the maps.
-  const closed = i => [.664,.19,-.28,.55,276,183+i*24];
-  const transforms = tiers.map((_,i) => closed(i));
   const stage = find('.stage');
+  let width = stage.clientWidth;
+  let height = stage.clientHeight;
+  // Project the same 1440 × 900 scene into the available space. Center each
+  // sheet with one horizontal shear, then vary its depth with the stage height.
+  function project(top, depth, slope, span, shear) {
+    return [(span-shear)/1440, slope/1440, -shear/900, (depth-slope)/900,
+      (width-span)/2 + shear, top];
+  }
+  function closed(i) {
+    const depth = height-122;
+    const span = Math.min(width-85,depth*2.35);
+    return project(30+i*24,depth,depth*.29,span,span*.19);
+  }
+  const transforms = tiers.map((_,i) => closed(i));
+  new ResizeObserver(() => {
+    width = stage.clientWidth;
+    height = stage.clientHeight;
+    schedule();
+  }).observe(stage);
   // Keep the stack open across the gaps. Only actual pointer movement can
   // begin a preview, so a page loaded under a stationary cursor stays closed.
   stage.onpointermove = event => {
@@ -171,7 +186,32 @@
   });
   for (const [id,node] of Object.entries(nodes)) {
     const attribute = node.layer ? 'data-node' : 'data-region';
-    parts[id] = planes[node.layer].querySelector(`[${attribute}="${id}"]`);
+    const part = planes[node.layer].querySelector(`[${attribute}="${id}"]`);
+    parts[id] = part;
+    // In the spread view the sheet is almost horizontal. Keep the symbols
+    // upright at their projected coordinates and use the full map when pinned.
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.setAttribute('aria-hidden','true');
+    if (node.layer) {
+      badge.innerHTML = `<svg viewBox="0 0 100 100">${window.rainSymbol(node.icon)}</svg><b>${node.label}</b>`;
+      badge.classList.toggle('left',node.x>1200);
+    } else {
+      badge.classList.add('pane');
+      badge.textContent = node.label;
+    }
+    planes[node.layer].append(badge);
+    badges[id] = badge;
+    if (duties[id]) {
+      const describe = on => {
+        if (inspecting === node.layer) find('.hint').textContent = on
+          ? duties[id] : 'Select a component to open its guide';
+      };
+      part.onpointerenter = () => describe(true);
+      part.onpointerleave = () => describe(false);
+      part.addEventListener('focusin',() => describe(true));
+      part.addEventListener('focusout',() => describe(false));
+    }
   }
 
   const active = () => inspecting === null && phase < 1 ? steps[index] : null;
@@ -187,23 +227,25 @@
     const [x,y] = point(step.from);
     const [a,b] = point(step.to);
     const side = nodes[step.from].layer === nodes[step.to].layer;
-    const sign = Math.sign(b-y);
-    // A vertical pair on the same map needs a sideways arc. An upward
-    // loop would pass through the upper endpoint and hide its label.
-    const vertical = side && Math.abs(x-a) < 130;
-    const start = vertical ? y : y + (side ? -30 : sign*32);
-    const end = vertical ? b : b - (side ? 30 : sign*32);
-    const bend = side ? Math.min(start,end)-80 : (start+end)/2;
-    const right = Math.max(x,a)+166;
+    // Bend around the labels. A pair in the same column connects on
+    // the left. A pair on the bottom row can use the space below the map.
+    const vertical = side && nodes[step.from].x === nodes[step.to].x;
+    const below = side && Math.min(nodes[step.from].y,nodes[step.to].y) > 600;
+    const sign = side ? (below ? 1 : -1) : Math.sign(b-y);
+    const start = vertical ? y : y + sign*36;
+    const end = vertical ? b : b + (side ? sign : -sign)*34;
+    const bend = side ? (below ? Math.max(start,end)+40 : Math.min(start,end)-height*.15)
+      : (start+end)/2;
+    const left = Math.min(x,a)-170;
     const path = vertical
-      ? `M${x+60} ${y} C${right} ${y} ${right} ${b} ${a+60} ${b}`
+      ? `M${x-36} ${y} C${left} ${y} ${left} ${b} ${a-34} ${b}`
       : `M${x} ${start} C${x} ${bend} ${a} ${bend} ${a} ${end}`;
     route.setAttribute('d',path);
     find('.under').setAttribute('d',path);
-    find('.pin').setAttribute('cx',vertical ? x+60 : x);
+    find('.pin').setAttribute('cx',vertical ? x-36 : x);
     find('.pin').setAttribute('cy',start);
-    const angle = vertical ? 180 : side || sign > 0 ? 90 : -90;
-    find('.tip').setAttribute('transform',`translate(${vertical ? a+60 : a} ${end}) rotate(${angle})`);
+    const angle = vertical ? 0 : (side ? -sign : sign)*90;
+    find('.tip').setAttribute('transform',`translate(${vertical ? a-34 : a} ${end}) rotate(${angle})`);
     const fraction = reduced.matches ? 1 : Math.max(0,Math.min(1,(phase-.15)/.62));
     const p = route.getPointAtLength(fraction*route.getTotalLength());
     find('.dot').setAttribute('transform',`translate(${p.x} ${p.y})`);
@@ -214,15 +256,15 @@
   // retain their screen positions. Keep source and destination in frame.
   const camera = { zoom:1, x:0, y:0 };
   function moveCamera(step) {
-    const width = 1260;
-    const height = 1182;
     const target = { zoom:1, x:0, y:0 };
     if (step && page.dataset.camera === 'follow') {
       const [x,y] = point(step.from);
       const [a,b] = point(step.to);
       target.zoom = Math.min(2.2, width/(Math.abs(a-x)+440), height/(Math.abs(b-y)+310));
-      // Same-layer paths arc above their endpoints.
-      const lift = nodes[step.from].layer === nodes[step.to].layer ? 50 : 0;
+      // Include the arc on the outward side of a same-layer route.
+      const lift = nodes[step.from].layer === nodes[step.to].layer
+        ? Math.min(nodes[step.from].y,nodes[step.to].y)>600 ? -40 : 50
+        : 0;
       target.x = width/2 - target.zoom*(x+a)/2;
       target.y = height/2 - target.zoom*((y+b)/2-lift);
       // Avoid pushing an edge component out of view when centering near a corner.
@@ -303,19 +345,19 @@
     planes.forEach((plane,i) => {
       let target = closed(i);
       if (inspecting !== null) {
-        // Lay the chosen drawing flat and leave the others at its edges.
-        target = i === inspecting ? [.84,0,0,.84,25,213] :
-          [.64,.04,-.16,.15,237,i < inspecting ? 65+i*43 : 875+(i-1)*43];
+        const scale = Math.min((height-36)/900,(width-60)/1440);
+        target = i === inspecting
+          ? [scale,0,0,scale,(width-1440*scale)/2,(height-900*scale)/2]
+          : project(i*height*.29,height*.41,height*.08,width-90,300);
       } else if (expanded) {
-        let y = [23,400,772][i];
-        if (boundary && boundary[0] !== boundary[1]) {
-          y += boundary[0] === 0 ? [-8,52,6][i] : [-8,-52,6][i];
-        }
-        // Give the hovered drawing more depth without moving its neighbors
-        // out of the stage. Playback takes precedence over this preview.
-        const deepen = !step && previewLayer === i;
-        if (deepen) y -= [8,34,68][i];
-        target = [.664,.098,-.28,deepen ? .344 : .274,276,y];
+        const row = (height-36)/3;
+        // Give the current crossing a larger gap. When hovering over a
+        // sheet, increase its depth while its neighbors remain selectable.
+        const spread = boundary && boundary[0] !== boundary[1];
+        const gap = spread ? row*.12 : 0;
+        const lift = !step && previewLayer === i ? row*.18 : 0;
+        const top = 18 + row*i + (i===1 ? (boundary?.[0]===0 ? gap : -gap) : 0);
+        target = project(top-lift*i/2, row*.98+lift, row*.29, width-92, 332);
       }
       const matrix = transforms[i];
       target.forEach((value,k) => {
@@ -329,6 +371,12 @@
       plane.querySelector('.tier-name').style.transform = `translateY(${matrix[5]+5}px)`;
       plane.classList.toggle('over', !step && previewLayer === i);
     });
+    if (expanded && inspecting === null) {
+      for (const [id,badge] of Object.entries(badges)) {
+        const [x,y] = point(id);
+        badge.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+      }
+    }
     if (step) {
       connect(step);
       find('.rail').children[index].style.setProperty('--progress',phase*100+'%');
@@ -358,7 +406,6 @@
     const link = find('.type-link');
     link.href = 'atlas.html#model-'+section;
     link.textContent = 'Inspect '+window.rainContracts[section].type+' ↗';
-    find('.step-list').classList.toggle('choices', !steps.length && inspecting === null);
     const members = new Set(steps.flatMap(s => [s.from,s.to]));
     const layers = new Set([...members].map(id => nodes[id].layer));
     planes.forEach((plane,i) => {
@@ -368,66 +415,62 @@
       for (const link of plane.querySelectorAll('a')) link.setAttribute('tabindex', selected ? 0 : -1);
       plane.classList.toggle('faded', inspecting !== null ? !selected : Boolean(step && !layers.has(i)));
     });
-    for (const [id, el] of Object.entries(parts)) {
-      el.classList.toggle('inactive', Boolean(step && layers.has(nodes[id].layer) && !members.has(id)));
-      el.classList.toggle('endpoint', Boolean(step && (id === step.from || id === step.to)));
+    for (const [id, part] of Object.entries(parts)) {
+      for (const el of [part,badges[id]]) {
+        el.classList.toggle('inactive', Boolean(step && layers.has(nodes[id].layer) && !members.has(id)));
+        el.classList.toggle('endpoint', Boolean(step && (id === step.from || id === step.to)));
+      }
     }
     for (const region of planes[0].querySelectorAll('[data-region=toolbar],[data-region=status]')) {
       region.classList.toggle('inactive',Boolean(step));
     }
     wire.style.visibility = step ? 'visible' : 'hidden';
-    const summary = find('.summary');
-    const list = find('.step-list');
-    const rail = find('.rail');
-    rail.replaceChildren();
-    list.replaceChildren();
-    if (step) {
-      const tag = id => `<span data-tier="${nodes[id].layer}"><em>${id==='cli' ? 'CLI client' : labels[nodes[id].layer]}</em>${nodes[id].label}</span>`;
-      summary.innerHTML = `<div class="row"><small>Step ${index+1} / ${steps.length}</small>
-        <a href="${source+step.source}" target="_blank" rel="noopener">Source ↗</a></div>
-        <div class="pair">${tag(step.from)} <b>→</b> ${tag(step.to)}</div>
-        <h2>${step.payload}</h2><p>${step.detail}</p>`;
-    } else if (inspecting !== null) {
-      const [name,,heading,detail,path] = tiers[inspecting];
-      summary.innerHTML = `<div class="row"><small>${name}</small><a href="${source+path}" target="_blank" rel="noopener">Source ↗</a></div>
-        <h2>${heading}</h2><p>${detail}</p>`;
-    } else if (steps.length) {
-      summary.innerHTML = `<small>Workflow complete</small><h2>${steps[index].payload}</h2>
-        <p>${steps[index].detail}</p>`;
-    } else {
-      summary.innerHTML = '<small>Review playback</small><h2>Where does a change go?</h2><p>A viewed mark stays inside Rain. A question can leave through the CLI or reach a local command. Pick a path to see the data and the resulting edits.</p>';
-    }
-    // In layer inspection, keep the timeline as the way back into the workflow.
-    if (inspecting !== null) {
-      const rows = Object.keys(duties).filter(id => nodes[id].layer === inspecting);
-      const components = document.createElement('dl');
-      components.className = 'inventory';
-      components.innerHTML = rows.map(id => `<dt><a href="atlas.html#${nodes[id].section}">${nodes[id].label} ↗</a></dt><dd>${duties[id]}</dd>`).join('');
-      list.append(components);
-    }
-    if (inspecting !== null && !steps.length) {
-      controls();
-      schedule();
-      return;
-    }
-    (steps.length ? steps : flows).forEach((item,i) => {
-      const jump = () => steps.length ? seek(i) : choose(i);
-      const row = button(list,'',jump);
-      row.hidden = inspecting !== null;
-      const journey = item.steps?.flatMap(({from,to},j) => j ? [to] : [from,to])
-        .map(id => labels[nodes[id].layer]).filter((label,j,all) => label !== all[j-1]);
-      row.innerHTML = `<b>0${i+1}</b><span>${item.payload ?? item.title}
-        ${journey ? `<small>${journey.join(' → ')}</small>` : ''}</span>`;
-      if (steps.length) {
-        const segment = button(rail,'',jump);
-        segment.title = item.payload;
-        segment.setAttribute('aria-label','Step '+(i+1)+': '+item.payload);
-        segment.style.setProperty('--progress', (i<index ? 100 : i===index ? phase*100 : 0)+'%');
-        if (index===i) for (const el of [segment,row]) el.setAttribute('aria-current','step');
-      }
-    });
+    renderDetails(payload);
     controls();
     schedule();
+  }
+
+  /** Keep the transport in place. Only open the caption when there is a selection. */
+  function renderDetails(payload) {
+    const info = find('.info');
+    const summary = find('.summary');
+    const rail = find('.rail');
+    const hint = find('.hint');
+    const selected = inspecting !== null;
+    info.hidden = !payload && !selected;
+    hint.textContent = selected ? 'Select a component to open its guide'
+      : payload ? '← →  Step   ·   Space  Play / pause   ·   Esc  Overview'
+      : 'Hover to separate the layers or select one to inspect it';
+    if (info.hidden) return;
+
+    const citation = path => `<a href="${source+path}" target="_blank" rel="noopener">Source ↗</a>`;
+    if (selected) {
+      const [name,,heading,detail,path] = tiers[inspecting];
+      summary.innerHTML = `<div data-tier="${inspecting}"><small>${name}</small><h2>${heading}</h2></div>
+        <p>${detail}</p>${citation(path)}`;
+    } else {
+      const tag = id => `<span data-tier="${nodes[id].layer}">${id==='cli' ? 'CLI client' : nodes[id].label}</span>`;
+      const status = phase === 1 ? 'Complete' : `Step ${index+1} / ${steps.length}`;
+      summary.innerHTML = `<div>
+        <div class="pair"><small>${status}</small>${tag(payload.from)} <b>→</b> ${tag(payload.to)}</div>
+        <select class="step-list" aria-label="Jump to step"></select>
+        </div><p>${payload.detail}</p>${citation(payload.source)}`;
+      const list = find('.step-list');
+      steps.forEach((item,i) => list.add(new Option(item.payload,i)));
+      list.selectedIndex = index;
+      list.onchange = () => {
+        seek(list.selectedIndex);
+        find('.step-list').focus({preventScroll:true});
+      };
+    }
+    rail.replaceChildren();
+    steps.forEach((item,i) => {
+      const segment = button(rail,'',() => seek(i));
+      segment.title = `Step ${i+1} · ${item.payload}`;
+      segment.setAttribute('aria-label',segment.title);
+      segment.style.setProperty('--progress', (i<index ? 100 : i===index ? phase*100 : 0)+'%');
+      if (index===i) segment.setAttribute('aria-current','step');
+    });
   }
 
   function inspect(i) {

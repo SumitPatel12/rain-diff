@@ -100,8 +100,14 @@
   let scale = 1;
   let fitted = true;
   const width = page.offsetWidth;
-  const height = page.offsetHeight;
+  const fullHeight = page.offsetHeight;
+  const minHeight = Number(page.dataset.minHeight) || fullHeight;
   function resize() {
+    // The stack can change its projection on wide screens. Fixed drawings
+    // keep their original aspect ratio and retain their exact coordinates.
+    const ratio = (viewport.clientHeight-16) / Math.max(1,viewport.clientWidth-16);
+    const height = Math.max(minHeight,Math.min(fullHeight,Math.floor(width*ratio)));
+    if (minHeight < fullHeight) page.style.height = height + 'px';
     const room = Math.min((viewport.clientWidth - 16) / width, (viewport.clientHeight - 16) / height);
     if (fitted) scale = Math.max(0.01, room);
     frame.style.width = Math.ceil(width * scale) + 'px';
