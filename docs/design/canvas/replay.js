@@ -115,7 +115,7 @@
     const card = find('.rw-closed');
     const tools = find('.rw-thread .rw-tools');
     find('.rw-reader').replaceChildren(find('.rw-tabs'),find('.rw-compare'),find('.rw-file-head'),find('.rw-orphan'),...rows,...service(find));
-    if (state !== 'imported') return;
+    if (state !== 'imported') return [];
 
     const body = 'NaN passes this check. Reject non-finite amounts too.';
     card.classList.replace('rw-closed','rw-import');
@@ -135,6 +135,7 @@
     badge.lastChild.data = '6';
     find('.rw-star').parentNode.lastChild.data = '  claude: NaN passes this check.';
     highlight(card,rows[3],badge);
+    return [rows[3],card];
   }
 
   // Use the seeded question in both paths. The agent and the launcher can
@@ -158,7 +159,7 @@
         status.textContent = 'Claude is answering voucher-form.component.ts:1…';
       }
       highlight(pending,summary);
-      return;
+      return [card];
     }
 
     // story.patch has the voucher service save before RefreshTotal runs.
@@ -180,6 +181,7 @@
     yourTurn(find,summary);
     status.textContent = 'Answered voucher-form.component.ts:1';
     highlight(message,owner);
+    return [card];
   }
 
   // In continuous mode mark_viewed folds the file and reveals the next
@@ -191,7 +193,7 @@
       toggle.classList.add('rw-checked');
       toggle.firstElementChild.replaceWith(check);
       highlight(toggle);
-      return;
+      return [find('.rw-file-head')];
     }
     const meter = find('.rw-meter');
     meter.classList.add('rw-progress');
@@ -205,6 +207,7 @@
     const next = service(find);
     find('.rw-reader').replaceChildren(find('.rw-tabs'),find('.rw-compare'),...next,...controller(find));
     highlight(file,meter.nextElementSibling.nextElementSibling,next[0]);
+    return [find('.rw-bucket'),file,file.nextElementSibling];
   }
 
   function reload(find, state) {
@@ -217,8 +220,10 @@
       if (state === 'loading') {
         status.textContent = 'Reloading';
         highlight(banner.lastElementChild,status);
-      } else highlight(banner);
-      return;
+        return [banner,status];
+      }
+      highlight(banner);
+      return [banner];
     }
 
     // A one-line insertion moves the four anchored threads, including the
@@ -246,6 +251,7 @@
       label.lastChild.data = label.lastChild.data.replace('.ts:1','.ts:2');
     }
     highlight(banner,code,places[0]);
+    return [banner,inserted,code];
   }
 
   /**
@@ -256,23 +262,25 @@
    * @param {Element} host Container populated by mountRain.
    * @param {number} flowIndex Index in rainWorkflows.
    * @param {number} stepIndex Index in the workflow's steps.
+   * @returns {Element[]} Rows for a close-up of the current window state.
+   * The first row locates the change. The array stays stable until Rain
+   * has a different frame to show. An empty array means no close-up.
    */
   window.replayRain = function replayRain(host, flowIndex, stepIndex) {
     const screen = host.querySelector('.rain-window');
     const example = scenes[flowIndex];
     const state = example?.states[stepIndex];
     const last = rendered.get(screen);
-    if (last?.example === example && last?.state === state) return;
+    if (last && last.example === example && last.state === state) return last.detail;
     const scene = document.createElement('div');
     window.mountRain(scene);
-    if (state) {
-      example.draw(selector => scene.querySelector(selector),state);
-    }
+    const detail = state ? example.draw(selector => scene.querySelector(selector),state) : [];
     for (const region of screen.querySelectorAll('[data-region]')) {
       const src = scene.querySelector('[data-region="' + region.dataset.region + '"]');
       const links = region.querySelectorAll(':scope > .pane-link');
       region.replaceChildren(...src.childNodes,...links);
     }
-    rendered.set(screen,{example,state});
+    rendered.set(screen,{example,state,detail});
+    return detail;
   };
 })();

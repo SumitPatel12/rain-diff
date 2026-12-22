@@ -92,7 +92,7 @@
 .tier.faded { opacity:.27; filter:grayscale(.85) }
 .tier .inactive { opacity:.18; filter:grayscale(1) }
 .tier [data-region] { transition:opacity .3s }
-.tier [data-region].endpoint { outline:9px solid var(--pulse); outline-offset:-9px }
+.tier [data-region].endpoint { outline:5px solid var(--pulse); outline-offset:-5px }
 /* Only the tilted layers need upright captions. Flattening a layer restores
    its complete, linked SVG with the original routes and descriptions. */
 .stage:not(.inspecting) .system-map :is(a,text) { visibility:hidden }
@@ -111,7 +111,28 @@
 .badge.left b { left:auto; right:calc(100% + 10px) }
 .badge.endpoint { outline:4px solid var(--pulse); border-radius:50%; background:var(--paper) }
 .badge.endpoint b { color:var(--pulse) }
-.badge.pane { width:max-content; border-radius:9px; padding:8px 14px; font-weight:600; color:var(--ink) }
+.badge.pane { width:max-content; height:42px; border-radius:8px; padding:6px 13px; font-size:22px; font-weight:580; color:var(--ink) }
+/* Match the window's colors and typography without inheriting its tilt. */
+.rain-window.close-up {
+  position:absolute; top:0; left:0; transform-origin:0 0;
+  display:block; width:max-content; height:auto; padding:0; border-radius:8px;
+  box-shadow:0 0 0 2px var(--pulse),0 9px 28px #08132555;
+  visibility:hidden; pointer-events:none;
+}
+.tracing .close-up:not([hidden]) { visibility:visible }
+.close-up .rw-panel { color:var(--mid); font-size:12px; padding:0; border-radius:8px }
+.rain-window.close-up .rw-thread { height:auto; width:auto; margin:0; border:none; box-shadow:none }
+.close-up .rw-tools { display:none }
+.close-up :is(.rw-file-head,.rw-code) { margin:0 }
+.rain-window.close-up .rw-change { outline:none; animation:none }
+.close-up .rw-pending { font-size:13px }
+.close-up .rw-answer { padding:5px 6px 1px }
+.close-up .rw-reload + span { display:block; padding:6px 12px; color:var(--fg) }
+.close-up .rw-file { margin:3px }
+.close-up .rw-panel .rw-file::before { background:var(--red) }
+@media (prefers-reduced-motion:no-preference) {
+  .close-up .rw-panel { animation:rain-arrive .28s ease-out }
+}
 .system-map .endpoint .halo { fill:var(--paper); stroke:var(--pulse); stroke-width:10px }
 .system-map .endpoint .map-label { fill:var(--pulse) }
 .tier-name {

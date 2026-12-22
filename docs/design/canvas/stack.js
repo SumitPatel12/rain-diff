@@ -13,11 +13,11 @@
     ['Agent', 'Agent', 'Two ways to answer', 'An attached agent watches for questions and replies by thread ID. If nobody claims a question, an approved command can answer instead. Without either, it waits.', 'rain-app/src/app/ask.rs#L449-L514']
   ];
   const {process,agent} = window.rainMaps;
-  // Window coordinates are the centers of the three panes in the native scene.
+  // Connect at the lower edge of a pane, clear of the current review change.
   const nodes = {
-    files: {layer:0, label:'Files', x:150, y:457, section:'files'},
-    reader: {layer:0, label:'Diff reader', x:672, y:457, section:'diff'},
-    conversation: {layer:0, label:'Conversation', x:1242, y:457, section:'agent'}
+    files: {layer:0, label:'Files', x:150, y:865, section:'files'},
+    reader: {layer:0, label:'Diff reader', x:672, y:865, section:'diff'},
+    conversation: {layer:0, label:'Conversation', x:1242, y:865, section:'agent'}
   };
   for (const [layer,map] of [[1,process],[2,agent]]) {
     for (const [id,node] of Object.entries(map.nodes)) nodes[id] = {...node,layer};
@@ -106,6 +106,9 @@
   let frame;
   let awaitingWindow = false;
   const duration = 4400;
+  // Leave the result on screen long enough to read before the stack closes.
+  const reachesWindow = step => step && nodes[step.to].layer === 0;
+  const arrival = step => reachesWindow(step) ? .55 : .77;
   const stage = find('.stage');
   let width = stage.clientWidth;
   let height = stage.clientHeight;
@@ -247,8 +250,54 @@
   const pair = step => [nodes[step.from].layer,nodes[step.to].layer];
   function point(id) {
     const {layer,x,y} = nodes[id];
+    return projectPoint(layer,x,y);
+  }
+  function projectPoint(layer,x,y) {
     const [a,b,c,d,e,f] = transforms[layer];
     return [x*a + y*c + e, x*b + y*d + f];
+  }
+
+  // Lift just the changed rows into the plane of the screen. The original
+  // window stays in place, including the secondary changes in other panes.
+  const detail = document.createElement('div');
+  detail.className = 'rain-window close-up';
+  detail.inert = true;
+  planes[0].append(detail);
+  let shown;
+  let focus;
+  function showWindow() {
+    const rows = window.replayRain(planes[0],flow,awaitingWindow ? index-1 : index);
+    if (rows === shown) return;
+    shown = rows;
+    const [anchor] = rows;
+    detail.replaceChildren();
+    focus = null;
+    if (!anchor) return;
+    const pane = anchor.closest('[data-region]');
+    const copy = document.createElement('div');
+    copy.className = 'rw-panel';
+    copy.style.width = anchor.offsetWidth+'px';
+    copy.replaceChildren(...rows.map(row => row.cloneNode(true)));
+    detail.append(copy);
+    focus = {
+      x:pane.offsetLeft + anchor.offsetLeft + anchor.offsetWidth/2,
+      y:pane.offsetTop + anchor.offsetTop + anchor.offsetHeight/2,
+      width:detail.offsetWidth, height:detail.offsetHeight
+    };
+  }
+
+  /** Keep the close-up inside the window, leaving the wire and pane name clear. */
+  function positionDetail() {
+    const [x,y] = projectPoint(0,focus.x,focus.y);
+    const top = projectPoint(0,focus.x,0)[1]+34;
+    const bottom = projectPoint(0,focus.x,900)[1]-66;
+    const scale = Math.min(1.6,(bottom-top)/focus.height);
+    const w = focus.width*scale;
+    const h = focus.height*scale;
+    const left = Math.max(40,Math.min(width-w-40,x-w/2));
+    const start = Math.max(top,Math.min(bottom-h,y-h/2));
+    detail.style.transform = `translate(${left}px,${start}px) scale(${scale})`;
+    return {left,top:start,right:left+w,bottom:start+h};
   }
 
   /** Keep both endpoints connected as the space between planes changes. */
@@ -263,8 +312,9 @@
     const sign = side ? (below ? 1 : -1) : Math.sign(b-y);
     const start = vertical ? y : y + sign*36;
     const end = vertical ? b : b + (side ? sign : -sign)*34;
+    const acrossWindow = nodes[step.from].layer === 0 || reachesWindow(step);
     const bend = side ? (below ? Math.max(start,end)+40 : Math.min(start,end)-height*.15)
-      : (start+end)/2;
+      : acrossWindow ? Math.min(start,end)+Math.abs(start-end)*.16 : (start+end)/2;
     const left = Math.min(x,a)-170;
     const path = vertical
       ? `M${x-36} ${y} C${left} ${y} ${left} ${b} ${a-34} ${b}`
@@ -275,7 +325,7 @@
     find('.pin').setAttribute('cy',start);
     const angle = vertical ? 0 : (side ? -sign : sign)*90;
     find('.tip').setAttribute('transform',`translate(${vertical ? a-34 : a} ${end}) rotate(${angle})`);
-    const fraction = reduced.matches ? 1 : Math.max(0,Math.min(1,(phase-.15)/.62));
+    const fraction = reduced.matches ? 1 : Math.max(0,Math.min(1,(phase-.15)/(arrival(step)-.15)));
     const p = route.getPointAtLength(fraction*route.getTotalLength());
     find('.dot').setAttribute('transform',`translate(${p.x} ${p.y})`);
     find('.dot').style.opacity = fraction === 1 ? 0 : 1;
@@ -284,7 +334,7 @@
   // The camera moves only the stage. The step list and playback controls
   // retain their screen positions. Keep source and destination in frame.
   const camera = { zoom:1, x:0, y:0 };
-  function moveCamera(step) {
+  function moveCamera(step,bounds) {
     const target = { zoom:1, x:0, y:0 };
     if (step && page.dataset.camera === 'follow') {
       const [x,y] = point(step.from);
@@ -296,6 +346,15 @@
         : 0;
       target.x = width/2 - target.zoom*(x+a)/2;
       target.y = height/2 - target.zoom*((y+b)/2-lift);
+      if (bounds) {
+        const left = Math.min(bounds.left-20,x-205,a-205);
+        const right = Math.max(bounds.right+20,x+235,a+235);
+        const bottom = Math.max(y,b)+85;
+        const top = bounds.top-35;
+        target.zoom = Math.min(1.65,width/(right-left),height/(bottom-top));
+        target.x = width/2 - target.zoom*(left+right)/2;
+        target.y = height/2 - target.zoom*(top+bottom)/2;
+      }
       // Avoid pushing an edge component out of view when centering near a corner.
       target.x = Math.min(0,Math.max(width*(1-target.zoom),target.x));
       target.y = Math.min(0,Math.max(height*(1-target.zoom),target.y));
@@ -346,22 +405,23 @@
   function tick(now) {
     frame = null;
     if (running) {
-      phase += Math.min(100, now - previous) * Number(find('#speed').value) / duration;
+      const interval = reachesWindow(steps[index]) ? duration+1600 : duration;
+      phase += Math.min(100, now - previous) * Number(find('#speed').value) / interval;
       if (phase >= 1) {
         if (index === steps.length - 1) { running = false; phase = 1; }
         else {
           index++;
           phase = 0;
-          awaitingWindow = nodes[steps[index].to].layer === 0 && !reduced.matches;
+          awaitingWindow = reachesWindow(steps[index]) && !reduced.matches;
         }
         render();
       }
     }
     // A timed response becomes visible when the packet reaches the window.
     // Seeking to a step instead shows its result immediately.
-    if (awaitingWindow && phase >= .77) {
+    if (awaitingWindow && phase >= arrival(steps[index])) {
       awaitingWindow = false;
-      window.replayRain(planes[0],flow,index);
+      showWindow();
     }
     previous = now;
     const step = active();
@@ -402,7 +462,12 @@
       connect(step);
       rail.children[index].style.setProperty('--progress',phase*100+'%');
     }
-    const panning = moveCamera(step);
+    // Follow mode can crop the whole window during a process-to-agent
+    // exchange. Only magnify a pane while the camera includes the window.
+    const inView = step && (page.dataset.camera === 'full' || pair(step).includes(0));
+    detail.hidden = !focus || !inView;
+    const bounds = !detail.hidden && positionDetail();
+    const panning = moveCamera(step,bounds);
     if (running || moving || panning) schedule();
   }
 
@@ -415,7 +480,7 @@
   function render() {
     const step = active();
     savePosition();
-    window.replayRain(planes[0],flow,awaitingWindow ? index-1 : index);
+    showWindow();
     const scene = find('.scene-link');
     scene.href = 'screen.html'+(steps.length ? `#flow-${flow+1}-${index+1}` : '');
     scene.textContent = steps.length ? 'See this step in the window ↗' : 'Try the review window ↗';
@@ -519,7 +584,6 @@
     render();
   }
   function choose(i, autoplay = !reduced.matches) {
-    awaitingWindow = false;
     steps = flows[i]?.steps ?? [];
     flow = steps.length ? i : -1;
     menu.selectedIndex = flow+1;
@@ -528,6 +592,7 @@
     preview = false;
     index = phase = 0;
     running = steps.length > 0 && autoplay;
+    awaitingWindow = running && !reduced.matches && reachesWindow(steps[0]);
     previous = performance.now();
     render();
   }

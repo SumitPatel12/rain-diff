@@ -32,6 +32,13 @@ a [viewed mark](canvas/stack.html#flow-3-1) and a
 or **Shift+R**. Escape resets playback. With reduced motion enabled, choose
 a workflow and advance one step at a time or press Play.
 
+In **Full stack**, the tilted window shows a close-up of the relevant rows.
+For example, the question stays in place as its status changes from queued
+to answering. The reply appears when the message reaches the window.
+**Follow flow** shows the close-up when a step involves the window and
+follows the other components during background work. Jumping to a step
+shows its result immediately.
+
 The HTML window recreates Rain's 1440 × 900 Conversation scene from
 [story.patch](../../crates/rain-app/fixtures/story.patch). The interactions
 use illustrative edits and replies. They never start Rain, invoke an agent
@@ -134,14 +141,17 @@ The viewer derives workflow membership from the endpoints.
 
 For each workflow, add a matching entry in `scenes` in [replay.js](canvas/replay.js).
 Supply one state per step and a `draw(find, state)` function. Use `find(selector)`
-to update the fresh copy of the window for that state.
+to update the fresh copy of the window for that state. Return an array of
+the rendered elements to magnify in reading order, or `[]` for no close-up.
+Start with a direct child of a `data-region` pane. Its position anchors the
+close-up and its width determines the available space for the other rows.
 
 Call `replayRain(host, flowIndex, stepIndex)` after `mountRain`. Indices start at
 zero. Pass `-1` for the workflow to restore the original scene. Give successive
 steps the same state when a background change has no visible effect. The
-renderer preserves the outer regions and links so seeking keeps the diagram
-aligned. The [window controls](canvas/demo.js) and both cameras share this
-renderer.
+renderer returns the same array of elements until the frame changes. It
+preserves the outer regions and links so seeking keeps the diagram aligned.
+The [window controls](canvas/demo.js) and both cameras share this renderer.
 
 Links such as [`#flow-2-3`](canvas/stack.html#flow-2-3) use one-based numbers.
 `readRainStep(hash)` returns zero-based `{flow, step}` or `null` for an unknown
