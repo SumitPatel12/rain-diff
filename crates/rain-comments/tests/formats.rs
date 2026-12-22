@@ -717,6 +717,24 @@ fn deleting_the_answer_reopens_the_question_for_the_next_reply() {
 }
 
 #[test]
+fn github_replies_leave_a_pending_question_for_the_agent() {
+    use rain_core::AnswerStatus;
+    let mut s = Session::default();
+    let batch = r#"[
+        {"type":"thread","id":"gh-1","filePath":"a.rs","position":{"side":"new","line":1},"body":"Why?","kind":"question"},
+        {"type":"reply","threadId":"gh-1","id":"gh-2","author":"@reviewer","body":"Good question."}
+    ]"#;
+    apply(&mut s, from_difit_json(batch).unwrap(), "");
+    assert_eq!(s.threads[0].messages.len(), 2);
+    assert_eq!(s.threads[0].answer.as_ref().unwrap().status, AnswerStatus::Queued);
+
+    let answer = ops::reply(&mut s, "gh-1", "Here's why.", Some("claude")).unwrap();
+    assert_eq!(s.threads[0].answer.as_ref().unwrap().message_id.as_deref(), Some(answer.as_str()));
+    assert!(ops::delete_message(&mut s, "gh-1", &answer));
+    assert_eq!(s.threads[0].answer.as_ref().unwrap().status, AnswerStatus::Cancelled);
+}
+
+#[test]
 fn an_agent_reply_answers_an_at_claude_question_on_a_comment_thread() {
     use rain_core::{Answer, AnswerStatus};
     let mut s = Session::default();

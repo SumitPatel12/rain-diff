@@ -164,12 +164,12 @@ fn thread_mut<'a>(s: &'a mut Session, id: &str) -> Option<&'a mut Thread> {
     s.threads.iter_mut().find(|t| t.id == id)
 }
 
-fn is_agent(author: Option<&str>) -> bool {
-    author.map(str::trim).is_some_and(|a| !a.is_empty())
+/// Agents use plain names. GitHub contributors use `@login` and the reviewer leaves the author blank.
+pub fn is_agent(author: Option<&str>) -> bool {
+    author.map(str::trim).is_some_and(|a| !a.is_empty() && !a.starts_with('@'))
 }
 
-/// An agent's reply to a question, or to any thread whose answer is pending (an `@claude` reply
-/// on a comment), marks it answered by that message.
+/// An agent's reply answers a question or a pending `@claude` request on a comment.
 pub(crate) fn record_answer(t: &mut Thread, message_id: &str, author: Option<&str>, at: &str) {
     let asked = t.answer.as_ref().is_some_and(|a| a.status.pending());
     if (t.kind() != ThreadKind::Question && !asked) || !is_agent(author) {

@@ -59,13 +59,9 @@ impl Section {
     }
 }
 
-fn is_agent(author: Option<&str>) -> bool {
-    author.map(str::trim).is_some_and(|a| !a.is_empty() && !a.eq_ignore_ascii_case(ME))
-}
-
 pub fn author_name(author: Option<&str>) -> String {
     match author.map(str::trim) {
-        Some(a) if is_agent(Some(a)) => {
+        Some(a) if !a.is_empty() && !a.eq_ignore_ascii_case(ME) => {
             let mut c = a.chars();
             c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
         }
@@ -73,8 +69,12 @@ pub fn author_name(author: Option<&str>) -> String {
     }
 }
 
-pub fn by_agent(t: &Thread) -> bool {
-    t.messages.first().is_some_and(|m| is_agent(m.author.as_deref()))
+pub fn by_user(t: &Thread) -> bool {
+    t.messages.first().is_none_or(|m| ops::from_user(m, ME))
+}
+
+fn by_agent(t: &Thread) -> bool {
+    t.messages.first().is_some_and(|m| ops::is_agent(m.author.as_deref()))
 }
 
 /// The one section a thread sits in: settled first, then orphans, then what needs confirming,
@@ -114,7 +114,7 @@ impl ConvFilter {
     pub fn keeps(&self, t: &Thread) -> bool {
         (!self.waiting || matches!(section_of(t), Section::Waiting | Section::Addressed))
             && (!self.agent || by_agent(t))
-            && (!self.mine || !by_agent(t))
+            && (!self.mine || by_user(t))
             && self.state.is_none_or(|s| t.state == s)
     }
 
@@ -517,11 +517,15 @@ impl App {
         };
         let mut toasts: Vec<(String, String, Option<ToastAction>)> = Vec::new();
         let (mut added, mut lost) = (0usize, 0usize);
+        let mut first_added = None;
         for t in &self.mirror.threads {
             let seen = now[&t.id];
             match before.get(&t.id) {
-                None if by_agent(t) => added += 1,
-                Some(b) if seen.messages > b.messages && t.messages.last().is_some_and(|m| is_agent(m.author.as_deref())) => {
+                None if by_agent(t) => {
+                    first_added.get_or_insert(&t.id);
+                    added += 1;
+                }
+                Some(b) if seen.messages > b.messages && t.messages.last().is_some_and(|m| ops::is_agent(m.author.as_deref())) => {
                     let what = if t.kind() == ThreadKind::Question {
                         "answered"
                     } else {
@@ -539,17 +543,13 @@ impl App {
                 lost += 1;
             }
         }
-        if added > 0 {
+        if let Some(id) = first_added {
             let title = if added == 1 {
                 "Claude added a comment".to_owned()
             } else {
                 format!("Claude added {added} comments")
             };
-            toasts.push((
-                "added".into(),
-                title,
-                Some(ToastAction::Thread(self.waiting_walk().first().cloned().unwrap_or_default())),
-            ));
+            toasts.push(("added".into(), title, Some(ToastAction::Thread(id.clone()))));
         }
         if lost > 0 {
             let title = if lost == 1 {
@@ -613,7 +613,7 @@ impl App {
             .threads
             .iter()
             .flat_map(|t| &t.messages)
-            .filter(|m| m.author.as_deref().is_some_and(|a| !a.trim().is_empty()))
+            .filter(|m| ops::is_agent(m.author.as_deref()))
             .max_by(|a, b| a.created_at.cmp(&b.created_at))?;
         let who = m.author.as_deref().unwrap_or("agent");
         Some(format!("{who}: {}", rain_comments::label::first_sentence(&m.body, 140)))
@@ -918,6 +918,58 @@ mod tests {
         });
         settle(&mut rt);
         assert!(rt.state.active().spotlight().is_none(), "moving the cursor ends the spotlight");
+    }
+
+    #[test]
+    fn github_comments_and_replies_do_not_trigger_claude_toasts() {
+        let mut rt = runtime(app(story(), true));
+        let import = |rt: &mut rune::Runtime<App>, json: &str| {
+            let batch = rain_comments::from_difit_json(json).unwrap();
+            let result = rt.state.mutate(|s| rain_comments::apply(s, batch, ""));
+            assert!(result.changed && result.warnings.is_empty());
+            settle(rt);
+        };
+        import(
+            &mut rt,
+            r#"{"type":"thread","id":"gh-1","filePath":"a.rs","position":{"side":"new","line":3},
+                "author":"@octocat","body":"Question: Why clone here?"}"#,
+        );
+        assert!(rt.state.conversation.toasts.is_empty(), "imported GitHub thread");
+        import(
+            &mut rt,
+            r#"{"type":"reply","threadId":"gh-1","id":"gh-2","author":"@reviewer","body":"For the cache."}"#,
+        );
+        let thread = ops::thread(&rt.state.mirror, "gh-1").unwrap();
+        assert_eq!(thread.messages.len(), 2);
+        assert_eq!(author_name(thread.messages[1].author.as_deref()), "@reviewer");
+        assert!(thread.answer.is_none());
+        assert!(rt.state.latest_agent_message().is_none());
+        assert!(rt.state.conversation.toasts.is_empty(), "imported GitHub reply");
+
+        rt.state
+            .mutate(|s| ops::reply(s, "gh-1", "The cache takes ownership.", Some("claude")));
+        settle(&mut rt);
+        assert_eq!(rt.state.conversation.toasts.len(), 1);
+        assert_eq!(rt.state.conversation.toasts[0].title, "Claude answered a.rs:3");
+    }
+
+    #[test]
+    fn the_added_toast_counts_and_opens_only_new_agent_threads() {
+        let mut rt = runtime(app(story(), true));
+        let batch = r#"[
+            {"type":"thread","id":"gh-1","filePath":"a.rs","position":{"side":"new","line":1},"author":"@octocat","body":"One."},
+            {"type":"thread","id":"c1","filePath":"a.rs","position":{"side":"new","line":2},"author":"claude","body":"Two."}
+        ]"#;
+        rt.state
+            .mutate(|s| rain_comments::apply(s, rain_comments::from_difit_json(batch).unwrap(), ""));
+        settle(&mut rt);
+        let github = ops::thread(&rt.state.mirror, "gh-1").unwrap();
+        assert_eq!(section_of(github), Section::Waiting);
+        assert!(!by_user(github) && !by_agent(github));
+        let toasts = &rt.state.conversation.toasts;
+        assert_eq!(toasts.len(), 1);
+        assert_eq!(toasts[0].title, "Claude added a comment");
+        assert_eq!(toasts[0].action, Some(ToastAction::Thread("c1".into())));
     }
 
     #[test]

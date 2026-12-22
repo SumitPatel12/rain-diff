@@ -17,7 +17,7 @@ use rune::{Key, KeyEvent, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::App;
-use super::conversation::by_agent;
+use super::conversation::by_user;
 use super::layout::Overlay;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,14 +340,14 @@ impl App {
         };
         on.iter()
             .map(|t| {
-                let agent = by_agent(t);
-                let other = on.iter().any(|o| by_agent(o) != agent && overlaps(o, t));
+                let mine = by_user(t);
+                let other = on.iter().any(|o| by_user(o) != mine && overlaps(o, t));
                 Finding {
                     id: t.id.clone(),
-                    who: match (agent, other) {
+                    who: match (mine, other) {
                         (_, true) => FoundBy::Both,
-                        (true, false) => FoundBy::Agent,
-                        (false, false) => FoundBy::You,
+                        (true, false) => FoundBy::You,
+                        (false, false) => FoundBy::Agent,
                     },
                     body: rain_comments::label::first_sentence(t.messages.first().map_or("", |m| m.body.as_str()), 90),
                 }
