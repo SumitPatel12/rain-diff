@@ -11,16 +11,15 @@
 .interaction :is(.masthead,.row,.foot) {
   display:flex; align-items:center; justify-content:space-between; gap:12px;
 }
-.masthead { flex:none; height:78px; border-bottom:1px solid var(--line) }
-.masthead h1 { font-size:33px; letter-spacing:-.04em; margin:0; font-weight:620 }
+.masthead { flex:none; height:72px; border-bottom:1px solid var(--line) }
+.masthead h1 { font-size:26px; letter-spacing:-.03em; margin:0; font-weight:600 }
 .masthead :is(button,select) {
-  height:48px; border-radius:8px; border:1.5px solid var(--line);
-  font-size:21px; font-weight:520; background:var(--paper); padding:0 18px;
+  height:44px; border-radius:8px; border:1.5px solid var(--line);
+  font-size:18px; font-weight:500; background:var(--paper); padding:0 18px;
 }
-.masthead #workflow { font-size:22px; width:377px; padding:0 11px }
-.masthead #play { width:137px }
+.masthead #workflow { width:336px; padding:0 11px }
+.masthead #play { width:125px }
 .masthead .transport { gap:7px }
-.masthead .transport button { font-size:23px }
 .masthead .transport select { padding:0 8px }
 .masthead .reset { border-color:transparent; color:var(--muted); padding:0 9px }
 .masthead button:disabled { opacity:.35; cursor:default }

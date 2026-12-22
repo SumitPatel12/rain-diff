@@ -123,23 +123,15 @@
     const span = Math.min(width-85,depth*2.35);
     return project(30+i*24,depth,depth*.29,span,span*.19);
   }
-  /** Give the window half the spread and tilt the two maps below it.
-   * Reserve enough depth for their three rows of upright symbols. */
+  /** Tilt all three sheets equally and widen the gap at a crossing. */
   function spread(i, step) {
-    const room = height-36;
+    const row = (height-36)/3;
     const boundary = step && pair(step).sort();
     const crossing = boundary && boundary[0] !== boundary[1];
-    const lift = previewLayer === 0 && !step ? .06 : 0;
-    const windowDepth = Math.min(room*(.5+lift), room-342);
-    if (i === 0) {
-      const span = Math.min(width-120, windowDepth*4.1);
-      return project(14,windowDepth,windowDepth*.105,span,span*.083);
-    }
-    const row = (room-windowDepth)/2;
-    const gap = crossing ? (boundary[0] === 0 ? 1 : -1)*row*.10 : 0;
-    const top = 22+windowDepth + (i === 1 ? gap : row);
-    const extra = !step && previewLayer === i ? row*.14 : 0;
-    return project(top-extra*(i-1),row*.98+extra,row*.21,width-92,332);
+    const gap = crossing ? row*.12 : 0;
+    const lift = !step && previewLayer === i ? row*.18 : 0;
+    const top = 18 + row*i + (i===1 ? (boundary?.[0]===0 ? gap : -gap) : 0);
+    return project(top-lift*i/2, row*.98+lift, row*.29, width-92, 332);
   }
 
   const transforms = tiers.map((_,i) => closed(i));
@@ -286,11 +278,12 @@
     };
   }
 
-  /** Keep the close-up inside the window, leaving the wire and pane name clear. */
+  /** Keep the close-up over the tilted window, clear of the wire and pane name. */
   function positionDetail() {
     const [x,y] = projectPoint(0,focus.x,focus.y);
-    const top = projectPoint(0,focus.x,0)[1]+34;
-    const bottom = projectPoint(0,focus.x,900)[1]-66;
+    // Use the space above the sloping edge to keep tall replies legible.
+    const top = Math.max(14,projectPoint(0,focus.x,0)[1]-10);
+    const bottom = projectPoint(0,focus.x,900)[1]-36;
     const scale = Math.min(1.6,(bottom-top)/focus.height);
     const w = focus.width*scale;
     const h = focus.height*scale;
