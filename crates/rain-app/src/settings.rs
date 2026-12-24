@@ -118,6 +118,9 @@ pub struct Settings {
     /// The `Ctrl+P` picker's panel, as last dragged.
     #[serde(deserialize_with = "or_default")]
     pub picker_size: (f32, f32),
+    /// Preferred inline card width in points. When unset, the width follows the body font size.
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "Option::is_none")]
+    pub annotation_width: Option<f32>,
     /// Find in the diff matches fuzzily, not the text as typed.
     #[serde(deserialize_with = "or_default")]
     pub find_fuzzy: bool,
@@ -138,6 +141,9 @@ pub struct Settings {
 
 pub const PICKER_MIN: (f32, f32) = (560.0, 300.0);
 
+/// Smallest custom card width. A narrower reader may fit less on screen.
+pub(crate) const ANNOTATION_MIN_WIDTH: f32 = 240.0;
+
 pub const DEFAULT_EDITOR: &str = r#"code --goto "{path}:{line}""#;
 
 /// Round-2 keys read once and never written again.
@@ -155,6 +161,7 @@ impl Default for Settings {
             list_open: true,
             sidebar_sections: 0,
             picker_size: (940.0, 520.0),
+            annotation_width: None,
             find_fuzzy: false,
             editor: None,
             ask: AskSettings::default(),
@@ -323,7 +330,6 @@ impl Settings {
         Ok(s)
     }
 
-    /// Keeps hand-edited durations where `Duration` and `Instant` arithmetic can't overflow.
     fn clamp(&mut self) {
         const DAY_SECS: u64 = 86_400;
         let b = &mut self.break_reminder;
@@ -337,6 +343,7 @@ impl Settings {
         if !(w.is_finite() && h.is_finite() && w >= PICKER_MIN.0 && h >= PICKER_MIN.1) {
             self.picker_size = Settings::default().picker_size;
         }
+        self.annotation_width = self.annotation_width.filter(|&w| w.is_finite() && w >= ANNOTATION_MIN_WIDTH);
     }
 
     /// Writes every key, atomically.
@@ -420,12 +427,14 @@ mod tests {
         let (base_a, base_b) = (a.clone(), b.clone());
         a.theme = Theme::Everforest;
         a.ask.allowed = true;
+        a.annotation_width = Some(800.0);
         a.save_merged(&base_a, &path).unwrap();
         b.window = (800.0, 600.0);
         b.save_merged(&base_b, &path).unwrap();
         let back = Settings::load(&path);
         assert_eq!(back.theme, Theme::Everforest, "B's resize doesn't undo A's theme");
         assert!(back.ask.allowed, "nested keys merge too");
+        assert_eq!(back.annotation_width, Some(800.0));
         assert_eq!(back.window, (800.0, 600.0));
         std::fs::write(&path, br#"{"theme": "dark", "fromANewerBuild": 1}"#).unwrap();
         let mut c = back.clone();
@@ -443,6 +452,16 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), invalid);
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn annotation_width_defaults_persist_and_tolerates_bad_values() {
+        assert!(!serde_json::to_string(&Settings::default()).unwrap().contains("annotationWidth"));
+        for width in ["null", "-8", "90", "1e300", r#""wide""#] {
+            let s = Settings::parse(format!(r#"{{"annotationWidth": {width}, "sidebarWidth": 300}}"#).as_bytes()).unwrap();
+            assert_eq!(s.annotation_width, None, "{width}");
+            assert_eq!(s.sidebar_width, 300.0);
+        }
     }
 
     #[test]

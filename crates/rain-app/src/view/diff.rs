@@ -280,7 +280,7 @@ fn why_line(s: &App, local: usize, k: &Kit) -> Option<El> {
         c = c.child(strip);
     }
     if let Some(n) = file_note {
-        c = c.child(n.max_w(annotation_width(k) + 24.0));
+        c = c.child(n);
     }
     Some(c)
 }
@@ -375,28 +375,19 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
             strip = strip.child(row().key("strip-badges").ml(-38.0).flex_wrap().children(badges));
         }
         for t in threads.into_iter().filter(|t| !s.is_folded(&t.id)) {
-            strip = strip.child(card(s, t, k).max_w(annotation_width(k)));
+            strip = strip.child(annotation_card(s, k, card(s, t, k)));
         }
     }
     Some(strip)
 }
 
-/// Card width before outer insets. At the default body size, 41 em leaves about
-/// 78 characters of prose after the avatar and card padding.
-fn annotation_width(k: &Kit) -> f32 {
-    41.0 * k.ty.body.size
+pub(super) fn annotation_card(s: &App, k: &Kit, card: El) -> El {
+    let width = s.settings.annotation_width.unwrap_or(41.0 * k.ty.body.size);
+    col().w_full().max_w(width).min_w(0.0).child(card)
 }
 
 fn annotation(s: &App, a: &Annotation, k: &Kit) -> El {
-    let inset = |card| {
-        col()
-            .w_full()
-            .max_w(annotation_width(k) + 24.0)
-            .px(12.0)
-            .pt(6.0)
-            .pb(8.0)
-            .child(card)
-    };
+    let inset = |card| col().w_full().px(12.0).pt(6.0).pb(8.0).child(annotation_card(s, k, card));
     if a.id == "composer" {
         return inset(composer::inline(s, k));
     }

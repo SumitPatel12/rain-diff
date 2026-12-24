@@ -84,6 +84,17 @@ fn story_file_and_line_notes_render_where_they_belong() {
     let line = live(&rt, &format!("note-{}", ids[2])).expect("line note row");
     assert!(!line.path.contains("overview"), "{}", line.path);
     assert_eq!(file.rect[2], line.rect[2], "file and line notes share the same reading width");
+
+    rt.update(|s, _| s.settings.annotation_width = Some(730.0));
+    settle(&mut rt);
+    for id in &ids[1..] {
+        assert_eq!(live(&rt, &format!("note-{id}")).unwrap().rect[2], 730.0);
+    }
+    rt.set_viewport((700.0, 1000.0), 1.0);
+    settle(&mut rt);
+    goto(&mut rt, VOUCHER, Some(9));
+    assert!(live(&rt, &format!("note-{}", ids[2])).unwrap().rect[2] < 700.0);
+    assert_eq!(rt.state.settings.annotation_width, Some(730.0));
 }
 
 #[test]

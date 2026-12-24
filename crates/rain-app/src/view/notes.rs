@@ -239,7 +239,7 @@ pub(super) fn file_card(s: &App, g: usize, k: &Kit) -> Option<El> {
         .pb(2.0)
         .gap(6.0);
     for n in notes {
-        c = c.child(note_view(s, n, k));
+        c = c.child(super::diff::annotation_card(s, k, note_view(s, n, k)));
     }
     Some(c)
 }
