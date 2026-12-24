@@ -89,8 +89,7 @@ impl App {
         self.goto_thread(id, tx);
     }
 
-    /// Unsent drafts on their lines (drawn where the diff shows them), except the one the open
-    /// composer is editing.
+    /// The open editor replaces its draft marker until the editor closes.
     fn draft_annotations(&self) -> Vec<(usize, Anchor, String)> {
         let open = self.composer.as_ref().map(|c| (c.file, c.anchor));
         self.mirror
@@ -113,12 +112,11 @@ impl App {
             ("", [_, _, ..]) => return None,
             (repo, _) => repo,
         };
-        let file = if repo.is_empty() {
+        if repo.is_empty() {
             self.index_of(&d.file_path)
         } else {
             self.index_of(&rain_core::paths::join(repo, &d.file_path))
-        }?;
-        (self.diff.files()[file].path == d.file_path).then_some(file)
+        }
     }
 
     fn code_draft(&self, file: usize, anchor: Anchor) -> Option<&Draft> {
@@ -128,7 +126,7 @@ impl App {
             .find(|d| d.anchor == anchor && self.file_of_draft(d) == Some(file))
     }
 
-    /// `c`: opens the composer for the selection or cursor line, resuming an exact match.
+    /// Opens the composer at the selection or cursor line, resuming an exact match.
     pub fn comment(&mut self, tx: &mut Tx) {
         self.leave_posted_line();
         self.comment_in(ComposerMode::Comment, tx);
@@ -191,11 +189,8 @@ impl App {
         self.open_composer(file, anchor, quote, None, tx);
     }
 
-    /// Opens the draft at `anchor` in the given file, independently of the cursor and selection.
+    /// Reopens a visible draft at its saved anchor, even if the selection has changed.
     pub(crate) fn resume_draft(&mut self, file: usize, anchor: Anchor, tx: &mut Tx) {
-        if self.local(file).is_none() || self.code_draft(file, anchor).is_none() {
-            return;
-        }
         let preview = if matches!(anchor, Anchor::Span { .. }) {
             ops::anchor_text(&self.diff.files()[file], &anchor).unwrap_or_default()
         } else {
@@ -244,23 +239,21 @@ impl App {
     /// Place the editor after the anchor's last line. New comments resume the draft
     /// for this exact selection. Edits start from the message supplied by the caller.
     pub fn open_composer(&mut self, file: usize, anchor: Anchor, preview: String, edit_of: Option<(String, String)>, tx: &mut Tx) {
-        let draft = if edit_of.is_none() {
-            self.code_draft(file, anchor).map(|d| (d.text.clone(), d.kind))
-        } else {
-            None
-        };
+        let mut edit = TextEdit::default();
+        if edit_of.is_none()
+            && let Some(draft) = self.code_draft(file, anchor)
+        {
+            let _ = edit.paste(&draft.text);
+            self.restore_draft_kind(draft.kind);
+        }
         self.composer = Some(ComposerState {
             file,
             anchor,
             preview,
             edit_of,
         });
-        self.composer_edit = TextEdit::default();
-        if let Some((d, kind)) = draft {
-            self.restore_draft_kind(kind);
-            let _ = self.composer_edit.paste(&d);
-        }
-        self.composer_edit.focused = true;
+        edit.focused = true;
+        self.composer_edit = edit;
         self.composer_ui.sel.toolbar = false;
         self.rebuild_annotations();
         self.mount_waiting_composer(tx);
@@ -433,8 +426,7 @@ impl App {
         }
     }
 
-    /// Sends the composer: a thread with its kind, target and snapshot; a Question also queues
-    /// an answer and raises an `ask` event.
+    /// Posts the comment and removes its draft. A question also queues an answer and raises an `ask` event.
     pub fn submit_composer(&mut self, body: String) {
         let (kind, blocking) = self.composer_kind(&body);
         let extra = ops::ThreadExtra {

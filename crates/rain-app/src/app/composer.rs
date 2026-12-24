@@ -141,12 +141,13 @@ impl App {
         };
         self.reset_composer_ui(mode);
         let title = artifact_title(&file_path, Some(&target));
-        let draft = self.artifact_draft(&file_path, &target).cloned();
-        if let Some(d) = draft {
-            self.restore_draft_kind(d.kind);
-            let _ = self.composer_edit.paste(&d.text);
+        let mut edit = rune::TextEdit::default();
+        if let Some(draft) = self.artifact_draft(&file_path, &target) {
+            let _ = edit.paste(&draft.text);
+            self.restore_draft_kind(draft.kind);
         }
-        self.composer_edit.focused = true;
+        edit.focused = true;
+        self.composer_edit = edit;
         self.composer_ui.artifact = Some(ArtifactComposer { title, file_path, target });
         self.open_overlay(Overlay::Composer);
     }

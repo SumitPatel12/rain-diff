@@ -411,64 +411,58 @@ pub fn is_viewed(s: &Session, repo: &str, file_path: &str, current_hash: &str) -
         .any(|v| v.repo == repo && v.file_path == file_path && v.diff_content_hash == current_hash)
 }
 
-/// Updates the text of a draft at a code anchor. Empty text removes it.
+/// Updates a code draft without changing its kind. Blank text removes it.
 pub fn set_draft(s: &mut Session, repo: &str, file_path: &str, anchor: Anchor, text: &str) -> bool {
-    let pos = draft_position(s, repo, file_path, anchor);
-    let mut draft = match pos {
-        Some(i) => s.drafts[i].clone(),
-        None => Draft {
+    save_draft(
+        s,
+        Draft {
             repo: repo.to_owned(),
             file_path: file_path.to_owned(),
             anchor,
+            text: text.to_owned(),
             ..Draft::default()
         },
-    };
-    draft.text = text.to_owned();
-    save_draft_at(s, pos, draft)
+    )
 }
 
-/// Stores a draft at its code anchor or artifact target. Empty text removes it.
-pub fn save_draft(s: &mut Session, draft: Draft) -> bool {
+/// Saves a draft by code anchor or artifact target. An omitted kind preserves the previous one.
+/// Blank text removes the draft. Returns true when the session changed.
+pub fn save_draft(s: &mut Session, mut draft: Draft) -> bool {
     let pos = s.drafts.iter().position(|d| {
         d.repo == draft.repo
             && d.file_path == draft.file_path
-            && match &draft.target {
-                Some(target) => d.target.as_ref() == Some(target),
-                None => d.target.is_none() && d.anchor == draft.anchor,
-            }
+            && d.target == draft.target
+            && (draft.target.is_some() || d.anchor == draft.anchor)
     });
-    save_draft_at(s, pos, draft)
-}
-
-fn save_draft_at(s: &mut Session, pos: Option<usize>, draft: Draft) -> bool {
     match (pos, draft.text.trim().is_empty()) {
         (Some(i), true) => {
             s.drafts.remove(i);
         }
         (None, true) => return false,
-        (Some(i), false) if s.drafts[i] == draft => return false,
-        (Some(i), false) => s.drafts[i] = draft,
+        (Some(i), false) => {
+            draft.kind = draft.kind.or(s.drafts[i].kind);
+            if s.drafts[i] == draft {
+                return false;
+            }
+            s.drafts[i] = draft;
+        }
         (None, false) => s.drafts.push(draft),
     }
     s.version += 1;
     true
 }
 
+/// Removes the draft at this exact code anchor and returns its unsent text.
 pub fn take_draft(s: &mut Session, repo: &str, file_path: &str, anchor: Anchor) -> Option<String> {
-    let i = draft_position(s, repo, file_path, anchor)?;
+    let i = s
+        .drafts
+        .iter()
+        .position(|d| d.target.is_none() && d.repo == repo && d.file_path == file_path && d.anchor == anchor)?;
     s.version += 1;
     Some(s.drafts.remove(i).text)
 }
 
-fn draft_position(s: &Session, repo: &str, file_path: &str, anchor: Anchor) -> Option<usize> {
-    s.drafts
-        .iter()
-        .position(|d| d.repo == repo && d.file_path == file_path && d.anchor == anchor)
-}
-
-/// The text an anchor covers in `file`, from the diff's own lines: whole lines joined by `\n`
-/// for line and range anchors, the selected characters for a span. `None` when any covered line
-/// is outside the diff's hunks.
+/// Returns the selected characters or whole lines, or `None` if any line falls outside the diff.
 pub fn anchor_text(file: &FileDiff, anchor: &Anchor) -> Option<String> {
     let side = anchor.side();
     let (first, last) = anchor.lines();
