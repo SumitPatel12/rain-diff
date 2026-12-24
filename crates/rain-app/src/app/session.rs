@@ -18,23 +18,37 @@ impl App {
             }
             self.mirror.copy_from(&s)
         };
-        let (version, overview_version) = (self.mirror.version, self.mirror.overview_version);
-        let threads_changed = copied.threads || copied.drafts;
-        let notes_changed = copied.notes;
-        self.seen_version = version;
+        self.seen_version = self.mirror.version;
         if self.mirror.brief.is_some() {
             self.brief.asked = false;
         }
-        self.recompute_viewed();
-        let overview_changed = overview_version != self.seen_overview_version;
+        if copied.viewed {
+            self.recompute_viewed();
+            self.tree
+                .set_viewed_many(self.keys.iter().map(String::as_str).zip(self.viewed_files.iter().copied()));
+        }
+        let overview_changed = self.mirror.overview_version != self.seen_overview_version;
         if overview_changed {
-            self.seen_overview_version = overview_version;
+            self.seen_overview_version = self.mirror.overview_version;
             self.reload_overview_from_session();
         }
-        if notes_changed {
+        if copied.notes {
             self.on_notes_changed(notes_before);
         }
-        self.after_session_change(threads_changed || overview_changed || notes_changed);
+        if copied.threads {
+            let counts = comment_counts(&self.mirror, self);
+            self.tree
+                .set_comment_counts(self.keys.iter().map(|k| (k.as_str(), counts.get(k).copied().unwrap_or(0))));
+        }
+        if let Some(t) = &self.focused_thread
+            && ops::thread(&self.mirror, t).is_none()
+        {
+            self.focused_thread = None;
+        }
+        self.drop_hidden_reply();
+        if copied.threads || copied.drafts || copied.notes || overview_changed {
+            self.rebuild_annotations();
+        }
         true
     }
 
@@ -90,25 +104,6 @@ impl App {
         self.rebuild_overview_views();
     }
 
-    fn after_session_change(&mut self, annotations_changed: bool) {
-        if annotations_changed {
-            let counts = comment_counts(&self.mirror, self);
-            self.tree
-                .set_comment_counts(self.keys.iter().map(|k| (k.as_str(), counts.get(k).copied().unwrap_or(0))));
-        }
-        self.tree
-            .set_viewed_many(self.keys.iter().map(String::as_str).zip(self.viewed_files.iter().copied()));
-        if let Some(t) = &self.focused_thread
-            && ops::thread(&self.mirror, t).is_none()
-        {
-            self.focused_thread = None;
-        }
-        self.drop_hidden_reply();
-        if annotations_changed {
-            self.rebuild_annotations();
-        }
-    }
-
     /// Runs `f` on the shared session, schedules a save and refreshes the mirror.
     pub fn mutate<R>(&mut self, f: impl FnOnce(&mut Session) -> R) -> R {
         let r = f(&mut self.shared.lock());
@@ -125,7 +120,7 @@ impl App {
         self.viewed_files.get(file).copied().unwrap_or(false)
     }
 
-    /// Rebuilds the per-file viewed marks from the mirror; run whenever the mirror or the diff is replaced.
+    /// Refreshes the file list when the diff or its viewed marks change.
     pub(crate) fn recompute_viewed(&mut self) {
         let marks: HashSet<(&str, &str, &str)> = self
             .mirror

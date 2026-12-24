@@ -30,7 +30,7 @@ at `MAX_IN_FLIGHT`; past it a client gets a 503 and must retry.
 **Pinned by:**
 - `Cargo.toml:30` has `rune = { git`
 - `crates/rain-app/src/lib.rs:1` has `A worker loads Git data`
-- `crates/rain-core/src/session.rs:468` has `The session behind a mutex`
+- `crates/rain-core/src/session.rs:469` has `The session behind a mutex`
 - `rain-server::requests_past_the_in_flight_cap_get_a_503_until_a_slot_frees`
 
 ## 2. Nothing leaves the machine

@@ -222,9 +222,10 @@ pub struct Session {
     pub verify: crate::verify::VerifyList,
 }
 
-/// What [`Session::copy_from`] found different.
+/// Changes that require a refresh of file status or inline annotations after [`Session::copy_from`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Copied {
+    pub viewed: bool,
     pub threads: bool,
     pub drafts: bool,
     pub notes: bool,
@@ -284,7 +285,6 @@ impl Session {
         copy(&mut self.receipts, receipts);
         copy(&mut self.id, id);
         copy_each(&mut self.repos, repos);
-        copy_each(&mut self.viewed, viewed);
         copy(&mut self.self_repo, self_repo);
         copy(&mut self.links, links);
         copy(&mut self.brief, brief);
@@ -302,6 +302,7 @@ impl Session {
         self.brief_version = *brief_version;
         self.notes_version = *notes_version;
         Copied {
+            viewed: copy_each(&mut self.viewed, viewed),
             threads: copy_each(&mut self.threads, threads),
             drafts: copy_each(&mut self.drafts, drafts),
             notes: notes_changed,
@@ -787,16 +788,13 @@ mod tests {
         let mut mirror = Session::default();
         let first = mirror.copy_from(&shared);
         assert_eq!(mirror, shared);
-        assert!(first.threads && !first.drafts && !first.notes);
+        assert!(first.threads && first.viewed && !first.drafts && !first.notes);
 
         let kept = (mirror.threads[1].id.as_ptr(), mirror.viewed[0].file_path.as_ptr());
         shared.viewed.push(viewed("server/b.cs"));
         shared.version += 1;
-        assert_eq!(
-            mirror.copy_from(&shared),
-            Copied::default(),
-            "a viewed mark is no thread, draft or note change"
-        );
+        let marks = mirror.copy_from(&shared);
+        assert!(marks.viewed && !marks.threads && !marks.drafts && !marks.notes);
         assert_eq!(mirror, shared);
         assert_eq!(
             (mirror.threads[1].id.as_ptr(), mirror.viewed[0].file_path.as_ptr()),
@@ -816,8 +814,13 @@ mod tests {
         shared.notes.push(Note::default());
         shared.bump_notes();
         let c = mirror.copy_from(&shared);
-        assert!(c.threads && c.drafts && c.notes);
+        assert!(c.viewed && c.threads && c.drafts && c.notes);
         assert_eq!(mirror, shared);
+
+        shared.drafts[0].text.push('a');
+        shared.version += 1;
+        let edit = mirror.copy_from(&shared);
+        assert!(edit.drafts && !edit.viewed && !edit.threads && !edit.notes);
     }
 
     #[test]
