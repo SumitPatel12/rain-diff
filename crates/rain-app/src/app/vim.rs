@@ -10,7 +10,7 @@ use super::{App, Overlay, ReaderTab};
 /// typed with Shift upper case).
 pub(crate) fn vim_key_of(ev: &KeyEvent) -> Option<VimKey> {
     let m = ev.mods;
-    if m.alt || m.logo {
+    if m.alt || (m.logo && !m.cmd) {
         return None;
     }
     let ctrl = m.ctrl || m.cmd;

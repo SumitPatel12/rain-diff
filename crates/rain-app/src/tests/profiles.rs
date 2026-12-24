@@ -1,6 +1,6 @@
 use rain_core::Command;
 use rain_core::keymap::{Profile, with_active};
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
 use super::vim::at;
 use super::*;
@@ -38,67 +38,99 @@ fn click(rt: &mut Runtime<App>, key: &str) {
 
 #[test]
 fn universal_keys_move_select_and_copy_in_every_profile_and_layout() {
-    for profile in Profile::ALL {
-        for layout in [ViewLayout::Unified, ViewLayout::Split] {
-            let why = format!("{profile:?} {layout:?}");
-            let mut rt = rt_in(profile, layout);
-            let clipboard = rune::clipboard::memory();
-            rt.use_clipboard(&clipboard);
-            press(&mut rt, Key::Down, Mods::default());
-            assert_eq!(at(&rt), (1, 0), "{why}: the first key puts the cursor on the first line");
-            press(&mut rt, Key::Down, Mods::default());
-            if layout == ViewLayout::Unified {
-                let old = rain_diffview::LineRef::new(rain_core::Side::Old, 2);
-                assert_eq!(rt.state.active().cursor().unwrap().1, old, "{why}: the removed line first");
+    for platform in [KeyPlatform::Mac, KeyPlatform::Windows] {
+        for profile in Profile::ALL {
+            for layout in [ViewLayout::Unified, ViewLayout::Split] {
+                let why = format!("{profile:?} {layout:?} {platform:?}");
+                let mut rt = rt_in(profile, layout);
+                rt.set_key_platform(platform);
+                let clipboard = rune::clipboard::memory();
+                rt.use_clipboard(&clipboard);
                 press(&mut rt, Key::Down, Mods::default());
+                assert_eq!(at(&rt), (1, 0), "{why}: the first key puts the cursor on the first line");
+                press(&mut rt, Key::Down, Mods::default());
+                if layout == ViewLayout::Unified {
+                    let old = rain_diffview::LineRef::new(rain_core::Side::Old, 2);
+                    assert_eq!(rt.state.active().cursor().unwrap().1, old, "{why}: the removed line first");
+                    press(&mut rt, Key::Down, Mods::default());
+                }
+                assert_eq!(at(&rt).0, 2, "{why}");
+                assert_eq!(rt.state.active().cursor().unwrap().1.side, rain_core::Side::New, "{why}");
+                let primary = if platform == KeyPlatform::current() {
+                    ctrl()
+                } else if platform == KeyPlatform::Mac {
+                    Mods::LOGO
+                } else {
+                    Mods::CTRL
+                };
+                let (left_edge, right_edge, start, end) = if platform == KeyPlatform::Mac {
+                    (Key::Left, Key::Right, Key::Up, Key::Down)
+                } else {
+                    (Key::Home, Key::End, Key::Home, Key::End)
+                };
+                let line = if platform == KeyPlatform::Mac { primary } else { Mods::NONE };
+                press(&mut rt, right_edge.clone(), line);
+                assert_eq!(at(&rt), (2, 22), "{why}: line end");
+                press(&mut rt, left_edge.clone(), line);
+                if platform != KeyPlatform::Mac {
+                    assert_eq!(at(&rt), (2, 4), "{why}: Home, the first non-blank");
+                    press(&mut rt, Key::Home, Mods::NONE);
+                }
+                assert_eq!(at(&rt), (2, 0), "{why}: line start");
+                if platform == KeyPlatform::Mac {
+                    press(&mut rt, Key::Right, Mods::ALT);
+                    assert_eq!(at(&rt), (2, 7), "{why}: Option+Right lands after 'let'");
+                    press(&mut rt, Key::Right, Mods::ALT.union(Mods::SHIFT));
+                    assert_eq!(at(&rt), (2, 16), "{why}: Option+Shift+Right lands after 'new_name'");
+                    press(&mut rt, Key::Command('c'), primary);
+                    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some(" new_name"), "{why}");
+                    press(&mut rt, Key::Escape, Mods::NONE);
+                    press(&mut rt, Key::Left, Mods::ALT);
+                    assert_eq!(at(&rt), (2, 8), "{why}: Option+Left lands before 'new_name'");
+                } else {
+                    press(&mut rt, Key::Right, primary);
+                    assert_eq!(at(&rt), (2, 4), "{why}: Ctrl+Right lands before 'let'");
+                    press(&mut rt, Key::Right, primary.union(Mods::SHIFT));
+                    assert_eq!(at(&rt), (2, 8), "{why}: Ctrl+Shift+Right lands before 'new_name'");
+                    press(&mut rt, Key::Command('c'), primary);
+                    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("let "), "{why}");
+                    press(&mut rt, Key::Escape, Mods::NONE);
+                }
+                press(&mut rt, Key::Left, Mods::NONE);
+                assert_eq!(at(&rt), (2, 7), "{why}: Left");
+                press(&mut rt, Key::Right, Mods::NONE);
+                press(&mut rt, right_edge, line.union(Mods::SHIFT));
+                press(&mut rt, Key::Command('c'), primary);
+                assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("new_name = 22;"), "{why}");
+                press(&mut rt, Key::Escape, Mods::NONE);
+                assert!(rt.state.active().visual().is_none(), "{why}: Escape clears it");
+                press(&mut rt, Key::Command('c'), primary);
+                assert_eq!(
+                    clipboard.text().as_deref().map(String::as_str),
+                    Some("    let new_name = 22;"),
+                    "{why}"
+                );
+                press(&mut rt, Key::Down, Mods::NONE);
+                assert_eq!(at(&rt), (3, 15), "{why}: Down keeps to the line's end");
+                press(&mut rt, end, primary);
+                assert_eq!(at(&rt), (6, 1), "{why}: file end");
+                press(&mut rt, start, primary);
+                assert_eq!(at(&rt), (1, 0), "{why}: file start");
+                press(&mut rt, Key::PageDown, Mods::default());
+                assert_eq!(at(&rt).0, 6, "{why}: PageDown");
+                press(&mut rt, Key::PageUp, shift());
+                assert_eq!(at(&rt).0, 1, "{why}: Shift+PageUp");
+                press(&mut rt, Key::Escape, Mods::default());
+                press(&mut rt, Key::Command('a'), primary);
+                press(&mut rt, Key::Command('c'), primary);
+                assert_eq!(
+                    clipboard.text().map(|t| t.lines().count()),
+                    Some(6),
+                    "{why}: Ctrl+A then Ctrl+C copies the file's lines"
+                );
+                press(&mut rt, Key::Escape, Mods::default());
+                assert!(rt.state.active().selection().is_none(), "{why}");
             }
-            assert_eq!(at(&rt).0, 2, "{why}");
-            assert_eq!(rt.state.active().cursor().unwrap().1.side, rain_core::Side::New, "{why}");
-            press(&mut rt, Key::End, Mods::default());
-            assert_eq!(at(&rt), (2, 21), "{why}: End");
-            press(&mut rt, Key::Home, Mods::default());
-            assert_eq!(at(&rt), (2, 4), "{why}: Home, the first non-blank");
-            press(&mut rt, Key::Home, Mods::default());
-            assert_eq!(at(&rt), (2, 0), "{why}: Home again, column 0");
-            press(&mut rt, Key::Right, ctrl());
-            assert_eq!(at(&rt), (2, 4), "{why}: Ctrl+Right, a word");
-            press(&mut rt, Key::Right, ctrl());
-            assert_eq!(at(&rt), (2, 8), "{why}");
-            press(&mut rt, Key::Left, Mods::default());
-            assert_eq!(at(&rt), (2, 7), "{why}: Left");
-            press(&mut rt, Key::Right, Mods::default());
-            press(&mut rt, Key::End, shift());
-            assert!(rt.state.active().visual().is_some(), "{why}: Shift+End selects");
-            press(&mut rt, Key::Command('c'), ctrl());
-            assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("new_name = 22;"), "{why}");
-            press(&mut rt, Key::Escape, Mods::default());
-            assert!(rt.state.active().visual().is_none(), "{why}: Escape clears it");
-            press(&mut rt, Key::Command('c'), ctrl());
-            assert_eq!(
-                clipboard.text().as_deref().map(String::as_str),
-                Some("    let new_name = 22;"),
-                "{why}: nothing selected copies the line"
-            );
-            press(&mut rt, Key::Down, Mods::default());
-            assert_eq!(at(&rt), (3, 14), "{why}: Down after End keeps to the line's end");
-            press(&mut rt, Key::End, ctrl());
-            assert_eq!(at(&rt).0, 6, "{why}: Ctrl+End");
-            press(&mut rt, Key::Home, ctrl());
-            assert_eq!(at(&rt), (1, 0), "{why}: Ctrl+Home");
-            press(&mut rt, Key::PageDown, Mods::default());
-            assert_eq!(at(&rt).0, 6, "{why}: PageDown");
-            press(&mut rt, Key::PageUp, shift());
-            assert_eq!(at(&rt).0, 1, "{why}: Shift+PageUp");
-            press(&mut rt, Key::Escape, Mods::default());
-            press(&mut rt, Key::Command('a'), ctrl());
-            press(&mut rt, Key::Command('c'), ctrl());
-            assert_eq!(
-                clipboard.text().map(|t| t.lines().count()),
-                Some(6),
-                "{why}: Ctrl+A then Ctrl+C copies the file's lines"
-            );
-            press(&mut rt, Key::Escape, Mods::default());
-            assert!(rt.state.active().selection().is_none(), "{why}");
         }
     }
 }
@@ -113,9 +145,9 @@ fn shift_selection_comments_with_the_profiles_comment_key() {
         let mut rt = rt_in(profile, ViewLayout::Unified);
         press(&mut rt, Key::Down, Mods::default());
         press(&mut rt, Key::Down, Mods::default());
-        press(&mut rt, Key::Right, ctrl());
-        press(&mut rt, Key::Right, ctrl());
-        press(&mut rt, Key::Right, ctrl_shift());
+        press(&mut rt, Key::Right, Mods::CTRL);
+        press(&mut rt, Key::Right, Mods::CTRL);
+        press(&mut rt, Key::Right, Mods::CTRL.union(Mods::SHIFT));
         press(&mut rt, key, mods);
         let c = rt
             .state
@@ -156,6 +188,10 @@ fn vim_motions_answer_only_in_the_vim_profile() {
     assert!(crate::palette::entries(&rt.state).iter().any(|e| e.kind == "Motion"));
 }
 
+fn shortcut_label(s: &str) -> String {
+    rain_core::keymap::Shortcut::parse(s).map_or_else(String::new, |k| k.label())
+}
+
 #[test]
 fn profile_switching_changes_lookups_and_every_hint() {
     let mut rt = rt_in(Profile::Vim, ViewLayout::Unified);
@@ -172,6 +208,7 @@ fn profile_switching_changes_lookups_and_every_hint() {
         (Profile::JetBrains, "Alt+1", "Ctrl+K", "Ctrl+/", "F7"),
     ];
     for (p, list, finish, comment, hunk) in cases {
+        let [list, finish, comment, hunk] = [list, finish, comment, hunk].map(shortcut_label);
         rt.update(|s, _| s.set_profile(p));
         settle(&mut rt);
         assert_eq!(with_active(|k| k.profile()), p);
@@ -190,7 +227,7 @@ fn profile_switching_changes_lookups_and_every_hint() {
         };
         assert_eq!(help(&rt, "finish-review"), Some(want), "{p:?}");
         let hints = crate::view::hint_pairs(&rt.state);
-        assert!(hints.iter().any(|(k, w)| k == comment && w == "comment"), "{p:?}: {hints:?}");
+        assert!(hints.iter().any(|(k, w)| k == &comment && w == "comment"), "{p:?}: {hints:?}");
         assert!(hints.iter().all(|(k, _)| !k.is_empty()), "{p:?}: {hints:?}");
         rt.update(|s, _| s.toggle_zoom());
         let zoomed = rt.state.status.clone();
@@ -311,7 +348,7 @@ fn the_shortcuts_screen_records_reports_a_conflict_saves_and_cancels() {
         with_active(|k| k.lookup(&rain_core::Chord::parse("Ctrl+K").unwrap())),
         Some(Command::Find)
     );
-    assert_eq!(Command::Comment.hint(), "Ctrl+M");
+    assert_eq!(Command::Comment.hint(), shortcut_label("Ctrl+M"));
     let path = rt.state.settings_path.clone().unwrap();
     let saved = crate::settings::Settings::load(&path);
     let (ov, bad) = saved.keymap.overrides();
@@ -325,12 +362,12 @@ fn the_shortcuts_screen_records_reports_a_conflict_saves_and_cancels() {
     click(&mut rt, "sc-reset-all");
     click(&mut rt, "segment1");
     assert_eq!(rt.state.shortcuts.profile, Profile::VsCode);
-    assert_eq!(rt.state.shortcuts.draft.hint(Command::Palette), "Ctrl+Shift+P");
+    assert_eq!(rt.state.shortcuts.draft.hint(Command::Palette), shortcut_label("Ctrl+Shift+P"));
     assert!(!rt.state.shortcuts.changed(Command::Palette), "against the new profile's keys");
     click(&mut rt, "sc-cancel");
     assert!(!rt.state.shortcuts.open);
     assert_eq!(rt.state.settings.keymap.profile, Profile::Vim, "Cancel keeps the profile");
-    assert_eq!(Command::Comment.hint(), "Ctrl+M", "and the saved keys");
+    assert_eq!(Command::Comment.hint(), shortcut_label("Ctrl+M"), "and the saved keys");
 
     rt.update(|s, _| s.open_shortcuts());
     settle(&mut rt);
@@ -339,7 +376,7 @@ fn the_shortcuts_screen_records_reports_a_conflict_saves_and_cancels() {
     assert_eq!(keys(&rt, Command::Comment), ["c"]);
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!rt.state.shortcuts.open, "Escape cancels");
-    assert_eq!(Command::Comment.hint(), "Ctrl+M");
+    assert_eq!(Command::Comment.hint(), shortcut_label("Ctrl+M"));
 }
 
 #[test]

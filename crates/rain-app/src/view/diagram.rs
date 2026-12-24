@@ -462,21 +462,15 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
             outline(
                 "map-comment",
                 "Comment",
-                Command::Comment.chord().map(|c| c.display()).as_deref(),
+                Command::Comment.chord().map(|c| c.label()).as_deref(),
                 26.0,
                 k,
             )
             .on_activate(move |s: &mut App| s.comment_on_node(&id, ComposerMode::Comment)),
         )
         .child(
-            outline(
-                "map-ask",
-                "Ask Claude",
-                Command::Ask.chord().map(|c| c.display()).as_deref(),
-                26.0,
-                k,
-            )
-            .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposerMode::Question)),
+            outline("map-ask", "Ask Claude", Command::Ask.chord().map(|c| c.label()).as_deref(), 26.0, k)
+                .on_activate(move |s: &mut App| s.comment_on_node(&ask, ComposerMode::Question)),
         )
         .child(hairline_top(surf.hairline));
     pane.child(top).child(foot)

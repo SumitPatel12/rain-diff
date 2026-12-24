@@ -29,7 +29,7 @@ pub(super) fn header_button(s: &App, g: usize, k: &Kit) -> Option<El> {
         .label(label)
         .help(help);
     if let Some(c) = Command::ToggleWholeFile.chord() {
-        b = b.hint(c.display());
+        b = b.hint(c.label());
     }
     let b = b.height(26.0).build(k);
     Some(if disabled {

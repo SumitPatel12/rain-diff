@@ -19,20 +19,24 @@ in development builds only (`--features design-mode`).
 | Cmd+Option+I on macOS, Ctrl+Alt+I elsewhere | Toggle Design Mode (development builds only) |
 | Up / Down | Move the diff cursor by line, keeping its column |
 | Left / Right | Move by character; at a line's end they go on to the next or previous line |
-| Ctrl+Left / Ctrl+Right | Move by word |
-| Home / End | First non-blank character (again: column 0) / last character |
-| Ctrl+Home / Ctrl+End | The file's first / last line |
+| Ctrl+Left / Ctrl+Right (Windows and Linux) | Move to the previous / next word start |
+| Option+Left / Option+Right (macOS) | Move to the previous word start / next word end. Physical Control+Left / Right is also a word-start shortcut in the diff when macOS passes it to Rain |
+| Home / End (Windows and Linux) | First non-blank character (again: column 0) / end of the line |
+| Cmd+Left / Cmd+Right (macOS) | Start / end of the line |
+| Ctrl+Home / Ctrl+End (Windows and Linux), Cmd+Up / Cmd+Down or Home / End (macOS) | Start / end of the file |
 | PageUp / PageDown | Most of a page; the cursor moves with it and keeps its place on screen |
-| Shift + any of the above | Extend the selection (it is Vim's visual selection, so copy, comment and ask take it) |
-| Ctrl+C | Copy the selection; with none, the cursor's line |
-| Ctrl+A | Select the current file's lines |
+| Shift + movement key | Extend the selection through the text between the old and new caret positions |
+| Cmd+C (macOS), Ctrl+C (Windows and Linux) | Copy the selection or the cursor's line |
+| Cmd+A (macOS), Ctrl+A (Windows and Linux) | Select the current file's lines |
 | Escape | Clear the selection, then close the top layer (palette, overlay, composer, find, filter) |
 | Enter | Open the focused file or item (lists, tree, palette, picker) |
 | Mouse | Click puts the cursor; drag selects text; click and Shift+click on line numbers select lines |
 
-The arrow keys go to whatever has focus first: the palette, the picker, the file tree and other
-lists keep using them as before. The diff takes them only when it is the active surface (the
-Changes tab, with no Map or Conversation over it).
+The focused control receives keys first. Plain Up and Down move through picker and palette results.
+The diff takes editor movement when Changes is active and focus is outside a text field.
+A Shift selection can be copied, commented on or used in a question. Escape clears it.
+See the [macOS text shortcuts](https://support.apple.com/en-us/102650) and
+[Windows text editing shortcuts](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows).
 
 In the Vim profile the Ctrl+P picker has two modes. It opens in insert mode: typing goes into the
 query and the arrows move. Escape switches to normal mode, keeping the query: `j` / `k` and the
@@ -120,6 +124,10 @@ in the palette and on its button, and you can give it one.
 | Close / clear (`escape`) | Escape | Escape | Escape |
 | Layout: auto, Go to Overview, Go to Changes, Copy all comments, Toggle theme | palette | palette | palette |
 
+The table uses Windows and Linux modifier names. On macOS, hints use Cmd and Option.
+Back and Forward use Cmd+[ and Cmd+] in every profile. JetBrains uses Cmd+PageUp and
+Cmd+PageDown for Previous and Next File. [JetBrains navigation shortcuts](https://www.jetbrains.com/guide/java/tutorials/reading-code/summary/)
+
 Where the IDE has the action, the key is the IDE's: VS Code's Go to File (Ctrl+P), Show All
 Commands (Ctrl+Shift+P, F1), Find (Ctrl+F), Toggle Line Comment (Ctrl+/), inline chat (Ctrl+I),
 Go to Next / Previous Difference (Alt+F5 / Alt+Shift+F5), Next / Previous Editor
@@ -145,7 +153,7 @@ equivalent:
 |---|---|
 | `h` / `l` | Left / Right |
 | `j` / `k` | Down / Up |
-| `w` / `b` (`e`, `W`, `B`) | Ctrl+Right / Ctrl+Left |
+| `w` / `b` (`e`, `W`, `B`) | Option+Right / Option+Left on macOS, Ctrl+Right / Ctrl+Left elsewhere |
 | `0` / `^` / `$` | Home (twice for column 0) / Home / End |
 | `gg` / `G` | Ctrl+Home / Ctrl+End |
 | `Ctrl+D` / `Ctrl+U` | PageDown / PageUp (a whole page rather than half) |

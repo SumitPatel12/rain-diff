@@ -156,7 +156,7 @@ fn layout_menu(s: &App, look: &Look, layer: &mut Vec<El>) -> El {
         s.settings.layout.label().to_owned()
     };
     let why = s.layout_reason().unwrap_or_else(|| match Command::ToggleSplit.chord() {
-        Some(c) => format!("Diff layout: Auto / Split / Unified · {} toggles split and unified", c.display()),
+        Some(c) => format!("Diff layout: Auto / Split / Unified · {} toggles split and unified", c.label()),
         None => "Diff layout: Auto / Split / Unified".into(),
     });
     let mut menu = Menu::new("layout-menu").placement(Placement::TopEnd).min_width(180.0);
@@ -272,7 +272,7 @@ pub(super) fn status_bar(s: &App, look: &Look, layer: &mut Vec<El>) -> El {
                     .key("status-waiting")
                     .role("button")
                     .label(match Command::NextWaiting.chord() {
-                        Some(c) => format!("{waiting} waiting on you: next ({})", c.display()),
+                        Some(c) => format!("{waiting} waiting on you: next ({})", c.label()),
                         None => format!("{waiting} waiting on you: next"),
                     })
                     .help(crate::keys::tip("Next thread waiting on you", Command::NextWaiting))

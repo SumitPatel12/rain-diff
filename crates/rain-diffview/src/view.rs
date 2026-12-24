@@ -2228,8 +2228,7 @@ struct LineMarks {
 }
 
 /// `code` as drawn (see [`tabbed`]) with its marks as highlights, painted in that order so the
-/// block is on top: the text's colour behind the glyph, the glyph in the ground's. An empty
-/// line's block sits on a space nothing copies.
+/// block is on top. A block at the line end sits on a space excluded from copying.
 fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) -> Drawn<TextHighlight> {
     let n_spans = m.spans.len();
     let mut all: Vec<Range<usize>> = m.spans.into_iter().chain(m.found).collect();
@@ -2239,12 +2238,13 @@ fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) 
     let block_at = m.block.is_some().then_some(all.len());
     all.extend(m.block);
     let (mut shown, spans, mut pads, mut all, has_tabs) = tabbed(code, spans, all, wrap);
-    if code.is_empty()
-        && let Some(b) = block_at.and_then(|i| all.get_mut(i))
+    if let Some(b) = block_at.and_then(|i| all.get_mut(i))
+        && b.is_empty()
     {
+        let end = shown.len();
         shown.push(' ');
-        pads.push(0..1);
-        *b = 0..1;
+        pads.push(end..end + 1);
+        *b = end..end + 1;
     }
     let lit = all
         .into_iter()
@@ -2457,6 +2457,9 @@ mod tests {
         let (shown, _, pads, lit, _) = drawn("", Vec::new(), marks(None, 0..0), false, &p);
         assert_eq!((shown.as_str(), pads), (" ", vec![0..1]), "a space nothing copies");
         assert_eq!(lit.last(), Some(&block(0..1)));
+        let (shown, _, pads, lit, _) = drawn("ab\tc", Vec::new(), marks(None, 4..4), false, &p);
+        assert_eq!((shown.as_str(), pads.last()), ("ab\t c ", Some(&(5..6))));
+        assert_eq!(lit.last(), Some(&block(5..6)));
         let (shown, _, pads, lit, _) = drawn(
             "",
             Vec::new(),

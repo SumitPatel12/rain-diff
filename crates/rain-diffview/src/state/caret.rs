@@ -1,7 +1,4 @@
-//! The cursor keys every profile shares, as an editor has them: arrows by character and line,
-//! Ctrl+arrows by word, Home and End, Ctrl+Home and Ctrl+End, Page Up and Page Down. With Shift
-//! each extends a selection, which is visual mode started for it, so copy, comment and ask take
-//! it as they take Vim's. Ctrl+A selects the file's lines; Ctrl+C copies.
+//! The shared diff caret uses editor word boundaries and half-open Shift selections.
 
 use rain_core::diff::Side;
 use rune::Tx;
@@ -10,16 +7,22 @@ use super::vim::{FileLines, Visual, norm};
 use super::{DiffState, LineRange, LineRef};
 use crate::motion::{self, Lines};
 
+/// Movement of the diff caret between graphemes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Caret {
     Left,
     Right,
     Up,
     Down,
+    /// Previous word start.
     WordLeft,
+    /// Next word start.
     WordRight,
-    /// The first non-blank, then column 0.
+    /// Next word end, as with Option+Right.
+    WordEnd,
     Home,
+    /// Start of the line, before indentation.
+    LineStart,
     End,
     FileStart,
     FileEnd,
@@ -27,8 +30,11 @@ pub enum Caret {
     PageDown,
 }
 
-/// A page is most of the viewport, as a scroll view's Page Down is.
 const PAGE: f32 = 0.9;
+
+pub(super) fn caret_boundary(t: &str, col: usize) -> usize {
+    if col >= t.len() { t.len() } else { norm(t, col) }
+}
 
 impl DiffState {
     /// One cursor key; `extend` (Shift) grows the selection from where the cursor was. A plain
@@ -57,13 +63,25 @@ impl DiffState {
             });
         }
         match key {
-            Caret::Left => self.step_chars(false, 1, tx),
-            Caret::Right => self.step_chars(true, 1, tx),
-            Caret::Up | Caret::Down => {
-                self.cursor_steps(key == Caret::Down, 1, tx);
+            Caret::Left | Caret::Right | Caret::WordLeft | Caret::WordRight | Caret::WordEnd => {
+                self.horizontal(key, tx);
             }
-            Caret::WordLeft => self.word(b'b', false, 1, tx),
-            Caret::WordRight => self.word(b'w', false, 1, tx),
+            Caret::Up | Caret::Down | Caret::PageUp | Caret::PageDown => {
+                if let Some((_, _, t)) = self.cursor_line() {
+                    self.want = match self.want {
+                        super::Want::Here => super::Want::CaretCol(motion::column(t, self.col)),
+                        super::Want::End => super::Want::CaretEnd,
+                        super::Want::Col(c) => super::Want::CaretCol(c),
+                        want => want,
+                    };
+                }
+                match key {
+                    Caret::Up | Caret::Down => {
+                        self.cursor_steps(key == Caret::Down, 1, tx);
+                    }
+                    _ => self.half_page(key == Caret::PageDown, PAGE, tx),
+                }
+            }
             Caret::Home => self.move_in_line(
                 |t, at| {
                     let first = motion::first_non_blank(t);
@@ -71,16 +89,72 @@ impl DiffState {
                 },
                 tx,
             ),
+            Caret::LineStart => self.move_in_line(|_, _| Some(0), tx),
             Caret::End => {
-                self.want = super::Want::End;
+                self.want = super::Want::CaretEnd;
                 if let Some((r, side, _)) = self.cursor_line() {
                     self.land_at_want(r, side, tx);
                 }
             }
-            Caret::FileStart | Caret::FileEnd => self.file_edge(key == Caret::FileEnd, 0, tx),
-            Caret::PageUp | Caret::PageDown => self.half_page(key == Caret::PageDown, PAGE, tx),
+            Caret::FileStart | Caret::FileEnd => {
+                let last = key == Caret::FileEnd;
+                if let Some((r, side)) = self.file_edge_row(last, 0) {
+                    self.want = if last { super::Want::CaretEnd } else { super::Want::Here };
+                    self.land_at_want(r, side, tx);
+                }
+            }
         }
         true
+    }
+
+    fn horizontal(&mut self, key: Caret, tx: &mut Tx) {
+        let Some((r, side, t)) = self.cursor_line() else { return };
+        let mut line = (r, side);
+        let mut at = caret_boundary(t, self.col);
+        let lines = FileLines {
+            st: self,
+            f: self.rows[r as usize].file(),
+            prefer: side,
+        };
+        if matches!(key, Caret::Left | Caret::WordLeft) {
+            if at == 0
+                && let Some(prev) = lines.prev(line)
+            {
+                line = prev;
+                at = lines.text(line).len();
+            } else {
+                at = if key == Caret::Left {
+                    motion::prev_grapheme(t, at)
+                } else {
+                    motion::editor_word_left(t, at)
+                };
+            }
+        } else if key == Caret::WordEnd {
+            loop {
+                let t = lines.text(line);
+                if let Some(end) = motion::editor_word_end(t, at) {
+                    at = end;
+                    break;
+                }
+                let Some(next) = lines.next(line) else {
+                    at = t.len();
+                    break;
+                };
+                line = next;
+                at = 0;
+            }
+        } else if at == t.len()
+            && let Some(next) = lines.next(line)
+        {
+            line = next;
+            at = 0;
+        } else if key == Caret::Right {
+            at = motion::next_grapheme(t, at);
+        } else {
+            at = motion::editor_word_right(t, at);
+        }
+        self.want = super::Want::Here;
+        self.land(line.0, line.1, at, true, tx);
     }
 
     fn start_caret_visual(&mut self) {
@@ -90,8 +164,7 @@ impl DiffState {
         }
     }
 
-    /// Left or Right by `n` characters (arrows, `h`, `l`), onto the line before or after at
-    /// either end; it stops at the file's ends.
+    /// Vim's block cursor steps by grapheme, wrapping past either end of a line.
     pub(super) fn step_chars(&mut self, forward: bool, n: u32, tx: &mut Tx) {
         let Some((r, side, t)) = self.cursor_line() else { return };
         let lines = FileLines {
@@ -183,15 +256,15 @@ mod tests {
         let mut st = added(TEXT);
         assert_eq!(go(&mut st, &[Right, Right], false), (1, 2));
         assert_eq!(go(&mut st, &[Down], false), (2, 2), "Down keeps the column");
-        assert_eq!(go(&mut st, &[End], false), (2, 13));
+        assert_eq!(go(&mut st, &[End], false), (2, 14));
         assert_eq!(go(&mut st, &[Right], false), (3, 0), "Right at the end wraps to the next line");
-        assert_eq!(go(&mut st, &[Left], false), (2, 13), "Left at the start wraps back");
+        assert_eq!(go(&mut st, &[Left], false), (2, 14), "Left at the start wraps back");
         assert_eq!(go(&mut st, &[Home], false), (2, 4), "Home: the first non-blank");
         assert_eq!(go(&mut st, &[Home], false), (2, 0), "then column 0");
         assert_eq!(go(&mut st, &[Home], false), (2, 4));
         assert_eq!(go(&mut st, &[WordRight], false), (2, 8));
         assert_eq!(go(&mut st, &[WordLeft], false), (2, 4));
-        assert_eq!(go(&mut st, &[FileEnd], false), (5, 0));
+        assert_eq!(go(&mut st, &[FileEnd], false), (5, 1));
         assert_eq!(go(&mut st, &[FileStart], false), (1, 0));
         assert_eq!(go(&mut st, &[Up], false), (1, 0), "nothing above the first line");
         assert_eq!(go(&mut st, &[Left], false), (1, 0));
@@ -204,7 +277,7 @@ mod tests {
         use Caret::*;
         let mut st = added(TEXT);
         go(&mut st, &[WordRight], false);
-        go(&mut st, &[Right, Right, Right, Right], true);
+        go(&mut st, &[Right, Right, Right, Right, Right], true);
         assert!(st.visual().is_some_and(|v| !v.line));
         assert_eq!(st.copy_text().as_deref(), Some("alpha"));
         go(&mut st, &[Down], true);
@@ -223,7 +296,22 @@ mod tests {
         assert!(st.visual().is_none());
         st.take_visual_selection();
         let sp = st.span_selection().expect("the composer's span survives a second call");
-        assert_eq!((sp.start_line, sp.end_line, sp.text.as_str()), (2, 2, " x = 1;"));
+        assert_eq!((sp.start_line, sp.end_line, sp.text.as_str()), (2, 2, "x = 1;"));
+    }
+
+    #[test]
+    fn editor_words_and_selection_keep_graphemes_whole() {
+        use Caret::*;
+        let mut st = added("e\u{301}lan, 👩‍💻  éclair\nlast");
+        assert_eq!(go(&mut st, &[WordEnd], true), (1, "e\u{301}lan".len()));
+        assert_eq!(st.copy_text().as_deref(), Some("e\u{301}lan"));
+        assert_eq!(go(&mut st, &[WordEnd, WordEnd], true), (1, "e\u{301}lan, 👩‍💻".len()));
+        assert_eq!(st.copy_text().as_deref(), Some("e\u{301}lan, 👩‍💻"));
+        assert_eq!(go(&mut st, &[WordLeft, WordLeft], true), (1, "e\u{301}lan".len()));
+        assert_eq!(st.copy_text().as_deref(), Some("e\u{301}lan"));
+        st.end_visual();
+        assert_eq!(go(&mut st, &[WordRight, WordRight], false), (1, "e\u{301}lan, 👩‍💻  ".len()));
+        assert_eq!(go(&mut st, &[WordEnd, WordEnd], false), (2, "last".len()));
     }
 
     #[test]
@@ -247,7 +335,7 @@ mod tests {
         st.set_mode(DiffMode::Split);
         st.set_cursor(Some((0, LineRef::new(Side::Old, 1))));
         st.caret(Caret::End, false, &mut Tx::default());
-        assert_eq!((st.cursor().unwrap().1.side, st.cursor_byte()), (Side::Old, Some(16)));
+        assert_eq!((st.cursor().unwrap().1.side, st.cursor_byte()), (Side::Old, Some(17)));
         st.caret(Caret::Right, false, &mut Tx::default());
         assert_eq!(st.cursor().unwrap().1, LineRef::new(Side::Old, 2));
         st.set_cursor(Some((0, LineRef::new(Side::New, 1))));

@@ -357,6 +357,33 @@ pub(crate) fn first_non_blank(s: &str) -> usize {
     snap(s, at)
 }
 
+pub(crate) fn editor_word_left(s: &str, at: usize) -> usize {
+    if at == 0 {
+        return 0;
+    }
+    let prev = prev_grapheme(s, at);
+    let kind = class_at(s, prev, false);
+    if kind != 0 {
+        return run_start(s, prev, kind, false);
+    }
+    let prev = run_start(s, prev, 0, false);
+    if prev == 0 {
+        return 0;
+    }
+    let prev = prev_grapheme(s, prev);
+    run_start(s, prev, class_at(s, prev, false), false)
+}
+
+pub(crate) fn editor_word_right(s: &str, at: usize) -> usize {
+    let end = run_end(s, at, class_at(s, at, false), false);
+    run_end(s, end, 0, false)
+}
+
+pub(crate) fn editor_word_end(s: &str, at: usize) -> Option<usize> {
+    let start = run_end(s, at, 0, false);
+    (start < s.len()).then(|| run_end(s, start, class_at(s, start, false), false))
+}
+
 /// The display column of byte `at`: one per grapheme, tabs to the next stop of four.
 pub(crate) fn column(s: &str, at: usize) -> u32 {
     let b = s.as_bytes();
@@ -377,6 +404,10 @@ pub(crate) fn column(s: &str, at: usize) -> u32 {
 
 /// The grapheme of `s` covering display column `col`; past the end, the last grapheme.
 pub(crate) fn at_column(s: &str, col: u32) -> usize {
+    snap(s, caret_at_column(s, col))
+}
+
+pub(crate) fn caret_at_column(s: &str, col: u32) -> usize {
     let b = s.as_bytes();
     let (mut i, mut c) = (0, 0u32);
     while i < b.len() {
@@ -385,13 +416,9 @@ pub(crate) fn at_column(s: &str, col: u32) -> usize {
             return i;
         }
         c = next;
-        let n = next_grapheme(s, i);
-        if n >= b.len() {
-            return i;
-        }
-        i = n;
+        i = next_grapheme(s, i);
     }
-    0
+    b.len()
 }
 
 #[cfg(test)]

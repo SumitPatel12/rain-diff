@@ -7,7 +7,7 @@ use std::time::Instant;
 use rain_core::command::Command;
 use rain_core::keymap::{self, Chord, ChordKey};
 use rain_diffview::{Caret, VimKey};
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, KeyPlatform, Tx};
 
 use crate::app::vim::vim_key_of;
 use crate::app::{App, Phase};
@@ -38,10 +38,11 @@ impl KeyWait {
     }
 }
 
-/// The chord a key event is, or `None` for keys no chord names (modifiers, the Windows key).
-pub fn chord_of(ev: &KeyEvent) -> Option<Chord> {
+/// The configurable chord, after built-in navigation has read the raw modifiers.
+fn chord_of(ev: &KeyEvent, platform: KeyPlatform) -> Option<Chord> {
     let m = ev.mods;
-    if m.logo {
+    let mac = platform == KeyPlatform::Mac;
+    if (m.logo && !mac) || (mac && m.ctrl && (m.cmd || m.logo)) {
         return None;
     }
     let key = match &ev.key {
@@ -71,11 +72,14 @@ pub fn chord_of(ev: &KeyEvent) -> Option<Chord> {
         Key::Function(n) => ChordKey::F(*n),
         _ => return None,
     };
-    Some(Chord::new(key, m.ctrl || m.cmd, m.shift, m.alt))
+    if mac && m.ctrl && matches!(key, ChordKey::Char('[' | ']')) {
+        return None;
+    }
+    Some(Chord::new(key, m.ctrl || m.cmd || m.logo, m.shift, m.alt))
 }
 
 pub fn command_of(ev: &KeyEvent) -> Option<Command> {
-    let c = chord_of(ev)?;
+    let c = chord_of(ev, KeyPlatform::current())?;
     keymap::with_active(|k| k.lookup(&c))
 }
 
@@ -85,7 +89,7 @@ pub fn tip(text: &str, cmd: Command) -> String {
     let mut out = String::with_capacity(text.len() + 24);
     out.push_str(text);
     out.push_str("  ");
-    c.write_display(&mut out);
+    c.write_label(&mut out);
     out
 }
 
@@ -97,7 +101,7 @@ pub fn hints(parts: &[(Command, &str)]) -> String {
             if !out.is_empty() {
                 out.push_str(" · ");
             }
-            c.write_display(&mut out);
+            c.write_label(&mut out);
             out.push(' ');
             out.push_str(what);
         }
@@ -115,27 +119,35 @@ fn is_escape(c: Option<Chord>) -> bool {
     c == Some(Chord::plain(ChordKey::Escape))
 }
 
-/// The cursor key a chord is in the diff, with whether Shift extends.
-fn caret_of(c: Chord) -> Option<(Caret, bool)> {
-    if c.alt {
+/// Resolve editor motion before the keymap folds the platform's primary modifier into Ctrl.
+fn caret_of(ev: &KeyEvent, platform: KeyPlatform) -> Option<Caret> {
+    let m = ev.mods;
+    let mac = platform == KeyPlatform::Mac;
+    let primary = m.cmd || (mac && m.logo);
+    if (!mac && m.logo) || (mac && primary && m.ctrl) {
         return None;
     }
-    let k = match (c.key, c.ctrl) {
-        (ChordKey::Left, false) => Caret::Left,
-        (ChordKey::Right, false) => Caret::Right,
-        (ChordKey::Left, true) => Caret::WordLeft,
-        (ChordKey::Right, true) => Caret::WordRight,
-        (ChordKey::Up, false) => Caret::Up,
-        (ChordKey::Down, false) => Caret::Down,
-        (ChordKey::Home, false) => Caret::Home,
-        (ChordKey::End, false) => Caret::End,
-        (ChordKey::Home, true) => Caret::FileStart,
-        (ChordKey::End, true) => Caret::FileEnd,
-        (ChordKey::PageUp, false) => Caret::PageUp,
-        (ChordKey::PageDown, false) => Caret::PageDown,
+    Some(match (&ev.key, m.ctrl, primary, m.alt) {
+        (Key::Left, false, false, true) if mac => Caret::WordLeft,
+        (Key::Right, false, false, true) if mac => Caret::WordEnd,
+        (Key::Left, false, true, false) if mac => Caret::LineStart,
+        (Key::Right, false, true, false) if mac => Caret::End,
+        (Key::Up, false, true, false) if mac => Caret::FileStart,
+        (Key::Down, false, true, false) if mac => Caret::FileEnd,
+        (Key::Left, true, _, false) | (Key::Left, false, true, false) => Caret::WordLeft,
+        (Key::Right, true, _, false) | (Key::Right, false, true, false) => Caret::WordRight,
+        (Key::Left, false, false, false) => Caret::Left,
+        (Key::Right, false, false, false) => Caret::Right,
+        (Key::Up, false, false, false) => Caret::Up,
+        (Key::Down, false, false, false) => Caret::Down,
+        (Key::Home, _, _, false) if mac || m.ctrl || primary => Caret::FileStart,
+        (Key::End, _, _, false) if mac || m.ctrl || primary => Caret::FileEnd,
+        (Key::Home, false, false, false) => Caret::Home,
+        (Key::End, false, false, false) => Caret::End,
+        (Key::PageUp, false, false, false) => Caret::PageUp,
+        (Key::PageDown, false, false, false) => Caret::PageDown,
         _ => return None,
-    };
-    Some((k, c.shift))
+    })
 }
 
 impl App {
@@ -146,19 +158,20 @@ impl App {
 
     /// The keys every profile shares on the diff: cursor keys (Shift extends), Ctrl+A, and
     /// Escape out of a Shift selection outside Vim. `None` leaves the key to the rest.
-    fn universal_key(&mut self, chord: Option<Chord>, tx: &mut Tx) -> Option<bool> {
-        let c = chord?;
+    fn universal_key(&mut self, ev: &KeyEvent, chord: Option<Chord>, tx: &mut Tx) -> Option<bool> {
+        let platform = tx.key_platform();
         if !self.vim_live() {
             return None;
         }
-        if let Some((k, extend)) = caret_of(c) {
+        if let Some(k) = caret_of(ev, platform) {
             self.active_mut().vim_cancel();
-            return Some(self.active_mut().caret(k, extend, tx));
+            return Some(self.active_mut().caret(k, ev.mods.shift, tx));
         }
-        if c == Chord::new(ChordKey::Char('a'), true, false, false) {
+        if ev.edit_command_on(platform) == Some('a') {
             if self.active_mut().select_file() {
                 self.composer_ui.sel.copy_only = None;
-                self.status = "Selected the file's lines · Ctrl+C copies".into();
+                let copy = if platform == KeyPlatform::Mac { "Cmd+C" } else { "Ctrl+C" };
+                self.status = format!("Selected the file's lines · {copy} copies");
             }
             return Some(true);
         }
@@ -201,7 +214,7 @@ impl App {
         if self.composer_ui.sel.copy_only.is_some() && self.active().visual().is_some() {
             self.composer_ui.sel.copy_only = None;
         }
-        if let Some(done) = self.universal_key(chord, tx) {
+        if let Some(done) = self.universal_key(ev, chord, tx) {
             return done;
         }
         if self.keymap_profile().vim_motions()
@@ -326,10 +339,12 @@ fn app_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.picker_normal() {
         return s.picker_normal_key(ev, tx);
     }
-    let chord = chord_of(ev);
+    let chord = chord_of(ev, tx.key_platform());
     if s.shortcuts.recording.is_some() {
         if let Some(c) = chord {
             s.record_shortcut(c);
+        } else if caret_of(ev, tx.key_platform()).is_some() {
+            s.shortcuts.note = "That key moves the diff cursor. Pick another shortcut.".into();
         }
         return true;
     }
@@ -339,7 +354,7 @@ fn app_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.playground.open && !s.typing() {
         return s.playground_key(chord, tx);
     }
-    if ev.is_command('c') && !s.typing() {
+    if ev.edit_command_on(tx.key_platform()) == Some('c') && !s.typing() {
         return s.copy_key(ev, tx);
     }
     if s.typing() {

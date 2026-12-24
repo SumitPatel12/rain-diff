@@ -277,8 +277,9 @@ pub(crate) fn story_rt() -> Runtime<App> {
 
 pub(crate) fn ctrl() -> Mods {
     Mods {
-        ctrl: true,
+        ctrl: !cfg!(target_os = "macos"),
         cmd: true,
+        logo: cfg!(target_os = "macos"),
         ..Mods::default()
     }
 }

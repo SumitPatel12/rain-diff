@@ -132,7 +132,7 @@ fn body(s: &App, look: &Look) -> El {
         r: look.r,
         width: rune::memo::layout_size("list-files").map(|size| size[0]),
         scheme: s.seen_scheme.get(),
-        viewed_key: rain_core::Command::ToggleViewed.chord().map(|c| c.display()),
+        viewed_key: rain_core::Command::ToggleViewed.chord().map(|c| c.label()),
     });
     let n = listing.rows.len();
     let rows = col()
@@ -314,7 +314,7 @@ fn accept_button(g: Group, n: usize, k: &Kit) -> El {
             Some(c) => format!(
                 "Mark {n} {} files viewed without reading  {} on a file in the group",
                 g.label().to_lowercase(),
-                c.display()
+                c.label()
             ),
             None => format!("Mark {n} {} files viewed without reading", g.label().to_lowercase()),
         })
@@ -501,7 +501,7 @@ fn accepted_row(s: &App, a: usize, key: String, k: &Kit) -> El {
         .help(match Command::UndoAccept.chord() {
             Some(c) => format!(
                 "Undo this accept: its files go back to {group}, unviewed  {} for the latest",
-                c.display()
+                c.label()
             ),
             None => format!("Undo this accept: its files go back to {group}, unviewed"),
         })

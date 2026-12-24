@@ -382,7 +382,7 @@ fn the_picker_lists_groups_and_waiting_threads() {
 }
 
 #[test]
-fn alt_arrows_walk_the_jump_history() {
+fn history_shortcuts_walk_the_jump_history() {
     let mut rt = runtime(app(story(), true));
     let a = rt.state.current().unwrap();
     let b = rt.state.keys.len() - 1;
@@ -391,19 +391,20 @@ fn alt_arrows_walk_the_jump_history() {
     settle(&mut rt);
     rt.update(|s, tx| s.goto_file(c, tx));
     settle(&mut rt);
-    let alt = Mods {
-        alt: true,
-        ..Mods::default()
+    let (back, forward, mods) = if cfg!(target_os = "macos") {
+        (Key::Command('['), Key::Command(']'), ctrl())
+    } else {
+        (Key::Left, Key::Right, Mods::ALT)
     };
-    press(&mut rt, Key::Left, alt);
+    press(&mut rt, back.clone(), mods);
     assert_eq!(rt.state.current(), Some(b));
-    press(&mut rt, Key::Left, alt);
+    press(&mut rt, back, mods);
     assert_eq!(rt.state.current(), Some(a));
-    press(&mut rt, Key::Right, alt);
+    press(&mut rt, forward.clone(), mods);
     assert_eq!(rt.state.current(), Some(b));
-    press(&mut rt, Key::Right, alt);
+    press(&mut rt, forward.clone(), mods);
     assert_eq!(rt.state.current(), Some(c));
-    press(&mut rt, Key::Right, alt);
+    press(&mut rt, forward, mods);
     assert_eq!(rt.state.status, "No later place");
 }
 

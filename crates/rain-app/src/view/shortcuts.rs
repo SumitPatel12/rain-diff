@@ -18,7 +18,7 @@ fn search_key(s: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
 /// One key of a command as a cap with a remove button.
 fn chip(cmd: Command, i: usize, keys: Shortcut, k: &Kit) -> El {
     let (surf, _) = sr(k);
-    let label = keys.display();
+    let label = keys.label();
     row()
         .key(format!("sc-{}-key-{i}", cmd.id()))
         .role("group")
@@ -45,7 +45,7 @@ fn command_row(s: &App, cmd: Command, k: &Kit) -> El {
     let (surf, _) = sr(k);
     let sh = &s.shortcuts;
     let chords = sh.draft.chords(cmd);
-    let keys: Vec<String> = chords.iter().map(|c| c.display()).collect();
+    let keys: Vec<String> = chords.iter().map(|c| c.label()).collect();
     let said = if keys.is_empty() {
         format!("{}: no keys", cmd.label())
     } else {
@@ -123,7 +123,7 @@ fn conflict_bar(s: &App, k: &Kit) -> Option<El> {
             .child(
                 text(format!(
                     "{} is already {}. Give it to {}?",
-                    c.chord.display(),
+                    rain_core::keymap::Shortcut::from(c.chord).label(),
                     c.holder.label(),
                     c.cmd.label()
                 ))

@@ -91,7 +91,7 @@ fn viewed_toggle(g: usize, on: bool, k: &Kit) -> El {
             crate::keys::tip("Viewed", Command::ToggleViewed),
             Command::ViewedAndNext
                 .chord()
-                .map(|n| format!(" · {} marks viewed and goes to the next file", n.display()))
+                .map(|n| format!(" · {} marks viewed and goes to the next file", n.label()))
                 .unwrap_or_default()
         ))
         .h(26.0)

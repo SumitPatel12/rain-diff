@@ -99,7 +99,7 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
                     .role("button")
                     .label("One at a time")
                     .help(match Command::ToggleReaderMode.chord() {
-                        Some(c) => format!("One file at a time · {} back to the stream", c.display()),
+                        Some(c) => format!("One file at a time · {} back to the stream", c.label()),
                         None => "One file at a time".to_owned(),
                     })
                     .ml(8.0)

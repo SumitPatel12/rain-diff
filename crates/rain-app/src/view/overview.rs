@@ -588,14 +588,14 @@ fn mode_buttons(k: &Kit, id: String) -> El {
             outline(
                 "sec-comment",
                 "Comment",
-                Command::Comment.chord().map(|c| c.display()).as_deref(),
+                Command::Comment.chord().map(|c| c.label()).as_deref(),
                 22.0,
                 k,
             )
             .on_activate(move |s: &mut App| s.comment_on_section(&id, None, ComposerMode::Comment)),
         )
         .child(
-            outline("sec-ask", "Ask", Command::Ask.chord().map(|c| c.display()).as_deref(), 22.0, k)
+            outline("sec-ask", "Ask", Command::Ask.chord().map(|c| c.label()).as_deref(), 22.0, k)
                 .on_activate(move |s: &mut App| s.comment_on_section(&ask, None, ComposerMode::Question)),
         )
 }

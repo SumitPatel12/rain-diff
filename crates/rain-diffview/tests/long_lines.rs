@@ -13,8 +13,8 @@ use std::time::Instant;
 use common::patch::from_texts;
 use rain_core::comments::Anchor;
 use rain_core::diff::{FileDiffBuilder, FileStatus, LineKind, Side};
-use rain_diffview::{Annotation, DiffMode, DiffState, DiffView, LINE_CAP, LineRef, SCROLL_KEY, VimKey};
-use rune::{Cx, El, Env, Runtime, col};
+use rain_diffview::{Annotation, Caret, DiffMode, DiffState, DiffView, LINE_CAP, LineRef, SCROLL_KEY, VimKey};
+use rune::{Cx, El, Env, Runtime, Tx, col};
 use rune_kit::Kit;
 
 struct Counting;
@@ -166,6 +166,31 @@ fn table_of_costs_by_line_length() {
             }
         }
     }
+}
+
+#[test]
+fn editor_word_steps_allocate_nothing_on_a_long_line() {
+    let diff = file("min.js", 2_000_000, false);
+    let mut rt = Runtime::new(App { diff }, view, (1200.0, 800.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|s, tx| {
+        s.diff.scroll_to_line(0, LineRef::new(Side::New, 2), tx);
+    });
+    settle(&mut rt);
+    let diff = &mut rt.state.diff;
+    let mut tx = Tx::default();
+    diff.caret(Caret::LineStart, false, &mut tx);
+    let motion = cost(|| {
+        for _ in 0..1_000 {
+            diff.caret(Caret::WordRight, false, &mut tx);
+            diff.caret(Caret::WordLeft, false, &mut tx);
+            diff.caret(Caret::WordEnd, false, &mut tx);
+            diff.caret(Caret::WordLeft, false, &mut tx);
+        }
+    });
+    println!("4000 word steps: {motion:?}");
+    assert_eq!(diff.cursor_byte(), Some(0));
+    assert_eq!((motion.bytes, motion.allocs), (0, 0));
 }
 
 /// A `.js` file that is one line of `chars` characters with three small edits, as a state:

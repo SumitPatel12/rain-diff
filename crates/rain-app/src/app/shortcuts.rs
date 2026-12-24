@@ -91,7 +91,11 @@ impl ShortcutsState {
                 q.is_empty()
                     || c.label().to_lowercase().contains(&q)
                     || c.id().contains(&q)
-                    || self.draft.chords(*c).iter().any(|k| k.display().to_lowercase().contains(&q))
+                    || self
+                        .draft
+                        .chords(*c)
+                        .iter()
+                        .any(|k| k.label().to_lowercase().contains(&q) || k.display().to_lowercase().contains(&q))
             })
             .collect();
         *self.found.borrow_mut() = Some((q, self.generation, found.clone()));
@@ -222,18 +226,22 @@ impl App {
             return;
         }
         if let Some(what) = chord.universal().filter(|_| chord.universal_command() != Some(cmd)) {
-            sh.note = format!("{} is a universal key ({}); pick another", chord.display(), what.to_lowercase());
+            sh.note = format!(
+                "{} is a universal key ({}); pick another",
+                Shortcut::from(chord).label(),
+                what.to_lowercase()
+            );
             return;
         }
         sh.recording = None;
         match sh.draft.lookup(&chord) {
             Some(holder) if holder != cmd => {
                 sh.conflict = Some(Conflict { cmd, chord, holder });
-                sh.note = format!("{} is already {}", chord.display(), holder.label());
+                sh.note = format!("{} is already {}", Shortcut::from(chord).label(), holder.label());
             }
             _ => {
                 sh.add_key(cmd, chord);
-                sh.note = format!("{}: {}", cmd.label(), chord.display());
+                sh.note = format!("{}: {}", cmd.label(), Shortcut::from(chord).label());
             }
         }
     }
@@ -249,7 +257,12 @@ impl App {
         let keep: Vec<Shortcut> = sh.draft.chords(c.holder).iter().copied().filter(|k| *k != c.chord.into()).collect();
         sh.set_keys(c.holder, &keep);
         sh.add_key(c.cmd, c.chord);
-        sh.note = format!("{} now {}; {} lost it", c.chord.display(), c.cmd.label(), c.holder.label());
+        sh.note = format!(
+            "{} now {}; {} lost it",
+            Shortcut::from(c.chord).label(),
+            c.cmd.label(),
+            c.holder.label()
+        );
     }
 
     pub fn remove_shortcut(&mut self, cmd: Command, keys: Shortcut) {
@@ -257,7 +270,7 @@ impl App {
         let keep: Vec<Shortcut> = sh.draft.chords(cmd).iter().copied().filter(|k| *k != keys).collect();
         sh.set_keys(cmd, &keep);
         sh.rebuild();
-        sh.note = format!("Removed {} from {}", keys.display(), cmd.label());
+        sh.note = format!("Removed {} from {}", keys.label(), cmd.label());
     }
 
     pub fn reset_shortcut(&mut self, cmd: Command) {

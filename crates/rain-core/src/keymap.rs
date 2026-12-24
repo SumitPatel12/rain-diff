@@ -99,8 +99,8 @@ const SHIFTED: [(char, char); 21] = [
     ('/', '?'),
 ];
 
-/// A key with its modifiers. Letters are stored lowercase with Shift; Shift on any other
-/// character is dropped, since the character already says it (`?` is Shift+/).
+/// A shortcut key with its modifiers. `ctrl` names the platform's primary modifier.
+/// Letters are stored lowercase with Shift. Punctuation includes Shift in the character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Chord {
     pub key: ChordKey,
@@ -172,12 +172,21 @@ impl Chord {
         out
     }
 
+    /// Write the shortcut using the modifier names on the current platform.
+    pub fn write_label(&self, out: &mut String) {
+        self.write(out, cfg!(target_os = "macos"));
+    }
+
     pub fn write_display(&self, out: &mut String) {
+        self.write(out, false);
+    }
+
+    fn write(&self, out: &mut String, mac: bool) {
         if self.ctrl {
-            out.push_str("Ctrl+");
+            out.push_str(if mac { "Cmd+" } else { "Ctrl+" });
         }
         if self.alt {
-            out.push_str("Alt+");
+            out.push_str(if mac { "Option+" } else { "Alt+" });
         }
         let letter = matches!(self.key, ChordKey::Char(c) if c.is_alphabetic());
         let base = match self.key {
@@ -208,11 +217,14 @@ impl Chord {
         use ChordKey::*;
         let (c, s, a) = (self.ctrl, self.shift, self.alt);
         if a {
-            return None;
+            return (cfg!(target_os = "macos") && !c && matches!(self.key, Left | Right))
+                .then_some("Move by word (Shift extends the selection)");
         }
         Some(match self.key {
+            Left | Right if c && cfg!(target_os = "macos") => "Move to a line edge (Shift extends the selection)",
             Left | Right if c => "Move by word (Shift extends the selection)",
             Left | Right => "Move by character (Shift extends the selection)",
+            Up | Down if c && cfg!(target_os = "macos") => "First / last line (Shift extends the selection)",
             Up | Down if !c => "Move by line (Shift extends the selection)",
             Home | End if c => "First / last line (Shift extends the selection)",
             Home | End => "Line start / end (Shift extends the selection)",
@@ -276,6 +288,21 @@ impl Shortcut {
         out
     }
 
+    /// The shortcut as shown to the user, with this platform's modifier names.
+    pub fn label(&self) -> String {
+        let mut out = String::new();
+        self.write_label(&mut out);
+        out
+    }
+
+    pub fn write_label(&self, out: &mut String) {
+        self.first.write_label(out);
+        if let Some(then) = self.then {
+            out.push(' ');
+            then.write_label(out);
+        }
+    }
+
     pub fn write_display(&self, out: &mut String) {
         self.first.write_display(out);
         if let Some(then) = self.then {
@@ -285,17 +312,32 @@ impl Shortcut {
     }
 }
 
-/// The universal keys as the shortcuts screen and the docs list them.
-pub const UNIVERSAL: [(&str, &str); 11] = [
+/// The diff's built-in keys with current platform names.
+pub const UNIVERSAL: &[(&str, &str)] = &[
     ("Up / Down", "Move the cursor by line, keeping its column"),
     ("Left / Right", "Move the cursor by character"),
-    ("Ctrl+Left / Ctrl+Right", "Move the cursor by word"),
-    ("Home / End", "First non-blank, then column 0 / line end"),
-    ("Ctrl+Home / Ctrl+End", "The file's first / last line"),
+    #[cfg(target_os = "macos")]
+    ("Option+Left / Option+Right", "Move to the previous word start / next word end"),
+    #[cfg(not(target_os = "macos"))]
+    ("Ctrl+Left / Ctrl+Right", "Move to the previous / next word start"),
+    #[cfg(target_os = "macos")]
+    ("Cmd+Left / Cmd+Right", "Move to the start / end of the line"),
+    #[cfg(not(target_os = "macos"))]
+    ("Home / End", "Move to the start / end of the line"),
+    #[cfg(target_os = "macos")]
+    ("Cmd+Up / Cmd+Down, Home / End", "Move to the start / end of the file"),
+    #[cfg(not(target_os = "macos"))]
+    ("Ctrl+Home / Ctrl+End", "Move to the start / end of the file"),
     ("PageUp / PageDown", "A page up / down, the cursor with it"),
-    ("Shift + any of these", "Extend the selection"),
-    ("Ctrl+C", "Copy the selection, or the cursor's line"),
-    ("Ctrl+A", "Select the current file's lines"),
+    ("Shift + movement key", "Extend the selection"),
+    (
+        if cfg!(target_os = "macos") { "Cmd+C" } else { "Ctrl+C" },
+        "Copy the selection, or the cursor's line",
+    ),
+    (
+        if cfg!(target_os = "macos") { "Cmd+A" } else { "Ctrl+A" },
+        "Select the current file's lines",
+    ),
     ("Escape", "Clear the selection, close the top layer"),
     ("Enter", "Open the focused file or item"),
 ];
@@ -346,6 +388,10 @@ impl Profile {
 
 use Command as C;
 
+const MAC: bool = cfg!(target_os = "macos");
+const BACK: &str = if MAC { "Cmd+[" } else { "Alt+Left" };
+const FORWARD: &str = if MAC { "Cmd+]" } else { "Alt+Right" };
+
 /// Leaves `h l w b e W B 0 ^ $ g G f t ; , v V y` and digits to Vim (`DiffState::vim`).
 static VIM: [(&str, Command); 50] = [
     ("j", C::CursorDown),
@@ -356,8 +402,8 @@ static VIM: [(&str, Command); 50] = [
     ("[", C::PrevFile),
     ("J", C::NextSection),
     ("K", C::PrevSection),
-    ("Alt+Left", C::Back),
-    ("Alt+Right", C::Forward),
+    (BACK, C::Back),
+    (FORWARD, C::Forward),
     ("i", C::NextWaiting),
     ("Space", C::ViewedAndNext),
     ("Shift+Space", C::ToggleViewed),
@@ -400,9 +446,7 @@ static VIM: [(&str, Command); 50] = [
     ("Escape", C::Escape),
 ];
 
-/// VS Code's own keys where it has one (Ctrl+P, Ctrl+Shift+P, Alt+F5, Ctrl+PageDown, ...);
-/// no bare letters, so nothing reads as typing. Fold All / Unfold All are chord sequences
-/// there (Ctrl+K Ctrl+0 / Ctrl+K Ctrl+J), so their files take Fold / Unfold's Ctrl+Shift+[ / ].
+/// The VS Code profile uses Fold / Unfold's Ctrl+Shift+[ / ] for files.
 static VS_CODE: [(&str, Command); 32] = [
     ("Down", C::CursorDown),
     ("Up", C::CursorUp),
@@ -412,8 +456,8 @@ static VS_CODE: [(&str, Command); 32] = [
     ("Ctrl+PageUp", C::PrevFile),
     ("Ctrl+Shift+PageDown", C::NextSection),
     ("Ctrl+Shift+PageUp", C::PrevSection),
-    ("Alt+Left", C::Back),
-    ("Alt+Right", C::Forward),
+    (BACK, C::Back),
+    (FORWARD, C::Forward),
     ("F8", C::NextWaiting),
     ("Ctrl+Enter", C::ViewedAndNext),
     ("Ctrl+Shift+Enter", C::ToggleViewed),
@@ -446,12 +490,12 @@ static JETBRAINS: [(&str, Command); 32] = [
     ("Up", C::CursorUp),
     ("F7", C::NextHunk),
     ("Shift+F7", C::PrevHunk),
-    ("Alt+Right", C::NextFile),
-    ("Alt+Left", C::PrevFile),
+    (if MAC { "Cmd+PageDown" } else { "Alt+Right" }, C::NextFile),
+    (if MAC { "Cmd+PageUp" } else { "Alt+Left" }, C::PrevFile),
     ("Ctrl+Shift+PageDown", C::NextSection),
     ("Ctrl+Shift+PageUp", C::PrevSection),
-    ("Ctrl+Alt+Left", C::Back),
-    ("Ctrl+Alt+Right", C::Forward),
+    (if MAC { BACK } else { "Ctrl+Alt+Left" }, C::Back),
+    (if MAC { FORWARD } else { "Ctrl+Alt+Right" }, C::Forward),
     ("F2", C::NextWaiting),
     ("Ctrl+Enter", C::ViewedAndNext),
     ("Ctrl+Shift+Enter", C::ToggleViewed),
@@ -609,7 +653,7 @@ impl Keymap {
     }
 
     pub fn hint(&self, cmd: Command) -> String {
-        self.chord(cmd).map(|c| c.display()).unwrap_or_default()
+        self.chord(cmd).map(|c| c.label()).unwrap_or_default()
     }
 
     /// Every binding, for tests and the shortcuts screen.
@@ -703,6 +747,9 @@ mod tests {
 
     #[test]
     fn universal_keys_are_the_cursor_copy_and_close_keys() {
+        for spec in ["Alt+Left", "Alt+Shift+Right", "Cmd+Up", "Cmd+Shift+Down"] {
+            assert_eq!(ch(spec).universal().is_some(), MAC, "{spec}");
+        }
         for s in [
             "Up",
             "Down",
@@ -724,15 +771,7 @@ mod tests {
         ] {
             assert!(ch(s).universal().is_some(), "{s}");
         }
-        for s in [
-            "Alt+Left",
-            "Ctrl+PageDown",
-            "Ctrl+Shift+C",
-            "Shift+Escape",
-            "Ctrl+Enter",
-            "j",
-            "Ctrl+Up",
-        ] {
+        for s in ["Ctrl+PageDown", "Ctrl+Shift+C", "Shift+Escape", "Ctrl+Enter", "j"] {
             assert!(ch(s).universal().is_none(), "{s}");
         }
     }
@@ -754,7 +793,7 @@ mod tests {
         assert_eq!(km.lookup(&ch("Ctrl+M")), Some(Command::Comment));
         assert_eq!(km.lookup(&ch("q")), Some(Command::Comment));
         assert_eq!(km.lookup(&ch("c")), None, "the default went with the override");
-        assert_eq!(km.hint(Command::Comment), "Ctrl+M");
+        assert_eq!(km.hint(Command::Comment), Shortcut::from(ch("Ctrl+M")).label());
         assert_eq!(km.lookup(&ch("?")), None);
         assert!(km.chords(Command::Ask).is_empty());
         assert_eq!(km.lookup(&ch("Ctrl+K")), Some(Command::Picker), "taken from the palette");
@@ -887,7 +926,7 @@ mod tests {
         for (cmd, want) in cases {
             for (p, w) in Profile::ALL.into_iter().zip(want) {
                 let km = Keymap::defaults(p);
-                assert_eq!(km.hint(cmd), w, "{p:?} {cmd:?}");
+                assert_eq!(km.hint(cmd), Shortcut::from(ch(w)).label(), "{p:?} {cmd:?}");
                 assert_eq!(km.lookup(&ch(w)), Some(cmd), "{p:?} {w}");
             }
         }

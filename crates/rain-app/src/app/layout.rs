@@ -10,7 +10,7 @@ use super::App;
 
 /// ` (Ctrl+B)`: a command's key in brackets, empty when it has none.
 fn paren(c: Command) -> String {
-    c.chord().map(|k| format!(" ({})", k.display())).unwrap_or_default()
+    c.chord().map(|k| format!(" ({})", k.label())).unwrap_or_default()
 }
 use crate::settings::ViewLayout;
 

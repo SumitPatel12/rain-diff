@@ -8,6 +8,7 @@ use std::ops::Range;
 use rain_core::diff::Side;
 use rune::Tx;
 
+use super::caret::caret_boundary;
 use super::{DiffState, Draw, LineRange, LineRef, SpanSelection};
 use crate::motion::{self, Lines, Pos};
 
@@ -91,7 +92,9 @@ pub(crate) enum Want {
     #[default]
     Here,
     Col(u32),
+    CaretCol(u32),
     End,
+    CaretEnd,
 }
 
 impl Want {
@@ -99,7 +102,9 @@ impl Want {
         match self {
             Want::Here => 0,
             Want::Col(c) => motion::at_column(t, c),
+            Want::CaretCol(c) => motion::caret_at_column(t, c),
             Want::End => motion::snap(t, t.len()),
+            Want::CaretEnd => t.len(),
         }
     }
 }
@@ -195,10 +200,10 @@ impl DiffState {
         self.visual
     }
 
-    /// The cursor's byte in its line, on a grapheme's start.
+    /// The cursor's byte offset at a grapheme boundary, including the line end.
     pub fn cursor_byte(&self) -> Option<usize> {
         let (_, _, t) = self.cursor_line()?;
-        Some(norm(t, self.col))
+        Some(caret_boundary(t, self.col))
     }
 
     pub(super) fn cursor_line(&self) -> Option<(u32, Side, &str)> {
@@ -207,10 +212,10 @@ impl DiffState {
         Some((r, at.side, self.row_text(r, at.side)?))
     }
 
-    /// The cursor's block: its side and the bytes of its line under it (empty on an empty line).
+    /// The cursor's block, with an empty range at the line end.
     pub(crate) fn block(&self) -> Option<(Side, Range<usize>)> {
         let (_, side, t) = self.cursor_line()?;
-        let a = norm(t, self.col);
+        let a = caret_boundary(t, self.col);
         Some((side, a..motion::next_grapheme(t, a)))
     }
 
@@ -391,15 +396,26 @@ impl DiffState {
                 (r, t, self.col)
             }
         };
-        let a = (ra, norm(ta, v.byte), ta);
-        let c = (rc, norm(tc, col), tc);
+        let boundary = |t: &str, byte| {
+            if self.caret_visual {
+                caret_boundary(t, byte)
+            } else {
+                norm(t, byte)
+            }
+        };
+        let a = (ra, boundary(ta, v.byte), ta);
+        let c = (rc, boundary(tc, col), tc);
         let (first, last) = if (a.0, a.1) <= (c.0, c.1) { (a, c) } else { (c, a) };
         Some(VisualSpan {
             line: v.line,
             side: v.at.side,
             rows: (first.0, last.0),
             start: first.1,
-            end: motion::next_grapheme(last.2, last.1),
+            end: if self.caret_visual {
+                last.1
+            } else {
+                motion::next_grapheme(last.2, last.1)
+            },
         })
     }
 
@@ -544,18 +560,23 @@ impl DiffState {
     /// `gg` / `G`: the file's first or last line, or with a count its line `count` on the
     /// cursor's side, at its first non-blank.
     pub(super) fn file_edge(&mut self, last: bool, count: u32, tx: &mut Tx) {
+        if let Some((r, side)) = self.file_edge_row(last, count) {
+            let col = self.row_text(r, side).map_or(0, motion::first_non_blank);
+            self.want = Want::Here;
+            self.land(r, side, col, true, tx);
+        }
+    }
+
+    pub(super) fn file_edge_row(&mut self, last: bool, count: u32) -> Option<(u32, Side)> {
         let prefer = self.cursor.map_or(Side::New, |(_, at)| at.side);
         let f = self.cursor.map_or(self.visible, |(f, _)| f);
-        if f >= self.files.len() {
-            return;
-        }
+        let header = *self.file_rows.get(f)?;
         if count > 0 {
             self.open_line(f, LineRef::new(prefer, count));
         }
         let lines = FileLines { st: self, f, prefer };
-        let header = self.file_rows[f];
         let end = self.file_rows.get(f + 1).copied().unwrap_or(self.rows.len() as u32);
-        let at = (count > 0)
+        (count > 0)
             .then(|| {
                 self.row_of(f, prefer, count)
                     .map(|r| (r, self.side_for(self.rows[r as usize], prefer)))
@@ -567,11 +588,7 @@ impl DiffState {
                 } else {
                     lines.step(header, true)
                 }
-            });
-        let Some((r, side)) = at else { return };
-        let col = self.row_text(r, side).map_or(0, motion::first_non_blank);
-        self.want = Want::Here;
-        self.land(r, side, col, true, tx);
+            })
     }
 
     /// Ctrl+D / Ctrl+U (`part` 0.5), Page Down / Page Up: that part of a viewport down or up,

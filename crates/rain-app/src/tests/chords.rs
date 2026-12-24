@@ -74,7 +74,11 @@ fn a_two_key_shortcut_runs_on_its_second_key_and_reads_as_both_keys() {
             .map(|e| e.hint)
     };
     assert_eq!(hint(Command::FinishReview).as_deref(), Some("q f"), "the palette");
-    assert_eq!(hint(Command::ToggleList).as_deref(), Some("Ctrl+B"), "the first key is the hint");
+    assert_eq!(
+        hint(Command::ToggleList).as_deref(),
+        Some(if cfg!(target_os = "macos") { "Cmd+B" } else { "Ctrl+B" }),
+        "the first key is the hint"
+    );
 }
 
 /// Line builds, commits and the next wake after the same keys.

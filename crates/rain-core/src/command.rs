@@ -213,7 +213,7 @@ impl Command {
 
     /// Its first chord as hints show it; empty when it has none.
     pub fn hint(&self) -> String {
-        self.chord().map(|c| c.display()).unwrap_or_default()
+        self.chord().map(|c| c.label()).unwrap_or_default()
     }
 
     /// The stable name settings and overrides use: `next-hunk`, `palette`.
@@ -379,8 +379,13 @@ mod tests {
         assert_eq!(lookup("Escape", false, true), Some(Command::Zoom));
         assert_eq!(lookup("Escape", false, false), Some(Command::Escape));
         assert_eq!(lookup("F1", false, false), Some(Command::KeySheet));
-        assert_eq!(lookup_chord("Left", false, false, true), Some(Command::Back));
-        assert_eq!(lookup_chord("Right", false, false, true), Some(Command::Forward));
+        if cfg!(target_os = "macos") {
+            assert_eq!(lookup("[", true, false), Some(Command::Back));
+            assert_eq!(lookup("]", true, false), Some(Command::Forward));
+        } else {
+            assert_eq!(lookup_chord("Left", false, false, true), Some(Command::Back));
+            assert_eq!(lookup_chord("Right", false, false, true), Some(Command::Forward));
+        }
         assert_eq!(lookup("Left", false, false), None);
         assert_eq!(lookup("j", false, false), Some(Command::CursorDown));
         assert_eq!(lookup("k", true, false), Some(Command::Palette));
@@ -426,7 +431,7 @@ mod tests {
         assert_eq!(Command::FilterFiles.chord().unwrap().display(), "Ctrl+L");
         assert_eq!(Command::ClearFilter.chord().unwrap().display(), "Ctrl+Shift+L");
         assert_eq!(Command::Zoom.chord().unwrap().display(), "Shift+Escape");
-        assert_eq!(Command::Back.chord().unwrap().display(), "Alt+Left");
+        assert_eq!(Command::Back.hint(), if cfg!(target_os = "macos") { "Cmd+[" } else { "Alt+Left" });
         assert_eq!(Command::OpenInEditor.chord().unwrap().display(), "Ctrl+O");
         assert_eq!(Command::KeySheet.chord().unwrap().display(), "F1");
     }

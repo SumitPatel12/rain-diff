@@ -53,7 +53,7 @@ pub(super) fn presence_dot(s: &App, k: &Kit) -> El {
             .role("button")
             .label(full.clone())
             .description(match Command::Conversation.chord() {
-                Some(c) => format!("{full} · Conversation ({})", c.display()),
+                Some(c) => format!("{full} · Conversation ({})", c.label()),
                 None => format!("{full} · Conversation"),
             })
             .px(8.0)
