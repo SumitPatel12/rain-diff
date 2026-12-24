@@ -442,24 +442,21 @@ fn annotation_grip(k: &Kit, width: f32, room: f32) -> El {
         )
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             let next = (d.data + d.dx).clamp(min, room);
+            let preview = ((next - d.data).abs() >= 1.0).then_some(next);
             match d.phase {
                 Phase::Down => {
                     d.data = width;
                     tx.live_only();
                 }
+                Phase::Move if preview == s.annotation_width_preview => tx.live_only(),
                 Phase::Move => {
-                    let preview = ((next - d.data).abs() >= 1.0).then_some(next);
-                    if preview == s.annotation_width_preview {
-                        tx.live_only();
-                    } else {
-                        s.annotation_width_preview = preview;
-                        tx.instant();
-                    }
+                    s.annotation_width_preview = preview;
+                    tx.instant();
                 }
                 Phase::Up => {
                     s.annotation_width_preview = None;
-                    if !d.cancelled() && (next - d.data).abs() >= 1.0 {
-                        save_annotation_width(s, Some(next));
+                    if !d.cancelled() && preview.is_some() {
+                        save_annotation_width(s, preview);
                     }
                     tx.instant();
                 }

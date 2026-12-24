@@ -115,10 +115,10 @@ impl App {
         }
     }
 
-    pub(crate) fn go_reader_tab(&mut self, tab: ReaderTab) {
+    pub(crate) fn goto_reader_tab(&mut self, tab: ReaderTab) {
         if self.reader_tab() != tab || self.layout.is_open(super::Overlay::Map) {
             let from = self.history_location();
-            self.remember_jump(from);
+            self.remember_jump(from, None);
             self.set_reader_tab(tab);
         }
     }
@@ -139,7 +139,7 @@ impl App {
             ReaderTab::Overview => ReaderTab::Changes,
             ReaderTab::Changes => ReaderTab::Overview,
         };
-        self.go_reader_tab(next);
+        self.goto_reader_tab(next);
         self.status = match next {
             ReaderTab::Overview => crate::keys::with_hints("Overview", &[(Command::Brief, "back to the changes")]),
             ReaderTab::Changes => crate::keys::with_hints("Changes", &[(Command::Brief, "back to the overview")]),
@@ -148,7 +148,7 @@ impl App {
 
     /// The Overview tab, from the list, the picker or a story note.
     pub fn show_overview(&mut self) {
-        self.go_reader_tab(ReaderTab::Overview);
+        self.goto_reader_tab(ReaderTab::Overview);
     }
 
     /// The selected section when the Overview toolbar is visible.

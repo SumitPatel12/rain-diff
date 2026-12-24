@@ -13,10 +13,10 @@ use crate::load::LARGE_FILE_LINES;
 impl App {
     /// Opens full-list file `g` at its header, leaving a filter that hides it.
     pub fn goto_file(&mut self, g: usize, tx: &mut Tx) {
-        let here = self.active().reading_position();
-        if !self.on_changes() || !here.is_some_and(|(l, place)| self.global(l) == g && place.at_file_start()) {
-            let from = self.history_location();
-            self.remember_scrolled_jump(from, tx);
+        let from = self.history_location();
+        let here = from.as_ref().and_then(|visit| visit.position_in(&self.keys[g]));
+        if !here.is_some_and(|place| place.at_file_start()) {
+            self.remember_jump(from, Some(tx));
         }
         self.show_file(g, tx);
     }
@@ -46,19 +46,12 @@ impl App {
 
     /// Opens a side and line in full-list file `g`, recording the move from the current location.
     pub fn goto_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) {
-        let here = self
-            .on_changes()
-            .then(|| self.active().reading_position())
-            .flatten()
-            .and_then(|(l, place)| (self.global(l) == g).then_some(place));
-        if here.is_some_and(|place| place.line() == Some(at)) {
-            self.show_line(g, at, tx);
-            return;
-        }
         let from = self.history_location();
+        let here = from.as_ref().and_then(|visit| visit.position_in(&self.keys[g]));
         let found = self.show_line(g, at, tx);
-        if found || !here.is_some_and(|place| place.at_file_start()) {
-            self.remember_scrolled_jump(from, tx);
+        let same = here.is_some_and(|place| if found { place.line() == Some(at) } else { place.at_file_start() });
+        if !same {
+            self.remember_jump(from, Some(tx));
         }
     }
 
@@ -160,7 +153,7 @@ impl App {
             || self.focused_thread.as_deref() != Some(t.id.as_str())
         {
             let from = self.history_location();
-            self.remember_scrolled_jump(from, tx);
+            self.remember_jump(from, Some(tx));
         }
         if !visible {
             self.set_overview_depth(OverviewDepth::Detailed);

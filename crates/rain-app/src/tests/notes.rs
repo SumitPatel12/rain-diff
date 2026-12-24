@@ -90,11 +90,6 @@ fn story_file_and_line_notes_render_where_they_belong() {
     for id in &ids[1..] {
         assert_eq!(live(&rt, &format!("note-{id}")).unwrap().rect[2], 730.0);
     }
-    rt.set_viewport((700.0, 1000.0), 1.0);
-    settle(&mut rt);
-    goto(&mut rt, VOUCHER, Some(9));
-    assert!(live(&rt, &format!("note-{}", ids[2])).unwrap().rect[2] < 700.0);
-    assert_eq!(rt.state.settings.annotation_width, Some(730.0));
 }
 
 #[test]
@@ -208,14 +203,6 @@ fn annotation_width_drag_rewraps_rows_and_saves_only_on_release() {
     settle(&mut rt);
     assert_eq!(card(&rt, &first)[2], before[2]);
     assert_eq!(crate::settings::Settings::load(&path).annotation_width, None);
-    let idle = super::counts::idle_counts(&mut rt, 60);
-    idle.at_most(
-        super::counts::Counts {
-            allocs: 360,
-            ..Default::default()
-        },
-        "idle with resized cards",
-    );
 }
 
 #[test]

@@ -1,5 +1,4 @@
-//! The reader island's toolbar: the `Overview | Changes N` switch, then Find, Tour, Map and the
-//! Conversation with its waiting count.
+//! Reader toolbar with history controls, view tabs and review actions.
 
 use rain_core::command::Command;
 use rune::{Cursor, El, Tx, row, text};
@@ -47,7 +46,7 @@ fn switch(s: &App, look: &Look) -> El {
             .items_center()
             .radius(radius::SMALL)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut App| s.go_reader_tab(tab))
+            .on_press(move |s: &mut App| s.goto_reader_tab(tab))
             .child(
                 text(name)
                     .font(TYPE.small)
@@ -78,22 +77,19 @@ fn run(c: Command) -> impl Fn(&mut App, &mut Tx) + 'static {
     }
 }
 
-fn history_button(s: &App, cmd: Command, look: &Look) -> El {
-    let back = cmd == Command::Back;
-    let enabled = s.can_jump_history(back);
+fn history_button(cmd: Command, enabled: bool, look: &Look) -> El {
     let k = &look.kit;
-    let (key, name, icon) = if back {
-        ("tool-back", "Back", &icons::CHEV_L)
+    let (key, icon) = if cmd == Command::Back {
+        ("tool-back", &icons::CHEV_L)
     } else {
-        ("tool-forward", "Forward", &icons::CHEV_R)
+        ("tool-forward", &icons::CHEV_R)
     };
     let mut button = row()
         .key(key)
         .role("button")
-        .label(name)
-        .help(crate::keys::tip(name, cmd))
-        .w(24.0)
-        .h(24.0)
+        .label(cmd.label())
+        .help(crate::keys::tip(cmd.label(), cmd))
+        .size(24.0, 24.0)
         .center()
         .radius(radius::BUTTON)
         .child(icons::draw(icon, 16.0, if enabled { k.c.text_base } else { k.c.icon_faint }));
@@ -105,8 +101,27 @@ fn history_button(s: &App, cmd: Command, look: &Look) -> El {
     button.disabled(!enabled)
 }
 
-/// The toolbar across the top of the reader island, a hairline under it.
+/// Reuse the reader controls while the caret moves and their actions stay the same.
 pub(super) fn strip(s: &App, look: &Look) -> El {
+    let history = (s.can_jump_history(true), s.can_jump_history(false));
+    let waiting = s.waiting_count();
+    let has_map = s.has_map();
+    let version = (
+        s.seen_scheme.get(),
+        s.keymap_gen,
+        s.reader_tab() == ReaderTab::Changes,
+        s.active().files().len(),
+        s.single_mode(),
+        &s.layout.overlays,
+        s.find.open,
+        has_map,
+        waiting,
+        history,
+    );
+    rune::memo("reader-tool", version, || build_strip(s, look, waiting, has_map, history))
+}
+
+fn build_strip(s: &App, look: &Look, waiting: usize, has_map: bool, (back, forward): (bool, bool)) -> El {
     let k = &look.kit;
     let mut r = row()
         .key("reader-tool")
@@ -120,8 +135,8 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
         .items_center()
         .child(
             row()
-                .child(history_button(s, Command::Back, look))
-                .child(history_button(s, Command::Forward, look)),
+                .child(history_button(Command::Back, back, look))
+                .child(history_button(Command::Forward, forward, look)),
         )
         .child(switch(s, look))
         .children(s.single_mode().then(|| {
@@ -163,7 +178,7 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
                 .build(k)
                 .on_activate_tx(run(Command::Tour)),
         );
-    if s.has_map() {
+    if has_map {
         r = r.child(
             Ghost::new("tool-map")
                 .icon(&icons::MAP)
@@ -174,7 +189,6 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
                 .on_activate_tx(run(Command::Map)),
         );
     }
-    let waiting = s.waiting_count();
     let mut conv = Ghost::new("tool-conversation")
         .icon(&icons::CHAT)
         .label("Conversation")

@@ -106,7 +106,7 @@ const ZERO: Counts = Counts {
 const CURSOR_DOWN: Counts = Counts {
     commits: 1,
     line_rows: 2,
-    allocs: 2_925,
+    allocs: 2_873,
     ..ZERO
 };
 const IDLE_FRAMES: usize = 60;
@@ -117,13 +117,13 @@ const SPACE: Counts = Counts {
     fold_rows: 0,
     layouts: 1,
     rekeys: 1,
-    allocs: 12_355,
+    allocs: 12_242,
     ..ZERO
 };
 const FIND_LETTER: Counts = Counts {
     commits: 1,
     line_rows: 14,
-    allocs: 4_783,
+    allocs: 4_725,
     ..ZERO
 };
 const FIND_ENTER: Counts = Counts {
@@ -136,24 +136,24 @@ const FIND_ENTER: Counts = Counts {
 const HELD_PRESSES: usize = 10;
 const PICKER_LETTER: Counts = Counts {
     commits: 1,
-    allocs: 4_566,
+    allocs: 4_506,
     matches: 1,
     ..ZERO
 };
 const PICKER_ARROW: Counts = Counts {
     commits: 1,
-    allocs: 5_975,
+    allocs: 5_916,
     ..ZERO
 };
 const PALETTE_LETTER: Counts = Counts {
     commits: 1,
-    allocs: 4_147,
+    allocs: 3_976,
     matches: 1,
     ..ZERO
 };
 const PALETTE_ARROW: Counts = Counts {
     commits: 1,
-    allocs: 3_346,
+    allocs: 3_286,
     ..ZERO
 };
 const WHEEL_FRAMES: usize = 60;

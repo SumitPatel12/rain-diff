@@ -982,7 +982,7 @@ impl App {
                 let changes = self.on_changes();
                 let from = changes.then(|| self.history_location()).flatten();
                 if self.active_mut().next_hunk(cmd == Command::NextHunk, tx) && changes {
-                    self.remember_scrolled_jump(from, tx);
+                    self.remember_jump(from, Some(tx));
                 }
             }
             Command::NextFile | Command::PrevFile => self.step_item(cmd == Command::NextFile, tx),
@@ -1036,8 +1036,8 @@ impl App {
             Command::Map => self.toggle_map(),
             Command::NextMapView | Command::PrevMapView => self.step_map_view(cmd == Command::NextMapView),
             Command::Brief => self.toggle_reader_tab(),
-            Command::GoOverview => self.go_reader_tab(ReaderTab::Overview),
-            Command::GoChanges => self.go_reader_tab(ReaderTab::Changes),
+            Command::GoOverview => self.goto_reader_tab(ReaderTab::Overview),
+            Command::GoChanges => self.goto_reader_tab(ReaderTab::Changes),
             Command::Tour => self.start_tour(tx),
             Command::ToggleVerify => self.toggle_verify_card(),
             Command::FinishReview => self.finish_review(tx),

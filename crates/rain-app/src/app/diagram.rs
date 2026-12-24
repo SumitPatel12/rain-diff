@@ -127,7 +127,7 @@ impl App {
     /// Opens a preview's own tab without losing the Overview scroll position.
     pub fn expand_overview_diagram(&mut self, tab: MapTab) {
         let from = self.history_location();
-        self.remember_jump(from);
+        self.remember_jump(from, None);
         self.brief.map_return_scroll = self.brief.peek.scroll();
         self.close_peek();
         self.close_map_pane();
@@ -185,10 +185,10 @@ impl App {
         self.diagram.hover = None;
     }
 
-    pub(crate) fn go_map_tab(&mut self, tab: MapTab) {
+    pub(crate) fn goto_map_tab(&mut self, tab: MapTab) {
         if self.map_tab() != tab {
             let from = self.history_location();
-            self.remember_jump(from);
+            self.remember_jump(from, None);
             self.pick_map_tab(tab);
         }
     }
@@ -248,7 +248,7 @@ impl App {
             return;
         }
         let from = self.history_location();
-        self.remember_jump(from);
+        self.remember_jump(from, None);
         if self.toggle_overlay(Overlay::Map) {
             self.diagram.zoom = Zoom::Fit;
             self.status = crate::keys::with_hints(
@@ -299,7 +299,7 @@ impl App {
         let at = tabs.iter().position(|&t| t == self.map_tab()).unwrap_or(0);
         let n = tabs.len();
         let next = if forward { (at + 1) % n } else { (at + n - 1) % n };
-        self.go_map_tab(tabs[next]);
+        self.goto_map_tab(tabs[next]);
     }
 
     /// The side pane's ✕ and Escape: the selection goes and stays gone until a node is pressed.

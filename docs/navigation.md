@@ -1,7 +1,25 @@
 # Review navigation
 
-Use the Back and Forward arrows to the left of the reader tabs to retrace your review. The buttons show their current shortcuts on hover. Forward and Back mouse buttons work in the review window too.
+Use the arrows to the left of the reader tabs or the Back and Forward buttons on your mouse.
+Hover over either arrow to see its current shortcut.
 
-History follows explicit jumps such as picking a file, moving to another hunk or find result, opening a discussion, following a source link, and switching the reader between Overview, Changes, and Map. It can take you back to a different line in the same file. Where available, Rain restores the side and caret column along with the reading position. Returning to the Map also restores its selected view, zoom, and canvas position.
+| Profile | Back | Forward |
+|---|---|---|
+| macOS, all profiles | `Cmd+[` | `Cmd+]` |
+| Windows and Linux, Vim or VS Code | `Alt+Left` | `Alt+Right` |
+| Windows and Linux, JetBrains | `Ctrl+Alt+Left` | `Ctrl+Alt+Right` |
 
-Scrolling, stepping the caret, and hovering over a citation leave the history alone. If you go back and then jump to a new destination, the old forward path is dropped. A file that disappears on reload is skipped. If a filter hides a file you return to, Rain clears the filter to show it, just as it does for a direct jump.
+Rain follows the [ReSharper model for navigation commands](https://www.jetbrains.com/help/resharper/Navigation_and_Search__Navigating_to_Recent_Locations.html).
+You can change the defaults in [Keyboard shortcuts](keys.md#overrides).
+
+Follow a source link from Overview to a changed line, then jump to a find result in the same
+file. Back once takes you to the linked line. Back again returns to your place in Overview.
+Forward retraces those steps.
+
+Picking a file, jumping to a hunk, opening a discussion and switching reader tabs also add
+stops. In Changes, Rain restores the reading position, side and caret column when available.
+In Map, it restores the selected view, zoom and canvas position.
+
+Scrolling, moving the caret and hovering over a citation leave history alone. Jumping somewhere
+new after going back clears the forward path. Rain skips files that disappear on reload and
+clears a filter if it hides a file you return to.

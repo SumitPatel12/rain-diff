@@ -587,7 +587,7 @@ impl App {
             let changes = self.on_changes();
             let from = changes.then(|| self.history_location()).flatten();
             if self.active_mut().next_file(forward, tx) && changes {
-                self.remember_scrolled_jump(from, tx);
+                self.remember_jump(from, Some(tx));
             }
             if let Some(k) = self.current_key() {
                 self.tree.reveal(&k, tx);
@@ -618,7 +618,7 @@ impl App {
             p => {
                 if !self.on_changes() || self.board.pick != p {
                     let from = self.history_location();
-                    self.remember_scrolled_jump(from, tx);
+                    self.remember_jump(from, Some(tx));
                     self.set_reader_tab(ReaderTab::Changes);
                     self.show_pick(p);
                 }

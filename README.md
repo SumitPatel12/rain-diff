@@ -76,11 +76,6 @@ the adapter and backend.
 `Ctrl+K`). Sessions live in `%LOCALAPPDATA%\Rain\sessions\`. On macOS the folder is
 `~/Library/Application Support/Rain`.
 
-Drag the grip at an inline card's right edge to resize comments, their editors and Intent
-notes in Changes. Focus the grip and press Left or Right to resize from the keyboard.
-Double-click the grip or press Enter while it is focused to restore the default.
-Rain remembers the width and fits the cards to the available space when the reader narrows.
-
 ```json
 {
   "theme": "system",
@@ -110,9 +105,18 @@ Use the file list on the left to filter the review. In the reader, switch betwee
 preview and click to jump. In Map, select a node to see links to its files. Rain leaves references it
 cannot match to the diff as plain text.
 
-In Changes, select code and press `c` to comment or `?` to ask a question. The editor opens below the
-selection, on the selected side in split view. Press Ctrl+Enter to send or Esc to keep a draft.
-You can also discuss Overview sections, Map nodes and notes.
+Use [Back and Forward](docs/navigation.md) beside the reader tabs to retrace a jump in the same
+file, return to a source link in Overview, or revisit a Map view.
+
+In Changes, select code and press `c` to comment or `?` to ask a question. The editor opens below
+the selection, on the selected side in split view. Press Cmd+Enter on macOS or Ctrl+Enter on
+Windows and Linux to send. Esc keeps a draft. You can also discuss Overview sections, Map nodes
+and notes.
+
+Drag the grip at an inline card's right edge to resize comments, their editors and Intent notes
+together. Esc cancels a drag. You can also focus the grip with Tab and resize with Left or Right.
+Double-click the grip or press Enter while it has focus to restore the default. Rain remembers
+your preferred width even when the pane is too narrow to show it.
 
 These are the default Vim shortcuts. See [Keys](docs/keys.md) for other profiles and keyboard navigation.
 
@@ -122,7 +126,9 @@ These are the default Vim shortcuts. See [Keys](docs/keys.md) for other profiles
 | `h`/`l`, `w`/`b`/`e`, `W`/`B`, `0`/`^`/`$` | Vim motions on the block cursor: character, word, WORD, line start / first non-blank / end |
 | `gg`/`G`, `f`/`t` + char, `;`/`,`, `Ctrl+D`/`Ctrl+U` | first/last line of the file (`5G`: line 5), find in the line and repeat, half a page; counts work (`3w`, `5j`) |
 | `v` / `V`, then `y` / `c` / `?` / `Esc` | visual (characters / lines): yank, comment, ask, leave; `yy` yanks the line |
-| `J`/`K`, `Alt+←`/`Alt+→` | next/previous list section; jump history |
+| `J` / `K` | next / previous list section |
+| `Cmd+[` / `Cmd+]` on macOS, `Alt+←` / `Alt+→` elsewhere | Back / Forward |
+| `Option+←` / `Option+→` on macOS, `Ctrl+←` / `Ctrl+→` elsewhere | move by word, with Shift to select |
 | `Space` / `Shift+Space` / `Shift+A` / `u` | viewed + next / toggle viewed / accept the file's group / undo the last accept |
 | `i` | next thread waiting on you |
 | `c`, `?`, `r`, `a x d` | comment, question, reply, Agree / Dismiss (reason) / Defer |

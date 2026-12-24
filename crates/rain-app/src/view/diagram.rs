@@ -165,7 +165,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
 fn overview_return(s: &App, k: &Kit) -> Option<El> {
     s.brief.map_return_scroll.map(|_| {
         outline("map-overview-return", "Back to Overview", None, 24.0, k).on_activate(|s: &mut App| {
-            s.go_reader_tab(crate::app::ReaderTab::Overview);
+            s.goto_reader_tab(crate::app::ReaderTab::Overview);
         })
     })
 }
@@ -191,7 +191,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     let view_keys = format!("{} {} switch views", Command::NextMapView.hint(), Command::PrevMapView.hint());
     let tabs = segments("map-tabs", &labels, at, Some(&view_keys), k, move |i| {
         let t = tabs_of[i];
-        Box::new(move |s: &mut App| s.go_map_tab(t))
+        Box::new(move |s: &mut App| s.goto_map_tab(t))
     });
     let mut header = row()
         .key("diagram-header")

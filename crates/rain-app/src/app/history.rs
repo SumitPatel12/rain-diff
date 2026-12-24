@@ -1,3 +1,5 @@
+//! Back and Forward record explicit jumps. Ordinary caret movement and scrolling change only the current view.
+
 use std::collections::VecDeque;
 
 use rain_core::overview::RenderTarget;
@@ -61,6 +63,13 @@ impl History {
 }
 
 impl Location {
+    pub(super) fn position_in(&self, file: &str) -> Option<ReadingPosition> {
+        match self {
+            Self::Changes { key, place, .. } if key == file => Some(*place),
+            _ => None,
+        }
+    }
+
     fn reachable(&self, app: &App) -> bool {
         match self {
             Self::Changes { key, .. } => app.index_of(key).is_some(),
@@ -133,22 +142,18 @@ impl App {
         self.single_mode().then_some(Location::Card(self.board.pick))
     }
 
-    pub(super) fn remember_jump(&mut self, from: Option<Location>) {
+    pub(super) fn remember_jump(&mut self, from: Option<Location>, tx: Option<&mut Tx>) {
         let history = &mut self.board.history;
         if history.restoring {
             return;
         }
         history.forward.clear();
         if let Some(from) = from {
+            let was_diff = matches!(from, Location::Changes { .. });
             history.push(true, from);
-        }
-    }
-
-    pub(super) fn remember_scrolled_jump(&mut self, from: Option<Location>, tx: &mut Tx) {
-        let was_diff = matches!(from, Some(Location::Changes { .. }));
-        self.remember_jump(from);
-        if was_diff && !self.board.history.restoring {
-            self.measure_history_anchor(true, tx);
+            if was_diff && let Some(tx) = tx {
+                self.measure_history_anchor(true, tx);
+            }
         }
     }
 
@@ -165,7 +170,7 @@ impl App {
         });
     }
 
-    /// The most recent different file in the history, for the picker's previous file row.
+    /// The most recent different file still available in the picker.
     pub(crate) fn previous_file(&self) -> Option<usize> {
         let current = self.current();
         self.board.history.back.iter().rev().find_map(|place| {
