@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
+use rain_core::overview::RenderTarget;
 use rain_diagram::Zoom;
 use rain_diffview::{ReadingPosition, SCROLL_KEY};
 use rune::Tx;
 
-use super::{App, MapTab, Overlay, OverviewDepth, ReaderTab, board::Pick};
+use super::{App, MAP_SCROLL, MapTab, Overlay, OverviewDepth, ReaderTab, board::Pick};
 
 const LIMIT: usize = 50;
 
@@ -31,6 +32,8 @@ pub(super) enum Location {
     },
     Map {
         tab: MapTab,
+        target: Option<RenderTarget>,
+        scroll: [f32; 2],
         reader: ReaderTab,
         zoom: Zoom,
         node: Option<String>,
@@ -63,13 +66,15 @@ impl Location {
             Self::Changes { key, .. } => app.index_of(key).is_some(),
             Self::Card(_) => app.single_mode(),
             Self::Overview { .. } => true,
-            Self::Map { tab, .. } => app.can_show_map_tab(*tab),
+            Self::Map { tab, target, .. } => app.resolve_map_tab(*tab, target.as_ref()).is_some(),
         }
     }
 
     fn is_current(&self, app: &App) -> bool {
         if app.layout.is_open(Overlay::Map) {
-            return matches!(self, Self::Map { tab, node, .. } if *tab == app.map_tab() && *node == app.diagram.selected);
+            return matches!(self, Self::Map { tab, target, node, zoom, scroll, .. }
+                if app.resolve_map_tab(*tab, target.as_ref()) == Some(app.map_tab())
+                    && *node == app.diagram.selected && *zoom == app.diagram.zoom && *scroll == app.diagram.scroll.get());
         }
         match self {
             Self::Changes { key, place, .. } if app.on_changes() => app
@@ -102,6 +107,8 @@ impl App {
         if self.layout.is_open(Overlay::Map) {
             return Some(Location::Map {
                 tab: self.map_tab(),
+                target: self.map_target(self.map_tab()).cloned(),
+                scroll: self.diagram.scroll.get(),
                 reader: self.reader_tab(),
                 zoom: self.diagram.zoom,
                 node: self.diagram.selected.clone(),
@@ -235,11 +242,16 @@ impl App {
             }
             Location::Map {
                 tab,
+                target,
+                scroll,
                 reader,
                 zoom,
                 node,
                 return_scroll,
             } => {
+                let Some(tab) = self.resolve_map_tab(tab, target.as_ref()) else {
+                    return;
+                };
                 self.set_reader_tab(reader);
                 self.pick_map_tab(tab);
                 self.diagram.zoom = zoom;
@@ -250,6 +262,7 @@ impl App {
                 });
                 self.brief.map_return_scroll = return_scroll;
                 self.open_overlay(Overlay::Map);
+                tx.scroll_to_instant(MAP_SCROLL, scroll[0], scroll[1]);
             }
         }
     }

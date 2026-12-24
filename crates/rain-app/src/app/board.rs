@@ -584,8 +584,9 @@ impl App {
     /// `]`/`[`: the next or previous file, or item in file-at-a-time.
     pub fn step_item(&mut self, forward: bool, tx: &mut Tx) {
         if !self.single_mode() {
-            let from = self.history_location();
-            if self.active_mut().next_file(forward, tx) {
+            let changes = self.on_changes();
+            let from = changes.then(|| self.history_location()).flatten();
+            if self.active_mut().next_file(forward, tx) && changes {
                 self.remember_scrolled_jump(from, tx);
             }
             if let Some(k) = self.current_key() {

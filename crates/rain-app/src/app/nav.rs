@@ -46,28 +46,33 @@ impl App {
 
     /// Opens a side and line in full-list file `g`, recording the move from the current location.
     pub fn goto_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) {
-        if !self.on_changes()
-            || !self
-                .active()
-                .reading_position()
-                .is_some_and(|(l, place)| self.global(l) == g && place.line() == Some(at))
-        {
-            let from = self.history_location();
+        let here = self
+            .on_changes()
+            .then(|| self.active().reading_position())
+            .flatten()
+            .and_then(|(l, place)| (self.global(l) == g).then_some(place));
+        if here.is_some_and(|place| place.line() == Some(at)) {
+            self.show_line(g, at, tx);
+            return;
+        }
+        let from = self.history_location();
+        let found = self.show_line(g, at, tx);
+        if found || !here.is_some_and(|place| place.at_file_start()) {
             self.remember_scrolled_jump(from, tx);
         }
-        self.show_line(g, at, tx);
     }
 
-    pub(super) fn show_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) {
+    pub(super) fn show_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) -> bool {
         self.prepare_file(g, tx);
-        if let Some(l) = self.local(g) {
-            self.active_mut().scroll_to_line(l, at, tx);
-            if self.active().cursor() != Some((l, at)) {
-                self.active_mut().scroll_to_file(l, tx);
-                self.active_mut().set_cursor(None);
-                self.status = format!("Line {} is outside the diff; showing the file", at.line);
-            }
+        let Some(l) = self.local(g) else { return false };
+        self.active_mut().scroll_to_line(l, at, tx);
+        if self.active().cursor() == Some((l, at)) {
+            return true;
         }
+        self.active_mut().scroll_to_file(l, tx);
+        self.active_mut().set_cursor(None);
+        self.status = format!("Line {} is outside the diff; showing the file", at.line);
+        false
     }
 
     /// Goes to where the moved block under the cursor went to, or came from.

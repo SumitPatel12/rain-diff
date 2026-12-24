@@ -65,6 +65,7 @@ pub use brief::{BRIEF_NUDGE_AFTER, NO_AGENT_FOR_BRIEF};
 pub use chapters::Subset;
 pub use composer::ComposerUi;
 pub use conversation::ConversationState;
+pub(crate) use diagram::MAP_SCROLL;
 pub use diagram::{DiagramPage, MapTab};
 pub use editor::Launcher;
 pub use filter::FilterState;
@@ -978,8 +979,9 @@ impl App {
                 self.active_mut().cursor_up(tx);
             }
             Command::NextHunk | Command::PrevHunk => {
-                let from = self.history_location();
-                if self.active_mut().next_hunk(cmd == Command::NextHunk, tx) {
+                let changes = self.on_changes();
+                let from = changes.then(|| self.history_location()).flatten();
+                if self.active_mut().next_hunk(cmd == Command::NextHunk, tx) && changes {
                     self.remember_scrolled_jump(from, tx);
                 }
             }

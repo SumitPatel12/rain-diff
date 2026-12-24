@@ -14,7 +14,7 @@ use super::lab::{self, Slot};
 use super::muted;
 use super::overview::{artifact_composer, dot, h2, thread_card};
 use super::ui::{Activate, Ghost, file_link, hairline_bottom, hairline_top, outline, sr};
-use crate::app::{App, MapTab, Overlay, OverviewDepth};
+use crate::app::{App, MapTab, OverviewDepth};
 use crate::theme::{TYPE, radius, space};
 
 pub(super) const PANE_WIDTH: f32 = 300.0;
@@ -165,7 +165,7 @@ pub(super) fn previews(s: &App, k: &Kit) -> Option<El> {
 fn overview_return(s: &App, k: &Kit) -> Option<El> {
     s.brief.map_return_scroll.map(|_| {
         outline("map-overview-return", "Back to Overview", None, 24.0, k).on_activate(|s: &mut App| {
-            s.close_overlay(Overlay::Map);
+            s.go_reader_tab(crate::app::ReaderTab::Overview);
         })
     })
 }
@@ -191,7 +191,7 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
     let view_keys = format!("{} {} switch views", Command::NextMapView.hint(), Command::PrevMapView.hint());
     let tabs = segments("map-tabs", &labels, at, Some(&view_keys), k, move |i| {
         let t = tabs_of[i];
-        Box::new(move |s: &mut App| s.pick_map_tab(t))
+        Box::new(move |s: &mut App| s.go_map_tab(t))
     });
     let mut header = row()
         .key("diagram-header")
@@ -269,7 +269,9 @@ pub(super) fn map_view(s: &App, k: &Kit, cx: &mut Cx<App>) -> El {
 }
 
 fn diagram(s: &App, l: &rain_diagram::Layout, style: DiagramStyle, (w, h): (f32, f32), k: &Kit) -> El {
+    let scroll = s.diagram.scroll.clone();
     Diagram::new(l)
+        .key(crate::app::MAP_SCROLL)
         .style(style)
         .hover(s.diagram.hover.clone())
         .zoom(s.diagram.zoom)
@@ -280,6 +282,7 @@ fn diagram(s: &App, l: &rain_diagram::Layout, style: DiagramStyle, (w, h): (f32,
         .selected(s.diagram.selected.clone())
         .on_event(|s: &mut App, e, tx: &mut Tx| s.diagram_event(e, tx))
         .build(k)
+        .on_scroll_offset(move |pos| scroll.set(pos.offset))
 }
 
 /// What the colours and marks mean, on the well at the canvas's foot.

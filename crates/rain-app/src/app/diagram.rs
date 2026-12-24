@@ -1,11 +1,13 @@
 //! The Map overlay: the overview's diagrams over the reader, nodes shaded by how much of their
 //! files is viewed, badged with their threads, and commentable.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use rain_core::command::Command;
 use rain_core::keymap::{Chord, ChordKey};
-use rain_core::overview::{GraphLens, GraphRevision, OverviewDiagrams};
+use rain_core::overview::{GraphLens, GraphRevision, OverviewDiagrams, RenderTarget};
 use rain_core::{Side, TargetKind};
 use rain_diagram::{DiagramEvent, ItemId, Layout, NodeMark, Zoom};
 use rain_diffview::LineRef;
@@ -14,6 +16,8 @@ use rune::Tx;
 
 use super::App;
 use super::layout::Overlay;
+
+pub(crate) const MAP_SCROLL: &str = "diagram";
 
 pub struct DiagramPage {
     pub target: usize,
@@ -25,6 +29,7 @@ pub struct DiagramPage {
     pub selected: Option<String>,
     /// The diagram body's width when last laid out; a change re-fits.
     pub seen_width: f32,
+    pub(crate) scroll: Rc<Cell<[f32; 2]>>,
     /// The overview's animated diagrams, read when it loads; each lays itself out the first
     /// time its tab shows.
     pub lab: Option<Lab>,
@@ -47,6 +52,7 @@ impl Default for DiagramPage {
             hover: None,
             selected: None,
             seen_width: 0.0,
+            scroll: Rc::default(),
             lab: None,
             lab_styles: Vec::new(),
             lab_source: None,
@@ -78,10 +84,24 @@ impl App {
             .is_some_and(|t| t.lens != GraphLens::DataFlow || !overview.document.graph.flows.is_empty())
     }
 
-    pub(super) fn can_show_map_tab(&self, tab: MapTab) -> bool {
+    pub(super) fn map_target(&self, tab: MapTab) -> Option<&RenderTarget> {
+        let MapTab::View(i) = tab else { return None };
+        self.overview.as_ref()?.targets.get(i)
+    }
+
+    pub(super) fn resolve_map_tab(&self, tab: MapTab, target: Option<&RenderTarget>) -> Option<MapTab> {
         match tab {
-            MapTab::Lab(style) => self.diagram.lab_styles.contains(&style),
-            MapTab::View(i) => self.has_graph_target(i),
+            MapTab::Lab(style) => self.diagram.lab_styles.contains(&style).then_some(tab),
+            MapTab::View(i) => {
+                let targets = &self.overview.as_ref()?.targets;
+                let target = target?;
+                let i = if targets.get(i) == Some(target) {
+                    i
+                } else {
+                    targets.iter().position(|t| t == target)?
+                };
+                self.has_graph_target(i).then_some(MapTab::View(i))
+            }
         }
     }
 
@@ -163,6 +183,14 @@ impl App {
         }
         self.diagram.lab_on = true;
         self.diagram.hover = None;
+    }
+
+    pub(crate) fn go_map_tab(&mut self, tab: MapTab) {
+        if self.map_tab() != tab {
+            let from = self.history_location();
+            self.remember_jump(from);
+            self.pick_map_tab(tab);
+        }
     }
 
     pub fn pick_map_tab(&mut self, t: MapTab) {
@@ -271,7 +299,7 @@ impl App {
         let at = tabs.iter().position(|&t| t == self.map_tab()).unwrap_or(0);
         let n = tabs.len();
         let next = if forward { (at + 1) % n } else { (at + n - 1) % n };
-        self.pick_map_tab(tabs[next]);
+        self.go_map_tab(tabs[next]);
     }
 
     /// The side pane's ✕ and Escape: the selection goes and stays gone until a node is pressed.

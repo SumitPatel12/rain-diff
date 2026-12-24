@@ -133,15 +133,22 @@ fn history_steps_through_map_and_tabs() {
     let mut rt = runtime(app(story(), true));
     tap(&mut rt, "tool-map");
     assert!(rt.state.layout.is_open(Overlay::Map));
+    rt.update(|s, _| s.diagram.selected = Some("voucher-service".into()));
+    settle(&mut rt);
     rt.update(|s, tx| {
-        s.diagram.selected = Some("voucher-service".into());
-        s.open_selected_node(tx);
+        s.diagram.zoom = rain_diagram::Zoom::Custom(3.0);
+        tx.scroll_to_instant(crate::app::MAP_SCROLL, 120.0, 150.0);
     });
     settle(&mut rt);
+    let pan = rt.state.diagram.scroll.get();
+    assert!(pan[0] > 0.0 || pan[1] > 0.0);
+    tap(&mut rt, "map-open");
     assert!(!rt.state.layout.is_open(Overlay::Map));
     command(&mut rt, Command::Back);
     assert!(rt.state.layout.is_open(Overlay::Map));
     assert_eq!(rt.state.diagram.selected.as_deref(), Some("voucher-service"));
+    assert_eq!(rt.state.diagram.zoom, rain_diagram::Zoom::Custom(3.0));
+    assert_eq!(rt.state.diagram.scroll.get(), pan);
     tap(&mut rt, "tab-overview");
     assert_eq!(rt.state.reader_tab(), ReaderTab::Overview);
     command(&mut rt, Command::Back);
