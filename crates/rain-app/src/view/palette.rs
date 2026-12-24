@@ -15,13 +15,13 @@ const ROW_H: f32 = 32.0;
 const LABEL_H: f32 = 26.0;
 
 fn palette_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let n = palette::filtered(s, &s.palette.edit.text).len();
     match ev.key {
-        Key::Down => {
+        Key::Down if ev.mods.is_empty() => {
+            let n = palette::filtered(s, &s.palette.edit.text).len();
             palette_select(s, (s.palette.sel + 1).min(n.saturating_sub(1)), tx);
             true
         }
-        Key::Up => {
+        Key::Up if ev.mods.is_empty() => {
             palette_select(s, s.palette.sel.saturating_sub(1), tx);
             true
         }

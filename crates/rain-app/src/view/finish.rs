@@ -67,7 +67,11 @@ pub(super) fn finish(s: &App, k: &Kit) -> Option<El> {
             TextArea::new(&s.review.summary)
                 .label("Summary")
                 .rows(3)
+                .return_inserts_newline(true)
                 .on_edit(|s: &mut App| &mut s.review.summary)
+                .on_submit(|s: &mut App, tx: &mut Tx| {
+                    s.submit_review(tx);
+                })
                 .build(k)
                 .key("finish-summary"),
         );
@@ -116,7 +120,11 @@ pub(super) fn finish(s: &App, k: &Kit) -> Option<El> {
         .role("button")
         .label("Submit review")
         .help(if ready {
-            "Record this round  Ctrl+Enter"
+            if cfg!(target_os = "macos") {
+                "Record this round  Cmd+Enter"
+            } else {
+                "Record this round  Ctrl+Enter"
+            }
         } else {
             "Pick a verdict first"
         })

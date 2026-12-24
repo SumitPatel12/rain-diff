@@ -116,19 +116,22 @@ impl DiffState {
             f: self.rows[r as usize].file(),
             prefer: side,
         };
-        if matches!(key, Caret::Left | Caret::WordLeft) {
+        if key == Caret::Left {
             if at == 0
                 && let Some(prev) = lines.prev(line)
             {
                 line = prev;
                 at = lines.text(line).len();
             } else {
-                at = if key == Caret::Left {
-                    motion::prev_grapheme(t, at)
-                } else {
-                    motion::editor_word_left(t, at)
-                };
+                at = motion::prev_grapheme(t, at);
             }
+        } else if key == Caret::WordLeft {
+            while at == 0 {
+                let Some(prev) = lines.prev(line) else { break };
+                line = prev;
+                at = lines.text(line).len();
+            }
+            at = motion::editor_word_left(lines.text(line), at);
         } else if key == Caret::WordEnd {
             loop {
                 let t = lines.text(line);
@@ -312,6 +315,8 @@ mod tests {
         st.end_visual();
         assert_eq!(go(&mut st, &[WordRight, WordRight], false), (1, "e\u{301}lan, 👩‍💻  ".len()));
         assert_eq!(go(&mut st, &[WordEnd, WordEnd], false), (2, "last".len()));
+        assert_eq!(go(&mut st, &[WordLeft, WordLeft], true), (1, "e\u{301}lan, 👩‍💻  ".len()));
+        assert_eq!(st.copy_text().as_deref(), Some("éclair\nlast"));
     }
 
     #[test]

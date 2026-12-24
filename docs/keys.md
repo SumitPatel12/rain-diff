@@ -170,9 +170,24 @@ Comment and Ask open the same inline editor from the keyboard, selection toolbar
 menu or gutter. It sits below the last selected line or the current line. In split view, the
 editor and thread stay on the side you chose.
 
-Press Ctrl+1 for Comment or Ctrl+2 for Question. Expand the editor with the diagonal-arrow
-button to preview Markdown. Enter adds a line and Ctrl+Enter sends. Escape saves an unsent draft.
-To resume, select the same code and open the editor again.
+Press Cmd+1 for Comment or Cmd+2 for Question on macOS. Use Ctrl+1 and Ctrl+2 on Windows and
+Linux. Expand the editor with the diagonal-arrow button to preview Markdown. Enter adds a line.
+Cmd+Enter on macOS or Ctrl+Enter on Windows and Linux sends the message. Escape keeps an unsent
+draft. To resume, select the same code and open the editor again.
+
+## Editing text
+
+The same platform editing keys work in composers, the Finish Review summary, search boxes,
+the file filter, and verification fields. Use Option+Left / Right on macOS or Ctrl+Left / Right
+on Windows and Linux to move by word. Hold Shift to select. Option+Backspace / Delete or
+Ctrl+Backspace / Delete deletes a word in the corresponding direction. Cmd on macOS or Ctrl on
+Windows and Linux combines with A to select all, C to copy, and Z to undo. In a multiline field,
+use Cmd+Left / Right for line edges and Cmd+Up / Down for field edges on macOS. On Windows and
+Linux, use Home / End and Ctrl+Home / End. Plain Enter inserts a line in the Finish Review
+summary. Cmd+Enter or Ctrl+Enter records the review after you pick a verdict.
+
+In Find, Cmd+Shift+F on macOS or Alt+F on Windows and Linux toggles fuzzy matching. In the
+picker and palette, plain Up and Down move through results. Modified arrows remain editing keys.
 
 ## Overrides
 
@@ -193,8 +208,8 @@ screen writes them for you:
 - `profile` is `vim`, `vscode` or `jetbrains`; anything else reads as `vim`.
 - An override replaces all of the command's keys; `[]` leaves it without one. A key an override
   gives a command is taken from the command the profile gave it to.
-- Keys are written as the hints show them: `Ctrl+Shift+L`, `Alt+F5`, `J` (Shift+j), `?`,
-  `Space`, `PageDown`, `F7`, `Ctrl+Shift+-`. `Cmd` reads as Ctrl. With Ctrl or Alt, Shift and a
+- Portable settings use `Ctrl+Shift+L`, `Alt+F5`, `J` (Shift+j), `?`, `Space`, `PageDown`,
+  `F7`, and `Ctrl+Shift+-`. `Cmd` and `Option` also parse as `Ctrl` and `Alt`. With Ctrl or Alt, Shift and a
   punctuation key is the character Shift types on a US layout (`Ctrl+Shift+-` is `Ctrl+_`).
 - An entry Rain can't use is ignored and named in the status line: an unknown command, a key it
   can't read, a key two overrides both claim, or a universal key given to another command.

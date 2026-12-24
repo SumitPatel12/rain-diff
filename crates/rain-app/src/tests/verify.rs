@@ -38,7 +38,7 @@ fn info(rt: &Runtime<App>, key: &str) -> ElementInfo {
         .unwrap_or_else(|| panic!("no {key}"))
 }
 
-fn opened() -> Runtime<App> {
+pub(super) fn opened() -> Runtime<App> {
     let mut rt = with_verify();
     click(&mut rt, "verify-head");
     rt

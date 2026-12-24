@@ -2239,7 +2239,7 @@ fn drawn(code: &str, spans: Vec<Span>, m: LineMarks, wrap: bool, p: &MarkPaint) 
     all.extend(m.block);
     let (mut shown, spans, mut pads, mut all, has_tabs) = tabbed(code, spans, all, wrap);
     if let Some(b) = block_at.and_then(|i| all.get_mut(i))
-        && b.is_empty()
+        && b.start == b.end
     {
         let end = shown.len();
         shown.push(' ');

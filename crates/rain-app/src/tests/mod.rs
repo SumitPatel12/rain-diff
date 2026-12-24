@@ -11,6 +11,7 @@ mod counts;
 mod design;
 #[cfg(feature = "design-mode")]
 mod design_input;
+mod editor_keys;
 mod edits;
 mod extras;
 mod filter;

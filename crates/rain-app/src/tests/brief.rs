@@ -11,7 +11,7 @@ use crate::app::{OverviewDepth, PeekTarget, ReaderTab};
 /// A window narrow enough that the no-brief card can't fit its title and ask on one line.
 const NARROW_CARD: (f32, f32) = (600.0, 900.0);
 
-fn with_brief(overview: bool) -> Runtime<App> {
+pub(super) fn with_brief(overview: bool) -> Runtime<App> {
     let mut rt = runtime(app(story(), overview));
     rt.update(|s, _| {
         s.mutate(|ss| {

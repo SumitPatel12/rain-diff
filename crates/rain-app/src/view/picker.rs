@@ -19,11 +19,11 @@ const GRIP: f32 = 6.0;
 
 fn picker_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
-        Key::Down => {
+        Key::Down if ev.mods.is_empty() => {
             s.picker_move(true, tx);
             true
         }
-        Key::Up => {
+        Key::Up if ev.mods.is_empty() => {
             s.picker_move(false, tx);
             true
         }
@@ -204,7 +204,14 @@ pub(super) fn picker(s: &App, k: &Kit) -> Option<El> {
     } else {
         foot.child(hint("↑↓ move"))
             .child(hint("Enter go"))
-            .child(hint("Ctrl+Enter go and zoom").grow(1.0))
+            .child(
+                hint(if cfg!(target_os = "macos") {
+                    "Cmd+Enter go and zoom"
+                } else {
+                    "Ctrl+Enter go and zoom"
+                })
+                .grow(1.0),
+            )
             .child(hint(if vim { "Esc normal mode" } else { "Esc close" }))
     };
     let panel = col()

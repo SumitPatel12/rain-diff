@@ -375,8 +375,10 @@ pub(crate) fn editor_word_left(s: &str, at: usize) -> usize {
 }
 
 pub(crate) fn editor_word_right(s: &str, at: usize) -> usize {
-    let end = run_end(s, at, class_at(s, at, false), false);
-    run_end(s, end, 0, false)
+    let kind = class_at(s, at, false);
+    let end = run_end(s, at, kind, false);
+    let after = run_end(s, end, 0, false);
+    if after == s.len() && kind != 0 { end } else { after }
 }
 
 pub(crate) fn editor_word_end(s: &str, at: usize) -> Option<usize> {

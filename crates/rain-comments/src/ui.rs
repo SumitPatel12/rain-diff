@@ -15,6 +15,8 @@ use crate::export::suggestions;
 use crate::label;
 use crate::ops;
 
+const PRIMARY: &str = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CardAction {
     Toggle,
@@ -771,9 +773,9 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
             let submit = self.on_action.clone();
             let sid = id.clone();
             let placeholder = if kind == ThreadKind::Question {
-                "Follow-up question… Claude answers here (Ctrl+Enter to send, Esc keeps a draft)"
+                format!("Follow-up question… Claude answers here ({PRIMARY}+Enter to send, Esc keeps a draft)")
             } else {
-                "Reply… @claude asks Claude (Ctrl+Enter to send, Esc keeps a draft)"
+                format!("Reply… @claude asks Claude ({PRIMARY}+Enter to send, Esc keeps a draft)")
             };
             let composer = Composer::new_rc(&edit, access)
                 .key("reply")
@@ -1364,9 +1366,9 @@ impl<S: 'static> Composer<S> {
         let mode_fn = self.on_mode.clone();
         let has_mode = self.mode.is_some();
         let placeholder = self.placeholder.clone().unwrap_or_else(|| match shown_mode {
-            Some(ComposerMode::Question) => "Ask a question… Claude answers here (Ctrl+Enter to send, Esc keeps a draft)".to_owned(),
-            Some(ComposerMode::Comment) => "Comment… @claude asks Claude (Ctrl+Enter to send, Esc keeps a draft)".to_owned(),
-            None => "Comment… (Ctrl+Enter to send, Esc to cancel)".to_owned(),
+            Some(ComposerMode::Question) => format!("Ask a question… Claude answers here ({PRIMARY}+Enter to send, Esc keeps a draft)"),
+            Some(ComposerMode::Comment) => format!("Comment… @claude asks Claude ({PRIMARY}+Enter to send, Esc keeps a draft)"),
+            None => format!("Comment… ({PRIMARY}+Enter to send, Esc to cancel)"),
         });
         let area = TextArea::new(&self.edit)
             .label(
@@ -1380,20 +1382,31 @@ impl<S: 'static> Composer<S> {
             .on_edit(move |s: &mut S| access(s))
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let chord = ev.mods.ctrl || ev.mods.cmd;
+                let digit = match &ev.key {
+                    Key::Command('1') => Some(ComposerMode::Comment),
+                    Key::Command('2') => Some(ComposerMode::Question),
+                    Key::Text(t) if t == "1" => Some(ComposerMode::Comment),
+                    Key::Text(t) if t == "2" => Some(ComposerMode::Question),
+                    _ => None,
+                };
+                if chord
+                    && has_mode
+                    && !ev.mods.alt
+                    && !ev.mods.shift
+                    && let Some(mode) = digit
+                {
+                    if let Some(f) = &mode_fn {
+                        f(s, mode, tx);
+                    }
+                    return true;
+                }
                 match &ev.key {
-                    Key::Enter if chord => {
+                    Key::Enter if chord && !ev.mods.alt => {
                         key_send(s, tx);
                         true
                     }
                     Key::Enter if !ev.mods.shift && !ev.mods.alt => {
                         let _ = key_access(s).paste("\n");
-                        true
-                    }
-                    Key::Text(t) if chord && has_mode && (t == "1" || t == "2") => {
-                        if let Some(f) = &mode_fn {
-                            let m = if t == "1" { ComposerMode::Comment } else { ComposerMode::Question };
-                            f(s, m, tx);
-                        }
                         true
                     }
                     Key::Escape => match &cancel {
@@ -1571,7 +1584,7 @@ impl<S: 'static> Composer<S> {
                         .radius(5.0)
                         .fill(k.c.bg_accent)
                         .focusable(true)
-                        .help(format!("{label}  Ctrl+Enter"))
+                        .help(format!("{label}  {PRIMARY}+Enter"))
                         .child(text(label).font(STRONG_SMALL).color(k.c.submit_fg).a11y_hidden()),
                     k.c.contrast_hover,
                     k.c.contrast_pressed,
@@ -1602,8 +1615,8 @@ fn mode_switch<S: 'static>(k: &Kit, m: ComposerMode, on_mode: Option<ModeFn<S>>)
         .fill(k.c.page)
         .border(1.0, k.c.border_weak);
     for (mode, key, name, chord) in [
-        (ComposerMode::Comment, "mode-comment", "Comment", "Ctrl+1"),
-        (ComposerMode::Question, "mode-question", "Question", "Ctrl+2"),
+        (ComposerMode::Comment, "mode-comment", "Comment", 1),
+        (ComposerMode::Question, "mode-question", "Question", 2),
     ] {
         let on = mode == m;
         let mut t = row()
@@ -1616,7 +1629,7 @@ fn mode_switch<S: 'static>(k: &Kit, m: ComposerMode, on_mode: Option<ModeFn<S>>)
             .gap(6.0)
             .center_y()
             .radius(4.0)
-            .help(format!("{name}  {chord}"))
+            .help(format!("{name}  {PRIMARY}+{chord}"))
             .child(
                 text(name)
                     .font(k.ty.small)

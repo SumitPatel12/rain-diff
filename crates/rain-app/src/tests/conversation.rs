@@ -10,7 +10,7 @@ use crate::app::Overlay;
 const LONG: &str = "The voucher total is summed before the vouchers exist, so the account's balance is off by every voucher added in this request. Move RefreshTotal inside the same unit of work.\n\nSee `AccountService.Save`.";
 
 /// The story with a long comment and a short one, the Conversation open.
-fn two_comments() -> (Runtime<App>, String, String) {
+pub(super) fn two_comments() -> (Runtime<App>, String, String) {
     let mut a = app(story(), true);
     let g = (0..a.keys.len()).find(|&g| a.diff.files()[g].additions > 3).unwrap();
     let f = a.diff.files()[g].clone();

@@ -1,13 +1,23 @@
 //! The find bar across the top of the diff: the query, `2 of 6`, previous and next, the Fuzzy
 //! switch, the keys, and close.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, KeyPlatform, Mods, Tx, col, el, row, text};
 use rune_kit::{Kit, TextInput};
 
 use super::icons;
 use super::ui::{Activate, Ghost, hairline_bottom, sr};
 use crate::app::App;
 use crate::theme::TYPE;
+
+fn fuzzy_key(ev: &KeyEvent, platform: KeyPlatform) -> bool {
+    let m = ev.mods;
+    let text_f = matches!(&ev.key, Key::Text(t) if t.eq_ignore_ascii_case("f"));
+    if platform == KeyPlatform::Mac {
+        (m.cmd || m.logo) && m.shift && !m.alt && !m.ctrl && (text_f || ev.is_command('f'))
+    } else {
+        m == Mods::ALT && text_f
+    }
+}
 
 pub(super) fn find_bar(s: &App, k: &Kit) -> El {
     let (surf, _) = sr(k);
@@ -54,7 +64,7 @@ pub(super) fn find_bar(s: &App, k: &Kit) -> El {
                             s.close_find();
                             true
                         }
-                        Key::Text(t) if ev.mods.alt && !ev.mods.ctrl && !ev.mods.cmd && t.eq_ignore_ascii_case("f") => {
+                        _ if fuzzy_key(ev, tx.key_platform()) => {
                             s.toggle_find_fuzzy();
                             true
                         }
@@ -84,7 +94,7 @@ pub(super) fn find_bar(s: &App, k: &Kit) -> El {
             Ghost::new("find-fuzzy")
                 .label("Fuzzy")
                 .help("Fuzzy match")
-                .hint("Alt+F")
+                .hint(if cfg!(target_os = "macos") { "Cmd+Shift+F" } else { "Alt+F" })
                 .on(s.settings.find_fuzzy)
                 .height(24.0)
                 .build(k)

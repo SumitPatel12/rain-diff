@@ -82,7 +82,15 @@ fn the_switch_turns_fuzzy_on_from_the_bar_the_keyboard_and_the_palette_and_is_re
     typed(&mut rt, "qzj");
     assert_eq!(info(&rt, "find-count").text.as_deref(), Some("no matches"));
     let button = info(&rt, "find-fuzzy");
-    assert_eq!(button.help.as_deref(), Some("Fuzzy match  Alt+F"), "the key is in the tooltip");
+    assert_eq!(
+        button.help.as_deref(),
+        Some(if cfg!(target_os = "macos") {
+            "Fuzzy match  Cmd+Shift+F"
+        } else {
+            "Fuzzy match  Alt+F"
+        }),
+        "the key is in the tooltip"
+    );
     assert_eq!(button.label.as_deref(), Some("Fuzzy"));
     let face: Vec<String> = rt
         .elements()
@@ -94,8 +102,19 @@ fn the_switch_turns_fuzzy_on_from_the_bar_the_keyboard_and_the_palette_and_is_re
     let places = |rt: &Runtime<App>| ["find-count", "find-prev", "find-next", "find-fuzzy", "find-close"].map(|k| info(rt, k).rect);
     let before = places(&rt);
 
-    press(&mut rt, Key::Text("f".into()), alt());
-    assert!(rt.state.settings.find_fuzzy, "Alt+F in the box");
+    if cfg!(target_os = "macos") {
+        press(&mut rt, Key::Text("ƒ".into()), alt());
+        assert_eq!(rt.state.find.edit.text, "qzjƒ");
+        press(&mut rt, Key::Backspace, Mods::NONE);
+        press(&mut rt, Key::Command('f'), ctrl_shift());
+        assert!(rt.state.settings.find_fuzzy);
+        press(&mut rt, Key::Text("F".into()), ctrl_shift());
+        assert!(!rt.state.settings.find_fuzzy);
+        press(&mut rt, Key::Command('f'), ctrl_shift());
+    } else {
+        press(&mut rt, Key::Text("f".into()), alt());
+    }
+    assert!(rt.state.settings.find_fuzzy, "the shortcut works in the box");
     assert_eq!(rt.state.find.edit.text, "qzj", "it types nothing");
     assert!(rt.state.find.edit.focused, "and the box keeps the keyboard");
     assert!(Settings::load(&path).find_fuzzy, "saved");

@@ -8,7 +8,7 @@ use rune::{Key, Mods, Runtime};
 use super::*;
 
 /// The story fixture with the cursor on an added line of the first file that has no thread.
-fn on_a_line() -> Runtime<App> {
+pub(super) fn on_a_line() -> Runtime<App> {
     on_a_line_of(app(story(), true))
 }
 
@@ -94,9 +94,9 @@ fn at_claude_in_a_comment_makes_it_a_question() {
 fn ctrl_digits_switch_the_mode() {
     let mut rt = on_a_line();
     typed(&mut rt, "c");
-    press(&mut rt, Key::Text("2".into()), ctrl());
+    press(&mut rt, Key::Command('2'), ctrl());
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
-    press(&mut rt, Key::Text("1".into()), ctrl());
+    press(&mut rt, Key::Command('1'), ctrl());
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Comment);
     assert!(rt.state.composer_edit.text.is_empty());
 }
