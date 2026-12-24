@@ -32,7 +32,7 @@ mod verify;
 mod weather;
 mod wholefile;
 
-use rune::{Color, Cursor, Cx, Drag, El, Phase as DragPhase, col, el, row, text};
+use rune::{Color, Cursor, Cx, Drag, El, Phase as DragPhase, PointerButton, col, el, row, text};
 use rune_kit::Kit;
 
 use crate::app::{App, Overlay, Phase};
@@ -94,6 +94,13 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         root = root.child(v);
     }
     if s.phase == Phase::Ready {
+        root = root.on_button(|s: &mut App, button, tx| match button {
+            PointerButton::Back | PointerButton::Forward if !s.holds_every_key() => {
+                s.jump_history(button == PointerButton::Back, tx);
+                true
+            }
+            _ => false,
+        });
         for &o in &s.layout.overlays {
             if let Some(e) = overlay(s, o, &look) {
                 root = root.child(e.absolute(0.0, 0.0));

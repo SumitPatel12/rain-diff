@@ -1,7 +1,6 @@
 //! The list: triage's one order cut into sections (the real changes under Must review / Review /
 //! Skim, then the groups, folded ones pinned under the rows, Waiting on you last), folding remembered in
-//! the settings, accept-group with undo, the reader's stream ↔ file-at-a-time flip and jump
-//! history.
+//! the settings, accept-group with undo, and the reader's stream ↔ file-at-a-time flip.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -15,7 +14,7 @@ use rain_core::{AcceptedGroup, ReaderMode};
 use rain_triage::{Group, Item, Triage};
 use rune::Tx;
 
-use super::{App, Subset};
+use super::{App, ReaderTab, Subset, history::History};
 
 /// Section ids are settings bits, so they never change; [`SECTION_ORDER`] places them.
 pub const CHANGES: u8 = 0;
@@ -60,9 +59,6 @@ pub fn change_title(g: Group) -> &'static str {
 
 /// How long the accept snackbar offers Undo.
 pub const UNDO_FOR: Duration = Duration::from_secs(10);
-
-/// Jump history entries kept each way.
-pub const HISTORY: usize = 50;
 
 /// The group sections, in list order, with the group each holds.
 pub const GROUP_SECTIONS: [(u8, Group); 8] = [
@@ -156,8 +152,7 @@ pub struct BoardState {
     pub pick: Pick,
     /// The picked file's key, which a reload re-finds.
     pick_key: Option<String>,
-    back: Vec<String>,
-    forward: Vec<String>,
+    pub(super) history: History,
     /// The accept snackbar's text and when it appeared.
     pub snack: Option<(String, Instant)>,
     /// Accepted groups in Done opened to list their files, by index into `accepted`.
@@ -536,7 +531,7 @@ impl App {
             self.board.single = None;
             self.rebuild_annotations();
             if let Some(g) = cur {
-                self.goto_file(g, tx);
+                self.show_file(g, tx);
             }
             self.status = "Stream · every file one under another".into();
         }
@@ -589,7 +584,10 @@ impl App {
     /// `]`/`[`: the next or previous file, or item in file-at-a-time.
     pub fn step_item(&mut self, forward: bool, tx: &mut Tx) {
         if !self.single_mode() {
-            self.active_mut().next_file(forward, tx);
+            let from = self.history_location();
+            if self.active_mut().next_file(forward, tx) {
+                self.remember_scrolled_jump(from, tx);
+            }
             if let Some(k) = self.current_key() {
                 self.tree.reveal(&k, tx);
             }
@@ -617,8 +615,12 @@ impl App {
         match pick {
             Pick::File(g) => self.goto_file(g, tx),
             p => {
-                self.record_jump();
-                self.show_pick(p);
+                if !self.on_changes() || self.board.pick != p {
+                    let from = self.history_location();
+                    self.remember_scrolled_jump(from, tx);
+                    self.set_reader_tab(ReaderTab::Changes);
+                    self.show_pick(p);
+                }
             }
         }
     }
@@ -687,43 +689,5 @@ impl App {
             }
             None => self.status = if forward { "Last section" } else { "First section" }.into(),
         }
-    }
-
-    /// Remembers the reader's file before a jump to another place.
-    pub(crate) fn record_jump(&mut self) {
-        let Some(k) = self.current_key() else { return };
-        if self.board.back.last() == Some(&k) {
-            return;
-        }
-        self.board.back.push(k);
-        if self.board.back.len() > HISTORY {
-            self.board.back.remove(0);
-        }
-        self.board.forward.clear();
-    }
-
-    /// The file the last jump left, where `Alt+←` goes; none when it is the reader's own.
-    pub(crate) fn previous_file(&self) -> Option<usize> {
-        let g = self.index_of(self.board.back.last()?)?;
-        (self.current() != Some(g)).then_some(g)
-    }
-
-    /// `Alt+←`/`Alt+→`: back or forward through the files jumped between.
-    pub fn jump_history(&mut self, back: bool, tx: &mut Tx) {
-        let popped = if back { self.board.back.pop() } else { self.board.forward.pop() };
-        let Some(key) = popped else {
-            self.status = if back { "No earlier place" } else { "No later place" }.into();
-            return;
-        };
-        if let Some(k) = self.current_key() {
-            let to = if back { &mut self.board.forward } else { &mut self.board.back };
-            to.push(k);
-            if to.len() > HISTORY {
-                to.remove(0);
-            }
-        }
-        let Some(g) = self.index_of(&key) else { return };
-        self.show_file(g, tx);
-        self.status = format!("{}: {key}", if back { "Back" } else { "Forward" });
     }
 }

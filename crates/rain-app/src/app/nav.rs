@@ -11,20 +11,26 @@ use super::{App, Overlay, OverviewDepth};
 use crate::load::LARGE_FILE_LINES;
 
 impl App {
-    /// Shows full-list file `g` at the top, leaving a filter that hides it; a jump to another
-    /// file is remembered for `Alt+←`.
+    /// Opens full-list file `g` at its header, leaving a filter that hides it.
     pub fn goto_file(&mut self, g: usize, tx: &mut Tx) {
-        if self.current() != Some(g) {
-            self.record_jump();
+        let here = self.active().reading_position();
+        if !self.on_changes() || !here.is_some_and(|(l, place)| self.global(l) == g && place.at_file_start()) {
+            let from = self.history_location();
+            self.remember_scrolled_jump(from, tx);
         }
         self.show_file(g, tx);
     }
 
-    /// [`App::goto_file`] without the history (walking, going back).
-    pub(crate) fn show_file(&mut self, g: usize, tx: &mut Tx) {
+    pub(super) fn prepare_file(&mut self, g: usize, tx: &mut Tx) {
         self.set_reader_tab(ReaderTab::Changes);
         self.leave_filter_for(g);
         self.single_on(g);
+        self.tree.reveal(&self.keys[g], tx);
+    }
+
+    /// Opens the file as part of a walk or a restoration.
+    pub(crate) fn show_file(&mut self, g: usize, tx: &mut Tx) {
+        self.prepare_file(g, tx);
         if let Some(l) = self.local(g) {
             let f = &self.active().files()[l];
             let big = f.lines.len() > LARGE_FILE_LINES || super::folds::wide(f);
@@ -36,26 +42,32 @@ impl App {
                 self.active_mut().set_cursor(None);
             }
         }
-        let key = self.keys[g].clone();
-        self.tree.reveal(&key, tx);
     }
 
+    /// Opens a side and line in full-list file `g`, recording the move from the current location.
     pub fn goto_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) {
-        self.set_reader_tab(ReaderTab::Changes);
-        if self.current() != Some(g) {
-            self.record_jump();
+        if !self.on_changes()
+            || !self
+                .active()
+                .reading_position()
+                .is_some_and(|(l, place)| self.global(l) == g && place.line() == Some(at))
+        {
+            let from = self.history_location();
+            self.remember_scrolled_jump(from, tx);
         }
-        self.leave_filter_for(g);
-        self.single_on(g);
+        self.show_line(g, at, tx);
+    }
+
+    pub(super) fn show_line(&mut self, g: usize, at: LineRef, tx: &mut Tx) {
+        self.prepare_file(g, tx);
         if let Some(l) = self.local(g) {
             self.active_mut().scroll_to_line(l, at, tx);
             if self.active().cursor() != Some((l, at)) {
                 self.active_mut().scroll_to_file(l, tx);
+                self.active_mut().set_cursor(None);
                 self.status = format!("Line {} is outside the diff; showing the file", at.line);
             }
         }
-        let key = self.keys[g].clone();
-        self.tree.reveal(&key, tx);
     }
 
     /// Goes to where the moved block under the cursor went to, or came from.
@@ -116,9 +128,9 @@ impl App {
             self.status = format!("{} is not in this diff", t.file_path);
             return;
         };
+        self.goto_line(g, LineRef::new(t.anchor.side(), t.anchor.lines().0), tx);
         self.focused_thread = Some(t.id.clone());
         self.expanded.insert(t.id.clone());
-        self.goto_line(g, LineRef::new(t.anchor.side(), t.anchor.lines().0), tx);
     }
 
     /// Reveals a live Brief discussion, switching to Detailed when its section is hidden.
@@ -137,7 +149,15 @@ impl App {
         if t.orphan.is_some() || !matches!(t.state, rain_core::ThreadState::Open | rain_core::ThreadState::Addressed) {
             return false;
         }
-        if !self.brief.depth.shows(doc, section) {
+        let visible = self.brief.depth.shows(doc, section);
+        if self.layout.is_open(Overlay::Map)
+            || self.reader_tab() != ReaderTab::Overview
+            || self.focused_thread.as_deref() != Some(t.id.as_str())
+        {
+            let from = self.history_location();
+            self.remember_scrolled_jump(from, tx);
+        }
+        if !visible {
             self.set_overview_depth(OverviewDepth::Detailed);
         }
         self.close_overlay(Overlay::Conversation);

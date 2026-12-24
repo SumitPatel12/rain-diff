@@ -413,7 +413,6 @@ fn side_pane(s: &App, node: &str, k: &Kit) -> El {
         files = files.child(if g.is_some() {
             let path = f.path.clone();
             file_link(file, name, TYPE.micro_mono, k).on_press(move |s: &mut App, tx: &mut Tx| {
-                s.close_overlay(Overlay::Map);
                 s.goto_key(&path, tx);
             })
         } else {

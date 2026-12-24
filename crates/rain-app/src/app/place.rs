@@ -75,14 +75,14 @@ impl App {
         };
         let tab = self.brief.tab.replace(super::ReaderTab::Changes);
         let Some(line) = c.place.line else {
-            self.goto_file(g, tx);
+            self.show_file(g, tx);
             self.brief.tab = tab;
             return;
         };
         let side = c.place.side;
         let n = find_line(&self.diff.files()[g], side, line, c.text.as_deref());
         let at = LineRef::new(side, n);
-        self.goto_line(g, at, tx);
+        self.show_line(g, at, tx);
         self.brief.tab = tab;
         let Some(l) = self.local(g) else { return };
         let h = self.active().viewport_height();

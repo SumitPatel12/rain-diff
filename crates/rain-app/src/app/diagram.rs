@@ -78,6 +78,13 @@ impl App {
             .is_some_and(|t| t.lens != GraphLens::DataFlow || !overview.document.graph.flows.is_empty())
     }
 
+    pub(super) fn can_show_map_tab(&self, tab: MapTab) -> bool {
+        match tab {
+            MapTab::Lab(style) => self.diagram.lab_styles.contains(&style),
+            MapTab::View(i) => self.has_graph_target(i),
+        }
+    }
+
     /// Graph layout, cached once per target and shared by the Overview and Map.
     pub fn map_layout(&self, i: usize) -> Option<&Layout> {
         let overview = self.overview.as_ref()?;
@@ -99,6 +106,8 @@ impl App {
 
     /// Opens a preview's own tab without losing the Overview scroll position.
     pub fn expand_overview_diagram(&mut self, tab: MapTab) {
+        let from = self.history_location();
+        self.remember_jump(from);
         self.brief.map_return_scroll = self.brief.peek.scroll();
         self.close_peek();
         self.close_map_pane();
@@ -210,6 +219,8 @@ impl App {
             self.status = "No overview diagram for this session".into();
             return;
         }
+        let from = self.history_location();
+        self.remember_jump(from);
         if self.toggle_overlay(Overlay::Map) {
             self.diagram.zoom = Zoom::Fit;
             self.status = crate::keys::with_hints(
@@ -347,7 +358,6 @@ impl App {
             self.status = format!("{e:?} cites no file in this diff");
             return;
         };
-        self.close_overlay(Overlay::Map);
         match line {
             Some(at) => self.goto_line(file, at, tx),
             None => self.goto_file(file, tx),

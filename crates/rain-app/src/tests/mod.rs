@@ -20,6 +20,7 @@ mod layout;
 mod listing;
 mod map_diagrams;
 mod moves;
+mod navigation;
 mod notes;
 mod overview;
 mod peek;

@@ -47,7 +47,7 @@ fn switch(s: &App, look: &Look) -> El {
             .items_center()
             .radius(radius::SMALL)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut App| s.set_reader_tab(tab))
+            .on_press(move |s: &mut App| s.go_reader_tab(tab))
             .child(
                 text(name)
                     .font(TYPE.small)
@@ -78,6 +78,33 @@ fn run(c: Command) -> impl Fn(&mut App, &mut Tx) + 'static {
     }
 }
 
+fn history_button(s: &App, cmd: Command, look: &Look) -> El {
+    let back = cmd == Command::Back;
+    let enabled = s.can_jump_history(back);
+    let k = &look.kit;
+    let (key, name, icon) = if back {
+        ("tool-back", "Back", &icons::CHEV_L)
+    } else {
+        ("tool-forward", "Forward", &icons::CHEV_R)
+    };
+    let mut button = row()
+        .key(key)
+        .role("button")
+        .label(name)
+        .help(crate::keys::tip(name, cmd))
+        .w(24.0)
+        .h(24.0)
+        .center()
+        .radius(radius::BUTTON)
+        .child(icons::draw(icon, 16.0, if enabled { k.c.text_base } else { k.c.icon_faint }));
+    if enabled {
+        button = k
+            .interactive(button.cursor(Cursor::Pointer).focusable(true))
+            .on_activate_tx(run(cmd));
+    }
+    button.disabled(!enabled)
+}
+
 /// The toolbar across the top of the reader island, a hairline under it.
 pub(super) fn strip(s: &App, look: &Look) -> El {
     let k = &look.kit;
@@ -91,6 +118,11 @@ pub(super) fn strip(s: &App, look: &Look) -> El {
         .pr(8.0)
         .gap(4.0)
         .items_center()
+        .child(
+            row()
+                .child(history_button(s, Command::Back, look))
+                .child(history_button(s, Command::Forward, look)),
+        )
         .child(switch(s, look))
         .children(s.single_mode().then(|| {
             k.interactive(

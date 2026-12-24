@@ -14,6 +14,7 @@ pub(crate) mod edits;
 mod filter;
 mod find;
 mod folds;
+mod history;
 pub(crate) mod layout;
 mod nav;
 mod notes;
@@ -637,10 +638,12 @@ impl App {
             }
             if let Some(g) = self.pending_goto.take() {
                 let tab = std::mem::take(&mut self.brief.restore_tab).then(|| self.brief.tab.replace(ReaderTab::Changes));
+                self.board.history.restoring = true;
                 self.keep_map(|s| match g.strip_prefix("thread:") {
                     Some(id) => s.goto_thread(id, tx),
                     None => s.goto_spec(&g, tx),
                 });
+                self.board.history.restoring = false;
                 if let Some(t) = tab {
                     self.brief.tab = t;
                 }
@@ -974,11 +977,11 @@ impl App {
             Command::CursorUp => {
                 self.active_mut().cursor_up(tx);
             }
-            Command::NextHunk => {
-                self.active_mut().next_hunk(true, tx);
-            }
-            Command::PrevHunk => {
-                self.active_mut().next_hunk(false, tx);
+            Command::NextHunk | Command::PrevHunk => {
+                let from = self.history_location();
+                if self.active_mut().next_hunk(cmd == Command::NextHunk, tx) {
+                    self.remember_scrolled_jump(from, tx);
+                }
             }
             Command::NextFile | Command::PrevFile => self.step_item(cmd == Command::NextFile, tx),
             Command::NextSection => self.step_section(true, tx),
@@ -1031,8 +1034,8 @@ impl App {
             Command::Map => self.toggle_map(),
             Command::NextMapView | Command::PrevMapView => self.step_map_view(cmd == Command::NextMapView),
             Command::Brief => self.toggle_reader_tab(),
-            Command::GoOverview => self.set_reader_tab(ReaderTab::Overview),
-            Command::GoChanges => self.set_reader_tab(ReaderTab::Changes),
+            Command::GoOverview => self.go_reader_tab(ReaderTab::Overview),
+            Command::GoChanges => self.go_reader_tab(ReaderTab::Changes),
             Command::Tour => self.start_tour(tx),
             Command::ToggleVerify => self.toggle_verify_card(),
             Command::FinishReview => self.finish_review(tx),

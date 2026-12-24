@@ -127,11 +127,11 @@ impl App {
     pub fn goto_note(&mut self, id: &str, tx: &mut rune::Tx) {
         let Some(n) = self.note(id) else { return };
         let Some(g) = self.file_of_note(&n) else { return };
-        self.set_reader_tab(super::ReaderTab::Changes);
         self.folded.remove(&format!("note:{id}"));
-        if let (Some(l), Some(a)) = (self.local(g), n.anchor) {
-            let at = rain_diffview::LineRef::new(a.side(), a.end_line());
-            self.active_mut().scroll_to_line(l, at, tx);
+        if let Some(a) = n.anchor {
+            self.goto_line(g, rain_diffview::LineRef::new(a.side(), a.end_line()), tx);
+        } else {
+            self.goto_file(g, tx);
         }
     }
 

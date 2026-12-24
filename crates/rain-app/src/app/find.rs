@@ -197,7 +197,7 @@ impl App {
             LineRef::new(Side::Old, rec.old)
         };
         let hidden = self.hit_is_past_the_cut(f, i);
-        self.active_mut().scroll_to_line(f, at, tx);
+        self.goto_line(self.global(f), at, tx);
         self.status = if hidden {
             format!("Match {} of {} · in the part of a long line that isn't drawn", self.find.at + 1, n)
         } else {
