@@ -111,8 +111,9 @@ file, return to a source link in Overview, or revisit a Map view.
 In Changes, select code and press `c` to comment or `?` to ask a question. The editor opens below
 the selection, on the selected side in split view. Press Cmd+Enter on macOS or Ctrl+Enter on
 Windows and Linux to send. Esc keeps a draft and **Cancel** discards it. Choose **Resume** or
-press the draft's gutter mark to return to where you left off. You can also discuss Overview
-sections, Map nodes and notes.
+press the draft's gutter mark to return to where you left off. Choose **Discard** beside
+**Resume** to remove that saved draft in one step. You can also discuss Overview sections,
+Map nodes and notes.
 
 Drag the grip at an inline card's right edge to resize comments, their editors and Intent notes
 together. Esc cancels a drag. You can also focus the grip with Tab and resize with Left or Right.

@@ -40,8 +40,10 @@ See the [macOS text shortcuts](https://support.apple.com/en-us/102650) and
 
 In a code comment or question, Escape keeps a draft. Clear the editor and press Escape to
 remove the draft, or use **Cancel** to discard it. Click **Resume** or the draft's pencil mark
-in the gutter to return to its saved selection. You can also Tab to either control and press
-Enter. The Comment shortcut acts on the current selection or cursor line.
+in the gutter to return to its saved selection. **Discard** beside **Resume** removes that
+saved draft in one step, leaving any open editor and its selection intact. You can Tab to
+either button or the gutter mark and press Enter. The Comment shortcut acts on the current
+selection or cursor line.
 
 In the Vim profile the Ctrl+P picker has two modes. It opens in insert mode: typing goes into the
 query and the arrows move. Escape switches to normal mode, keeping the query: `j` / `k` and the

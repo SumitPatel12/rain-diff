@@ -216,6 +216,66 @@ fn clicking_discard_removes_only_the_saved_anchor_and_keeps_the_open_editor() {
 }
 
 #[test]
+fn keyboard_discard_works_with_a_long_question_in_a_compact_split_card() {
+    let mut a = app(story(), true);
+    let width = crate::settings::ANNOTATION_MIN_WIDTH;
+    a.settings.annotation_width = Some(width);
+    let mut rt = sized_runtime(a, (1920.0, 1080.0));
+    rt.update(|s, _| {
+        s.apply_filter(&rain_tree::TreeFilter {
+            text: "AccountService.cs".into(),
+            ..Default::default()
+        });
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.active().files().len(), 1);
+    assert!(rt.state.global(0) > 0);
+    assert_eq!(rt.state.active().layout(0), rain_diffview::Layout::Split);
+    let line = rt.state.active().files()[0]
+        .lines
+        .iter()
+        .find(|l| l.kind == rain_core::LineKind::Added)
+        .unwrap()
+        .new;
+    rt.update(move |s, tx| {
+        s.active_mut().set_cursor(Some((0, LineRef::new(Side::New, line))));
+        s.open_question(tx);
+        let _ = s
+            .composer_edit
+            .paste("Why should this request accept both formats when the caller has already normalized the input?");
+    });
+    settle(&mut rt);
+    press(&mut rt, Key::Escape, Mods::NONE);
+
+    let elements = rt.elements();
+    let rect = |key| elements.iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).unwrap().rect;
+    let card = rect("draft");
+    let resume = rect("resume-draft");
+    let discard = rect("discard-draft");
+    let preview = elements
+        .iter()
+        .find(|e| !e.exiting && e.text.as_deref().is_some_and(|t| t.starts_with("Why should")))
+        .unwrap()
+        .rect;
+    assert_eq!(card[2], width);
+    assert!(preview[2] >= 60.0, "visible preview space: {preview:?}");
+    assert_eq!(resume[1], discard[1]);
+    assert!(card[0] <= resume[0] && resume[0] + resume[2] <= discard[0] && discard[0] + discard[2] <= card[0] + card[2]);
+
+    assert!(tab_to(&mut rt, "resume-draft"));
+    press(&mut rt, Key::Tab, Mods::NONE);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.focused && !e.exiting && e.key.as_deref() == Some("discard-draft"))
+    );
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert!(rt.state.mirror.drafts.is_empty());
+    assert!(rt.state.composer.is_none());
+    assert!(!live(&rt, "draft"));
+}
+
+#[test]
 fn drafts_survive_a_restart_with_their_mode_and_a_mark() {
     let dir = temp_dir();
     let launch = Launch {

@@ -200,6 +200,7 @@ impl App {
         self.open_composer(file, anchor, preview, None, tx);
     }
 
+    /// Removes the draft at its exact saved repository, path and anchor without opening its editor.
     pub(crate) fn discard_draft(&mut self, repo: &str, path: &str, anchor: Anchor) {
         self.mutate(|s| {
             ops::take_draft(s, repo, path, anchor);

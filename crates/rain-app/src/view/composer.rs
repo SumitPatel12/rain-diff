@@ -96,7 +96,7 @@ pub(super) fn inline(s: &App, k: &Kit) -> El {
     wired(s, k).on_layout_tx(|s: &mut App, rect, tx| s.composer_laid_out(rect, tx))
 }
 
-/// Shows the draft's first line and a button to reopen it at its saved anchor.
+/// Previews the saved draft and offers actions to resume or discard it at its exact anchor.
 pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
     let anchor = d.anchor;
     let (repo, path) = (d.repo.clone(), d.file_path.clone());
@@ -111,6 +111,7 @@ pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
         .role("note")
         .label(what)
         .w_full()
+        .flex_wrap()
         .gap(8.0)
         .px(8.0)
         .py(4.0)
@@ -118,13 +119,25 @@ pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
         .border(1.0, k.c.border_strong)
         .border_dash(2.0, 3.0)
         .center_y()
-        .child(text(what).font(k.ty.small_medium).color(k.c.text_muted))
-        .child(text(first).font(k.ty.small).color(k.c.text_base).truncate().grow(1.0).shrink())
-        .child(outline("resume-draft", "Resume", None, 22.0, k).on_activate_tx(move |s, tx| s.resume_draft(file, anchor, tx)))
+        .justify_end()
         .child(
-            outline("discard-draft", "Discard", None, 22.0, k)
-                .preserve_focus_on_press(true)
-                .on_activate(move |s| s.discard_draft(&repo, &path, anchor)),
+            row()
+                .min_w(144.0)
+                .grow(1.0)
+                .gap(8.0)
+                .center_y()
+                .child(text(what).font(k.ty.small_medium).color(k.c.text_muted))
+                .child(text(first).font(k.ty.small).color(k.c.text_base).truncate().grow(1.0).shrink()),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(outline("resume-draft", "Resume", None, 22.0, k).on_activate_tx(move |s, tx| s.resume_draft(file, anchor, tx)))
+                .child(
+                    outline("discard-draft", "Discard", None, 22.0, k)
+                        .preserve_focus_on_press(true)
+                        .on_activate(move |s| s.discard_draft(&repo, &path, anchor)),
+                ),
         )
 }
 
