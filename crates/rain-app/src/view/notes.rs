@@ -5,6 +5,7 @@ use rain_core::{Anchor, Note};
 use rune::{Cursor, El, col, el, row, text};
 use rune_kit::{Kit, Markdown};
 
+use super::diff::{ANNOTATION_INSET, annotation_card};
 use super::icons;
 use super::ui::{Activate, Ghost, sr};
 use crate::app::App;
@@ -159,7 +160,7 @@ fn build_note(s: &App, n: &Note, label: &'static str, k: &Kit) -> El {
         .build(k);
     let long = drawn_lines(&n.body) > CLIP_LINES;
     let open = long && s.note_expanded(&n.id);
-    let mut body = col().key("note-body").w_full().max_w(1000.0).child(md);
+    let mut body = col().key("note-body").w_full().child(md);
     if long && !open {
         body = body.max_h(TYPE.ui.line_height * CLIP_LINES as f32).clip_fade(0.0, 0.0, 0.0, 24.0);
     }
@@ -234,12 +235,13 @@ pub(super) fn file_card(s: &App, g: usize, k: &Kit) -> Option<El> {
         .role("group")
         .label("File notes")
         .w_full()
-        .px(12.0)
+        .px(ANNOTATION_INSET)
         .pt(6.0)
         .pb(2.0)
         .gap(6.0);
+    let room = s.active().view_width() - 2.0 * ANNOTATION_INSET;
     for n in notes {
-        c = c.child(super::diff::annotation_card(s, k, note_view(s, n, k)));
+        c = c.child(annotation_card(s, k, room, note_view(s, n, k)).key(format!("file-card-{}", n.id)));
     }
     Some(c)
 }

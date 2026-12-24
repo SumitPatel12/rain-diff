@@ -5,14 +5,18 @@ use rain_comments::{CardLook, ThreadCard, anchor_label, ops};
 use rain_core::command::Command;
 use rain_core::{AnchorState, Thread, ThreadKind};
 use rain_diffview::{Annotation, DiffColors, DiffView};
-use rune::{Cursor, El, Tx, col, el, row, text};
+use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, Tx, col, el, row, text};
 use rune_kit::{Kit, Placement, popover};
 
 use super::icons;
 use super::ui::{Activate, Ghost, group_tag, hairline_bottom, sr};
 use super::{composer, notes, ruler, wholefile};
 use crate::app::{App, ME};
+use crate::settings::ANNOTATION_MIN_WIDTH;
 use crate::theme::{TYPE, radius};
+
+pub(super) const ANNOTATION_INSET: f32 = 12.0;
+const STRIP_INSET: f32 = 38.0;
 
 pub(super) fn colors(k: &Kit) -> DiffColors {
     let (s, r) = sr(k);
@@ -352,8 +356,8 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
         .role("group")
         .label("Threads that moved or lost their line")
         .w_full()
-        .pl(38.0)
-        .pr(12.0)
+        .pl(STRIP_INSET)
+        .pr(ANNOTATION_INSET)
         .pt(5.0)
         .pb(6.0)
         .gap(6.0)
@@ -372,22 +376,129 @@ fn reanchor_strip(s: &App, g: usize, k: &Kit) -> Option<El> {
             .collect();
         if !badges.is_empty() {
             // Out to the strip's left edge, where the diff's marks column sits.
-            strip = strip.child(row().key("strip-badges").ml(-38.0).flex_wrap().children(badges));
+            strip = strip.child(row().key("strip-badges").ml(-STRIP_INSET).flex_wrap().children(badges));
         }
+        let room = s.active().view_width() - STRIP_INSET - ANNOTATION_INSET;
         for t in threads.into_iter().filter(|t| !s.is_folded(&t.id)) {
-            strip = strip.child(annotation_card(s, k, card(s, t, k)));
+            strip = strip.child(annotation_card(s, k, room, card(s, t, k)).key(format!("strip-card-{}", t.id)));
         }
     }
     Some(strip)
 }
 
-pub(super) fn annotation_card(s: &App, k: &Kit, card: El) -> El {
-    let width = s.settings.annotation_width.unwrap_or(41.0 * k.ty.body.size);
-    col().w_full().max_w(width).min_w(0.0).child(card)
+pub(super) fn annotation_card(s: &App, k: &Kit, room: f32, card: El) -> El {
+    let preferred = s
+        .annotation_width_preview
+        .or(s.settings.annotation_width)
+        .unwrap_or(41.0 * k.ty.body.size);
+    let card = col().w_full().max_w(preferred).min_w(0.0).child(card);
+    if room <= 0.0 {
+        return card;
+    }
+    card.child(annotation_grip(k, preferred.min(room), room))
+}
+
+fn save_annotation_width(s: &mut App, width: Option<f32>) {
+    if s.settings.annotation_width != width {
+        s.settings.annotation_width = width;
+        s.save_settings();
+    }
+}
+
+fn annotation_grip(k: &Kit, width: f32, room: f32) -> El {
+    let (surf, r) = sr(k);
+    let min = ANNOTATION_MIN_WIDTH.min(room);
+    let step = 24.0;
+    let adjust = move |s: &mut App, delta: f32, tx: &mut Tx| {
+        let next = (width + delta).clamp(min, room);
+        if next != width {
+            tx.instant();
+            save_annotation_width(s, Some(next));
+        }
+    };
+    let reset = |s: &mut App, tx: &mut Tx| {
+        tx.instant();
+        save_annotation_width(s, None);
+    };
+    el().key("annotation-grip")
+        .role("separator")
+        .label("Resize inline cards")
+        .help("Drag or use Left and Right to resize inline cards. Double-click or press Enter to reset.")
+        .range_value(width.into(), min.into(), room.into())
+        .focusable(true)
+        .preserve_focus_on_press(true)
+        .focus_ring(1.0, 0.0, r.focus)
+        .cursor(Cursor::ResizeColumn)
+        .pin(None, Some(4.0), Some(-8.0), Some(4.0))
+        .w(8.0)
+        .hover_group()
+        .child(
+            el().pin(Some(2.0), Some(5.0), None, Some(5.0))
+                .w(2.0)
+                .radius(1.0)
+                .fill(surf.strong_line)
+                .group_opacity(0.45, 1.0)
+                .a11y_hidden(),
+        )
+        .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+            let next = (d.data + d.dx).clamp(min, room);
+            match d.phase {
+                Phase::Down => {
+                    d.data = width;
+                    tx.live_only();
+                }
+                Phase::Move => {
+                    let preview = ((next - d.data).abs() >= 1.0).then_some(next);
+                    if preview == s.annotation_width_preview {
+                        tx.live_only();
+                    } else {
+                        s.annotation_width_preview = preview;
+                        tx.instant();
+                    }
+                }
+                Phase::Up => {
+                    s.annotation_width_preview = None;
+                    if !d.cancelled() && (next - d.data).abs() >= 1.0 {
+                        save_annotation_width(s, Some(next));
+                    }
+                    tx.instant();
+                }
+            }
+        })
+        .on_double_press(reset)
+        .on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.mods.ctrl || ev.mods.cmd || ev.mods.alt {
+                return false;
+            }
+            match ev.key {
+                Key::Left => adjust(s, -step, tx),
+                Key::Right => adjust(s, step, tx),
+                Key::Enter => reset(s, tx),
+                _ => return false,
+            }
+            true
+        })
+        .a11y_action("narrow", "Narrow inline cards", move |s, tx| adjust(s, -step, tx))
+        .a11y_action("widen", "Widen inline cards", move |s, tx| adjust(s, step, tx))
+        .a11y_action("reset", "Reset inline card width", reset)
 }
 
 fn annotation(s: &App, a: &Annotation, k: &Kit) -> El {
-    let inset = |card| col().w_full().px(12.0).pt(6.0).pb(8.0).child(annotation_card(s, k, card));
+    let inset = |card| {
+        let st = s.active();
+        let width = st.view_width();
+        let pane = if st.layout(a.file) == rain_diffview::Layout::Split {
+            (width - 1.0) / 2.0
+        } else {
+            width
+        };
+        col()
+            .w_full()
+            .px(ANNOTATION_INSET)
+            .pt(6.0)
+            .pb(8.0)
+            .child(annotation_card(s, k, pane - 2.0 * ANNOTATION_INSET, card))
+    };
     if a.id == "composer" {
         return inset(composer::inline(s, k));
     }

@@ -149,9 +149,8 @@ pub const EXPAND_STEP: u32 = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Layout {
-    /// One column across the whole width: every file in unified mode, and in split mode a file
-    /// with one side only (added, deleted, binary, rename-only, contents unavailable) or every
-    /// file while the view is too narrow for two sides.
+    /// One column spanning the view. Used in unified mode, for files with one side, and when a
+    /// split view is too narrow for two panes.
     Single,
     Split,
 }
@@ -2078,7 +2077,8 @@ impl DiffState {
         self.viewport.set((width, advance));
     }
 
-    pub(crate) fn view_width(&self) -> f32 {
+    /// Last measured viewport width in points, across both panes in split view. Zero before layout.
+    pub fn view_width(&self) -> f32 {
         self.viewport.get().0
     }
 

@@ -76,6 +76,11 @@ the adapter and backend.
 `Ctrl+K`). Sessions live in `%LOCALAPPDATA%\Rain\sessions\`. On macOS the folder is
 `~/Library/Application Support/Rain`.
 
+Drag the grip at an inline card's right edge to resize comments, their editors and Intent
+notes in Changes. Focus the grip and press Left or Right to resize from the keyboard.
+Double-click the grip or press Enter while it is focused to restore the default.
+Rain remembers the width and fits the cards to the available space when the reader narrows.
+
 ```json
 {
   "theme": "system",
@@ -93,6 +98,7 @@ the adapter and backend.
 | `layout` | `split` (default; falls back to unified when a side is too narrow, and says so), `auto` (the same, silently), `unified` |
 | `density` | `compact` (default), `comfortable` |
 | `codeSize` | `S`, `M` (default), `L` |
+| `annotationWidth` | preferred width of inline cards in points. Omit it to use the font-relative default |
 | `editor` | open-in-editor command with `{path}` and `{line}` |
 | `ask` | the local command that answers questions when no agent is attached (prompt on stdin, answer on stdout); `redact` globs are never sent |
 

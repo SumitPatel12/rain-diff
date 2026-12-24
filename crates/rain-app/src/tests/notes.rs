@@ -1,7 +1,7 @@
 use rain_comments::{add_notes, remove_note};
 use rain_core::{Anchor, Note, NoteKind, Side};
 use rain_diffview::LineRef;
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, Mods, Runtime};
 
 use super::*;
 
@@ -104,6 +104,179 @@ fn overview_intent_notes_still_render_inline_with_their_label() {
     let n = live(&rt, "note-overview:record-before-refresh").expect("intent note row");
     assert_eq!(n.label.as_deref(), Some("Intent"));
     assert!(rt.state.mirror.notes.is_empty(), "overview notes are never stored");
+}
+
+#[test]
+fn annotation_width_drag_rewraps_rows_and_saves_only_on_release() {
+    let mut rt = super::vim::vim_rt(30_000);
+    let path = rt.state.settings_path.clone().unwrap();
+    let [first, second] = {
+        let mut session = rt.state.shared.lock();
+        let body = "The loop groups each item's changes before writing them to the output. ".repeat(11);
+        [4, 5].map(|line| {
+            rain_comments::ops::add_thread(
+                &mut session,
+                "",
+                "v.rs",
+                Anchor::Line { side: Side::New, line },
+                &body,
+                Some("Reviewer"),
+                None,
+            )
+        })
+    };
+    rt.state.shared.notify();
+    goto(&mut rt, "v.rs", Some(4));
+    let card = |rt: &Runtime<App>, id: &str| {
+        live(rt, &format!("thread-{id}"))
+            .unwrap_or_else(|| panic!("missing {id}: {:?}", rt.state.active().annotations()))
+            .rect
+    };
+    let grip = |rt: &Runtime<App>| {
+        let annotation = format!("/a.{first}/");
+        let r = rt
+            .elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some("annotation-grip") && e.path.contains(&annotation))
+            .expect("inline resize grip");
+        assert_eq!(r.role, "separator");
+        (r.rect[0] + r.rect[2] / 2.0, r.rect[1] + r.rect[3] / 2.0)
+    };
+    let before = card(&rt, &first);
+    assert_eq!(before[2], 41.0 * crate::theme::TYPE.body.size);
+    let (x, y) = grip(&rt);
+    assert!(x > before[0] + before[2], "the grip leaves card content available");
+    let disk = std::fs::read(&path).unwrap();
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    let counts = super::counts::counted(&mut rt, |rt| {
+        for dx in [60.0, 120.0, 180.0] {
+            rt.pointer_move(x + dx, y);
+            rt.frame(1.0 / 60.0);
+        }
+    });
+    assert_eq!((counts.layouts, counts.rekeys), (0, 0), "{counts:?}");
+    assert!(counts.line_rows <= 8, "{counts:?}");
+    println!("three drag frames: {counts:?}");
+    let wide = card(&rt, &first);
+    assert_eq!(wide[2], before[2] + 180.0);
+    assert!(wide[3] < before[3], "wrapped lines get shorter");
+    let below = card(&rt, &second);
+    assert!(below[1] >= wide[1] + wide[3], "cards must not overlap");
+    assert_eq!(rt.state.settings.annotation_width, None);
+    assert_eq!(std::fs::read(&path).unwrap(), disk);
+    rt.pointer_up(x + 180.0, y);
+    settle(&mut rt);
+    assert_eq!(crate::settings::Settings::load(&path).annotation_width, Some(wide[2]));
+    assert_eq!(card(&rt, &second)[2], wide[2]);
+    let mut reopened = App::new(rt.state.launch.clone(), Default::default(), None, Some(path.clone()));
+    reopened.load_now();
+    let mut reopened = runtime(reopened);
+    goto(&mut reopened, "v.rs", Some(4));
+    typed(&mut reopened, "c");
+    assert_eq!(live(&reopened, "composer").unwrap().rect[2], wide[2]);
+    let (gx, gy) = reopened.find("annotation-grip").unwrap();
+    reopened.pointer_down(gx, gy);
+    reopened.frame(1.0 / 60.0);
+    reopened.pointer_move(gx + 24.0, gy);
+    reopened.frame(1.0 / 60.0);
+    assert_eq!(live(&reopened, "composer").unwrap().rect[2], wide[2] + 24.0);
+    press(&mut reopened, Key::Escape, Mods::default());
+    typed(&mut reopened, "A new comment");
+    assert_eq!(reopened.state.composer_edit.text, "A new comment");
+
+    let (x, y) = grip(&rt);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x - 360.0, y);
+    rt.frame(1.0 / 60.0);
+    let narrow = card(&rt, &first);
+    assert_eq!(narrow[2], wide[2] - 360.0);
+    assert!(narrow[3] > before[3], "shrinking grows the measured row");
+    assert!(card(&rt, &second)[1] >= narrow[1] + narrow[3]);
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(card(&rt, &first), wide);
+    assert_eq!(crate::settings::Settings::load(&path).annotation_width, Some(wide[2]));
+
+    settle(&mut rt);
+    let (x, y) = grip(&rt);
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    assert_eq!(card(&rt, &first)[2], before[2]);
+    assert_eq!(crate::settings::Settings::load(&path).annotation_width, None);
+    let idle = super::counts::idle_counts(&mut rt, 60);
+    idle.at_most(
+        super::counts::Counts {
+            allocs: 360,
+            ..Default::default()
+        },
+        "idle with resized cards",
+    );
+}
+
+#[test]
+fn annotation_width_in_split_fits_each_pane_and_intent_matches_the_comment() {
+    const FILE: &str = "server/src/Api/VouchersController.cs";
+    const INTENT: &str = "note-overview:record-before-refresh";
+    let mut rt = sized_runtime(app(story(), true), (2000.0, 1000.0));
+    let id = rain_comments::ops::add_thread(
+        &mut rt.state.shared.lock(),
+        "server",
+        "src/Api/VouchersController.cs",
+        Anchor::Line { side: Side::New, line: 22 },
+        "An inline comment with an Intent note beside it.",
+        None,
+        None,
+    );
+    rt.state.shared.notify();
+    goto(&mut rt, FILE, Some(22));
+    let f = rt.state.index_of(FILE).unwrap();
+    assert_eq!(rt.state.active().layout(rt.state.local(f).unwrap()), rain_diffview::Layout::Split);
+    let width = |rt: &Runtime<App>| live(rt, INTENT).unwrap().rect[2];
+    let default = width(&rt);
+    assert_eq!(default, 41.0 * crate::theme::TYPE.body.size);
+    let matches = |rt: &Runtime<App>| assert_eq!(live(rt, &format!("thread-{id}")).unwrap().rect[2], width(rt));
+    matches(&rt);
+    assert!(tab_to(&mut rt, "annotation-grip"));
+    for _ in 0..4 {
+        press(&mut rt, Key::Right, Mods::default());
+    }
+    let wide = width(&rt);
+    assert!(wide > default);
+    matches(&rt);
+
+    rt.set_viewport((1600.0, 1000.0), 1.0);
+    settle(&mut rt);
+    goto(&mut rt, FILE, Some(22));
+    assert_eq!(rt.state.active().layout(rt.state.local(f).unwrap()), rain_diffview::Layout::Split);
+    let fitted = width(&rt);
+    assert!(fitted < wide);
+    matches(&rt);
+    assert_eq!(rt.state.settings.annotation_width, Some(wide));
+    let (x, y) = rt.find("annotation-grip").unwrap();
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x - 40.0, y);
+    rt.frame(1.0 / 60.0);
+    assert!((width(&rt) - (fitted - 40.0)).abs() <= 1.0);
+    press(&mut rt, Key::Escape, Mods::default());
+
+    rt.update(|s, _| s.set_layout(crate::settings::ViewLayout::Unified));
+    goto(&mut rt, FILE, Some(22));
+    assert_eq!(width(&rt), wide);
+    matches(&rt);
+
+    rt.set_viewport((620.0, 1000.0), 1.0);
+    goto(&mut rt, FILE, Some(22));
+    rt.update(|_, tx| tx.focus("annotation-grip", true));
+    press(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(rt.state.settings.annotation_width, None);
+    assert!(width(&rt) < default);
+    matches(&rt);
 }
 
 #[test]

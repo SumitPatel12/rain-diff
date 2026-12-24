@@ -128,6 +128,8 @@ pub struct App {
     pub settings: Settings,
     /// The settings as this window last loaded or saved them: what a save diffs against.
     settings_saved: Settings,
+    /// The width being previewed by a grip. Written to settings only on drop.
+    pub(crate) annotation_width_preview: Option<f32>,
     pub autosave: Option<Autosave>,
     pub phase: Phase,
     pub repos: Vec<RepoInfo>,
@@ -314,6 +316,7 @@ impl App {
             settings_path,
             settings_saved: settings.clone(),
             settings,
+            annotation_width_preview: None,
             autosave,
             phase: Phase::Loading("Starting".into()),
             repos: Vec::new(),
@@ -710,6 +713,7 @@ impl App {
         self.sidebar = layout::list_pane(settings.sidebar_width, settings.list_open);
         self.layout = LayoutState::default();
         self.settings = settings;
+        self.annotation_width_preview = None;
         self.apply_keymap();
     }
 
