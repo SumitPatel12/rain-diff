@@ -341,7 +341,9 @@ never come back through comment readback.
 - A `filePath` / `--file` is `<repo>/<path>`, or `<path>` with `--repo <repo>` (or `"repo"` in the
   JSON); with one repo open the bare `<path>` works too. With a repo named, the path is taken as
   written.
-- `--author` (default `claude`) fills every thread or reply that names none, in both forms. An
+- `--author` (default `claude`) fills every thread or reply that names none, in both forms. Use a
+  plain name for an agent. Rain reads `@login` as a GitHub contributor, so a reply signed that way
+  answers no question and raises no notification. An
   empty author (`--author=`) means the reviewer: a reviewer's `kind: question` starts the window's
   answerer (over HTTP only with the window's token, §2).
 - HTTP: `POST /api/comment-imports[?repo=server]` →
