@@ -5,6 +5,7 @@ use rain_core::{Draft, ThreadKind};
 use rune::{El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, Markdown};
 
+use super::ui::{Activate, outline};
 use crate::app::App;
 
 const PANEL_W: f32 = 640.0;
@@ -95,8 +96,9 @@ pub(super) fn inline(s: &App, k: &Kit) -> El {
     wired(s, k).on_layout_tx(|s: &mut App, rect, tx| s.composer_laid_out(rect, tx))
 }
 
-/// An unsent draft on its line: a dashed mark with its first line; `c` or `?` reopens it.
-pub(super) fn draft_mark(d: &Draft, k: &Kit) -> El {
+/// Shows the draft's first line and a button to reopen it at its saved anchor.
+pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
+    let anchor = d.anchor;
     let first = rain_comments::label::first_sentence(&d.text, 90);
     let what = if d.kind == Some(ThreadKind::Question) {
         "Draft question"
@@ -117,7 +119,7 @@ pub(super) fn draft_mark(d: &Draft, k: &Kit) -> El {
         .center_y()
         .child(text(what).font(k.ty.small_medium).color(k.c.text_muted))
         .child(text(first).font(k.ty.small).color(k.c.text_base).truncate().grow(1.0).shrink())
-        .child(text("c to continue").font(k.ty.small).color(k.c.text_faint))
+        .child(outline("resume-draft", "Resume", None, 22.0, k).on_activate_tx(move |s, tx| s.resume_draft(file, anchor, tx)))
 }
 
 /// The composer overlay for artifacts that do not have an inline surface.

@@ -128,7 +128,7 @@ impl App {
             .find(|d| d.anchor == anchor && self.file_of_draft(d) == Some(file))
     }
 
-    /// `c`: opens the composer for the selection or cursor line.
+    /// `c`: opens the composer for the selection or cursor line, resuming an exact match.
     pub fn comment(&mut self, tx: &mut Tx) {
         self.leave_posted_line();
         self.comment_in(ComposerMode::Comment, tx);
@@ -189,6 +189,20 @@ impl App {
         let file = self.global(lines.file);
         self.reset_composer_ui(mode);
         self.open_composer(file, anchor, quote, None, tx);
+    }
+
+    /// Opens the draft at `anchor` in the given file, independently of the cursor and selection.
+    pub(crate) fn resume_draft(&mut self, file: usize, anchor: Anchor, tx: &mut Tx) {
+        if self.local(file).is_none() || self.code_draft(file, anchor).is_none() {
+            return;
+        }
+        let preview = if matches!(anchor, Anchor::Span { .. }) {
+            ops::anchor_text(&self.diff.files()[file], &anchor).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        self.reset_composer_ui(ComposerMode::Comment);
+        self.open_composer(file, anchor, preview, None, tx);
     }
 
     /// Whether thread `t` sits on a diff line, where folding sends it to the gutter.

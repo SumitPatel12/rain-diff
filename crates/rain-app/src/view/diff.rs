@@ -504,7 +504,7 @@ fn annotation(s: &App, a: &Annotation, k: &Kit) -> El {
             .parse::<usize>()
             .ok()
             .and_then(|i| s.mirror.drafts.get(i))
-            .map_or_else(el, |d| inset(composer::draft_mark(d, k)));
+            .map_or_else(el, |d| inset(composer::draft_mark(d, s.global(a.file), k)));
     }
     if let Some(id) = a.id.strip_prefix("note:") {
         if s.is_folded(&a.id) {
@@ -573,7 +573,7 @@ pub(super) fn card(s: &App, t: &Thread, k: &Kit) -> El {
 }
 
 /// The marks column by a line: a folded thread's badge (its message count, tinted by state),
-/// a folded note's ✦, or an unsent draft's dashed ✎. A press unfolds; hovering previews.
+/// a folded note's ✦, or a draft's dashed ✎. Press a mark to unfold its card or resume its draft.
 fn gutter_mark(s: &App, here: &[&Annotation], k: &Kit) -> Option<El> {
     let (surf, r) = sr(k);
     for a in here {
@@ -591,15 +591,15 @@ fn gutter_mark(s: &App, here: &[&Annotation], k: &Kit) -> Option<El> {
     }
     for a in here {
         if a.id.starts_with(App::DRAFT_PREFIX) {
-            let said = "Unsent draft — c to continue".to_owned();
+            let file = s.global(a.file);
+            let anchor = a.anchor;
+            let face = mark_box(rune::Color::TRANSPARENT, surf.strong_line)
+                .border_dash(2.0, 2.0)
+                .child(icons::draw(&icons::EDIT, 11.0, k.c.text_muted));
             return Some(
-                mark_box(rune::Color::TRANSPARENT, surf.strong_line)
-                    .border_dash(2.0, 2.0)
-                    .key("gm")
-                    .role("note")
-                    .label(said.clone())
-                    .help(said)
-                    .child(icons::draw(&icons::EDIT, 11.0, k.c.text_muted)),
+                mark_hit(face, "Resume draft".to_owned())
+                    .key("resume-draft-gutter")
+                    .on_activate_tx(move |s, tx| s.resume_draft(file, anchor, tx)),
             );
         }
     }

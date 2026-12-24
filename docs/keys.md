@@ -38,6 +38,11 @@ A Shift selection can be copied, commented on or used in a question. Escape clea
 See the [macOS text shortcuts](https://support.apple.com/en-us/102650) and
 [Windows text editing shortcuts](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows).
 
+In a code comment or question, Escape keeps a draft. Clear the editor and press Escape to
+remove the draft, or use **Cancel** to discard it. Click **Resume** or the draft's pencil mark
+in the gutter to return to its saved selection. You can also Tab to either control and press
+Enter. The Comment shortcut acts on the current selection or cursor line.
+
 In the Vim profile the Ctrl+P picker has two modes. It opens in insert mode: typing goes into the
 query and the arrows move. Escape switches to normal mode, keeping the query: `j` / `k` and the
 arrows move, `gg` / `G` go to the top and bottom, Enter goes, `i` or `/` type again, and Escape

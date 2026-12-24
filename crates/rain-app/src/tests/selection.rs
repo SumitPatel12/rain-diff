@@ -520,6 +520,45 @@ fn keys_still_open_the_inline_composer_on_a_selection() {
 }
 
 #[test]
+fn a_span_draft_resumes_from_its_button_or_gutter_after_the_selection_is_lost() {
+    let (mut rt, first, _) = selected();
+    let span = rt.state.active().span_selection().unwrap().clone();
+    typed(&mut rt, "?Why both lines?");
+    press(&mut rt, Key::Escape, Mods::NONE);
+
+    let [x, y, _, h] = code(&rt, first).rect;
+    rt.pointer_down(x + 8.0, y + h / 2.0);
+    rt.pointer_up(x + 8.0, y + h / 2.0);
+    settle(&mut rt);
+    assert!(rt.state.active().span_selection().is_none());
+    typed(&mut rt, "c");
+    assert_eq!(
+        rt.state.composer.as_ref().unwrap().anchor,
+        Anchor::Line {
+            side: Side::New,
+            line: first
+        }
+    );
+    assert!(rt.state.composer_edit.text.is_empty());
+    press(&mut rt, Key::Escape, Mods::NONE);
+
+    let check_resumed = |rt: &Runtime<App>| {
+        let c = rt.state.composer.as_ref().unwrap();
+        assert_eq!((c.file, c.anchor, &c.preview), (0, span.anchor(), &span.text));
+        assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
+        assert_eq!(rt.state.composer_edit.text, "Why both lines?");
+        assert!(!live(rt, "draft"));
+    };
+    click(&mut rt, "resume-draft");
+    check_resumed(&rt);
+    press(&mut rt, Key::Escape, Mods::NONE);
+
+    assert!(tab_to(&mut rt, "resume-draft-gutter"), "Tab reaches the draft's gutter mark");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    check_resumed(&rt);
+}
+
+#[test]
 fn a_line_range_shows_the_toolbar_at_its_last_row() {
     let mut rt = runtime(app(story(), true));
     let lines = added_lines(&rt, 12);
