@@ -9,7 +9,7 @@ use std::sync::Arc;
 use common::patch::{from_texts, parse};
 use rain_core::comments::Anchor;
 use rain_core::diff::{FileDiff, LineKind, Side};
-use rain_diffview::{Annotation, DiffMode, DiffState, DiffView, LineRef, SCROLL_KEY};
+use rain_diffview::{Annotation, Caret, DiffMode, DiffState, DiffView, LineRef, SCROLL_KEY};
 use rune::{Cx, El, Env, Live, Runtime, Tx, col};
 use rune_kit::Kit;
 
@@ -339,6 +339,22 @@ fn scroll_live_follows_the_viewport_and_scroll_to_y_moves_it() {
     settle(&mut rt);
     let [offset, max, ..] = at.get();
     assert_eq!(offset, max, "clamped to the end");
+}
+
+#[test]
+fn a_saved_caret_survives_reindexing_and_a_shorter_unicode_line() {
+    let mut diff = DiffState::new(vec![from_texts("a", "old\n", "longer\n")]);
+    let at = LineRef::new(Side::New, 1);
+    let mut tx = Tx::default();
+    diff.scroll_to_line(0, at, &mut tx);
+    diff.caret(Caret::End, false, &mut tx);
+    let (_, saved) = diff.reading_position().unwrap();
+    let mut reloaded = DiffState::new(vec![from_texts("other", "", "one\n"), from_texts("a", "old\n", "café\n")]);
+    reloaded.restore_reading_position(1, saved, SCROLL_KEY, &mut tx);
+    assert_eq!(reloaded.cursor(), Some((1, at)));
+    assert_eq!(reloaded.cursor_byte(), Some("café".len()));
+    reloaded.caret(Caret::Left, false, &mut tx);
+    assert_eq!(reloaded.cursor_byte(), Some(3));
 }
 
 /// Every row's key leads back to the row.

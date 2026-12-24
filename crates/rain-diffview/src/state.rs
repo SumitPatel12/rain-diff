@@ -1,6 +1,4 @@
-//! What a diff view shows and where: the rows files, hunks and expanded ranges make, the line
-//! selection, the text-span selection, the line cursor, annotations, the side text selection
-//! copies, and the reading position.
+//! Diff rows, folding, selections, annotations, the caret and its reading position.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -21,9 +19,11 @@ use crate::myers;
 use crate::pairing::Pairing;
 
 mod caret;
+mod place;
 pub(crate) mod vim;
 
 pub use caret::Caret;
+pub use place::ReadingPosition;
 use vim::{Pending, Want};
 pub use vim::{Vim, VimKey, Visual};
 
@@ -1276,8 +1276,7 @@ impl DiffState {
         g.len.is_none_or(|len| off < len).then_some((h, off))
     }
 
-    /// Whether `file` shows line `at`, in a hunk or an unchanged range that is open; a collapsed
-    /// file counts as showing its lines.
+    /// Whether a hunk or open context shows this line, including in a collapsed file.
     pub fn shows_line(&self, file: usize, at: LineRef) -> bool {
         if at.line == 0 || file >= self.files.len() {
             return false;
@@ -1659,8 +1658,7 @@ impl DiffState {
         }
     }
 
-    /// The drawn part of row `r`'s text on `side`, when it shows that side: what the cursor
-    /// walks and a click lands in.
+    /// The drawn text a click or caret can reach on this side of the row.
     pub(crate) fn row_text(&self, r: u32, side: Side) -> Option<&str> {
         self.row_full(r, side).map(drawn_part)
     }
@@ -1711,8 +1709,7 @@ impl DiffState {
         self.nav = Some(r);
     }
 
-    /// Scroll to `file`'s line `at`, opening the range it's in if it's hidden, and put it
-    /// below the header. The cursor moves there.
+    /// Opens a line's range if needed and puts the caret there, below the header.
     pub fn scroll_to_line(&mut self, file: usize, at: LineRef, tx: &mut Tx) {
         if file >= self.files.len() {
             return;
@@ -1903,14 +1900,12 @@ impl DiffState {
         self.scroll.get()[1]
     }
 
-    /// The view records where it is scrolled here every frame it moves (no commit).
     pub(crate) fn scroll_cell(&self) -> Rc<std::cell::Cell<[f32; 3]>> {
         self.scroll.clone()
     }
 
-    /// The hunk at the reading position: the file and hunk index of the row under the sticky
-    /// header, a hunk counting from the unchanged lines before it (the file's first hunk while
-    /// its header is there).
+    /// The file and hunk under the sticky header, starting at the hunk's preceding gap.
+    /// The file header counts as its first hunk.
     pub fn visible_hunk(&self) -> Option<(usize, usize)> {
         let r = self.position();
         let f = self.rows.get(r as usize)?.file();
@@ -1946,8 +1941,7 @@ impl DiffState {
         Some(rain_core::hash::hunk_content_hash(f, f.hunks.get(hunk)?))
     }
 
-    /// Bring the next (or previous) hunk to just below the sticky header, with the cursor on
-    /// its first line.
+    /// Brings the next or previous hunk below the sticky header, with the caret on its first line.
     pub fn next_hunk(&mut self, forward: bool, tx: &mut Tx) -> bool {
         let cursor = self.cursor_row();
         let from = cursor.unwrap_or_else(|| self.position());
@@ -2144,8 +2138,7 @@ impl DiffState {
         tx.scroll_key_to(key, 0.0);
     }
 
-    /// Scroll so row `r` sits just below the sticky header: the row a header's height above it
-    /// goes to the top.
+    /// Places row `r` a header's height below the top of the viewport.
     fn reveal_below_header(&self, r: u32, tx: &mut Tx) {
         let mut top = r as usize;
         let mut room = 0.0;
@@ -2789,19 +2782,23 @@ impl DiffState {
         start.checked_add(top)
     }
 
-    /// Resolve a virtual list key to its current row without storing a key for every row.
-    pub fn row_of_key(&self, key: &str) -> Option<usize> {
+    fn parse_row_key(key: &str) -> Option<(u32, &str, Option<u32>)> {
         let rest = key.strip_prefix("df")?;
         let (file, tail) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
-        let fu: u32 = file.parse().ok()?;
-        let f = fu as usize;
-        let (tag, n) = match tail {
-            "" | ".note" => (tail, None),
+        let file = file.parse().ok()?;
+        match tail {
+            "" | ".note" => Some((file, tail, None)),
             _ => {
                 let (tag, n) = tail.split_at_checked(2)?;
-                (tag, Some(n.parse::<u32>().ok()?))
+                Some((file, tag, Some(n.parse().ok()?)))
             }
-        };
+        }
+    }
+
+    /// Resolves a virtual list key to its current row without storing a key for every row.
+    pub fn row_of_key(&self, key: &str) -> Option<usize> {
+        let (file, tag, n) = Self::parse_row_key(key)?;
+        let f = file as usize;
         let row = match (tag, n) {
             ("", None) => *self.file_rows.get(f)?,
             (".note", None) => self.file_rows.get(f)? + 1,
@@ -2810,8 +2807,7 @@ impl DiffState {
             (".n", Some(n)) => self.row_of(f, Side::New, n)?,
             _ => return None,
         } as usize;
-        let found = self.key_parts(*self.rows.get(row)?);
-        (found.0 == fu && found.1 == tag && found.2 == n).then_some(row)
+        (self.key_parts(*self.rows.get(row)?) == (file, tag, n)).then_some(row)
     }
 
     pub fn row_key(&self, i: usize) -> Option<String> {
