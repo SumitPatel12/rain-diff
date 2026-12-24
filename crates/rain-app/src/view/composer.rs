@@ -99,6 +99,7 @@ pub(super) fn inline(s: &App, k: &Kit) -> El {
 /// Shows the draft's first line and a button to reopen it at its saved anchor.
 pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
     let anchor = d.anchor;
+    let (repo, path) = (d.repo.clone(), d.file_path.clone());
     let first = rain_comments::label::first_sentence(&d.text, 90);
     let what = if d.kind == Some(ThreadKind::Question) {
         "Draft question"
@@ -120,6 +121,11 @@ pub(super) fn draft_mark(d: &Draft, file: usize, k: &Kit) -> El {
         .child(text(what).font(k.ty.small_medium).color(k.c.text_muted))
         .child(text(first).font(k.ty.small).color(k.c.text_base).truncate().grow(1.0).shrink())
         .child(outline("resume-draft", "Resume", None, 22.0, k).on_activate_tx(move |s, tx| s.resume_draft(file, anchor, tx)))
+        .child(
+            outline("discard-draft", "Discard", None, 22.0, k)
+                .preserve_focus_on_press(true)
+                .on_activate(move |s| s.discard_draft(&repo, &path, anchor)),
+        )
 }
 
 /// The composer overlay for artifacts that do not have an inline surface.

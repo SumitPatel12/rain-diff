@@ -200,6 +200,12 @@ impl App {
         self.open_composer(file, anchor, preview, None, tx);
     }
 
+    pub(crate) fn discard_draft(&mut self, repo: &str, path: &str, anchor: Anchor) {
+        self.mutate(|s| {
+            ops::take_draft(s, repo, path, anchor);
+        });
+    }
+
     /// Whether thread `t` sits on a diff line, where folding sends it to the gutter.
     pub fn folds_to_gutter(&self, t: &Thread) -> bool {
         !t.is_artifact() && t.placement() != AnchorState::Orphaned && self.file_of_thread(t).is_some()

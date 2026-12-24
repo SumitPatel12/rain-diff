@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use rain_comments::ComposerMode;
-use rain_core::{AnchorState, AnswerStatus, DismissReason, EventKind, Launch, Shared, Side, Target, TargetKind, ThreadKind, ThreadState};
+use rain_core::{
+    Anchor, AnchorState, AnswerStatus, DismissReason, Draft, EventKind, Launch, Shared, Side, Target, TargetKind, ThreadKind, ThreadState,
+};
 use rain_diffview::LineRef;
 use rune::{Key, Mods, Runtime};
 
@@ -145,6 +147,72 @@ fn cancel_discards_the_comment_instead_of_saving_a_draft() {
     assert!(rt.state.composer.is_none());
     assert!(rt.state.shared.lock().drafts.is_empty());
     assert!(!live(&rt, "draft"));
+}
+
+#[test]
+fn clicking_discard_removes_only_the_saved_anchor_and_keeps_the_open_editor() {
+    let mut a = app_with(Launch {
+        session: "discard".into(),
+        repos: vec![rain_core::RepoLaunch {
+            dir: scratch_repo(),
+            base: "HEAD~1".into(),
+            target: "HEAD".into(),
+            ..Default::default()
+        }],
+        ..Launch::default()
+    });
+    a.set_layout(crate::settings::ViewLayout::Unified);
+    let span = |side| Anchor::Span {
+        side,
+        start_line: 40,
+        start_col: 4,
+        end_line: 40,
+        end_col: 7,
+    };
+    let draft = |anchor, text: &str, kind| Draft {
+        file_path: "a.cs".into(),
+        anchor,
+        text: text.into(),
+        kind: Some(kind),
+        ..Default::default()
+    };
+    let other_drafts = [
+        draft(
+            Anchor::Line { side: Side::Old, line: 40 },
+            "Keep the whole-line comment",
+            ThreadKind::Comment,
+        ),
+        draft(span(Side::New), "Keep the new-side question", ThreadKind::Question),
+    ];
+    let question = draft(span(Side::Old), "Why remove this?", ThreadKind::Question);
+    a.mutate(|s| {
+        for draft in std::iter::once(question).chain(other_drafts.iter().cloned()) {
+            rain_comments::ops::save_draft(s, draft);
+        }
+    });
+    a.autosave.as_ref().unwrap().try_flush().unwrap();
+    let mut rt = runtime(a);
+    let cursor = Some((0, LineRef::new(Side::New, 41)));
+    rt.update(move |s, _| s.active_mut().set_cursor(cursor));
+    typed(&mut rt, "cKeep editing here");
+    press(&mut rt, Key::Left, shift());
+    let edit = rt.state.composer_edit.clone();
+    assert!(edit.focused && edit.anchor != edit.focus);
+    let version = rt.state.mirror.version;
+
+    click(&mut rt, "a.draft:0/draft/discard-draft");
+
+    assert_eq!(rt.state.mirror.drafts, other_drafts);
+    assert_eq!(rt.state.mirror.version, version + 1);
+    assert_eq!(
+        rt.state.composer.as_ref().unwrap().anchor,
+        Anchor::Line { side: Side::New, line: 41 }
+    );
+    assert_eq!(rt.state.composer_edit, edit);
+    assert_eq!(rt.state.active().cursor(), cursor);
+    rt.state.autosave.as_ref().unwrap().try_flush().unwrap();
+    let saved = rain_comments::SessionFile::load(rt.state.session_path.as_ref().unwrap()).unwrap();
+    assert_eq!(saved.drafts, other_drafts);
 }
 
 #[test]
