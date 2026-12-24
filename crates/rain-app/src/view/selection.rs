@@ -150,7 +150,7 @@ fn bar(s: &App, k: &Kit, cx: &Cx<App>, section: Option<&str>) -> Option<El> {
         .build(k)
         .key("sel-ask");
     let id = section.map(str::to_owned);
-    let copy = button("Copy", &super::icons::COPY, "Ctrl+C")
+    let copy = button("Copy", &super::icons::COPY, crate::keys::COPY_SHORTCUT)
         .on_press(move |s: &mut App, tx: &mut Tx| match &id {
             Some(id) => s.copy_section_selection(id, tx),
             None => s.copy_selection(tx),
@@ -189,7 +189,7 @@ fn section_menu(s: &App, k: &Kit, id: String, at: (f32, f32), layer: &mut Vec<El
         )
         .item(
             MenuItem::new(format!("Copy {what}"))
-                .shortcut("Ctrl+C")
+                .shortcut(crate::keys::COPY_SHORTCUT)
                 .on_select_tx(move |s: &mut App, tx: &mut Tx| s.copy_section_selection(&y_id, tx)),
         )
         .build(k, layer)
@@ -222,7 +222,7 @@ fn menu(s: &App, k: &Kit, cx: &Cx<App>, at: (f32, f32), layer: &mut Vec<El>) -> 
             } else {
                 format!("Copy {what}")
             })
-            .shortcut("Ctrl+C")
+            .shortcut(crate::keys::COPY_SHORTCUT)
             .on_select_tx(move |s: &mut App, tx: &mut Tx| s.diff_menu_copy(line, tx)),
         )
         .separator()

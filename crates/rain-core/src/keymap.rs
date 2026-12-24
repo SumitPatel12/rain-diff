@@ -164,19 +164,19 @@ impl Chord {
         Some(Chord::new(key, ctrl, shift, alt))
     }
 
-    /// As every hint shows it: `J`, `Ctrl+K`, `Ctrl+Shift+L`, `Space`, `Alt+Left`, `?`, and a
-    /// shifted character after Ctrl or Alt as its key: `Ctrl+Shift+-`.
+    /// The portable spelling used in settings, such as `Ctrl+Shift+L` or `Alt+Left`.
     pub fn display(&self) -> String {
         let mut out = String::new();
         self.write_display(&mut out);
         out
     }
 
-    /// Write the shortcut using the modifier names on the current platform.
-    pub fn write_label(&self, out: &mut String) {
-        self.write(out, cfg!(target_os = "macos"));
+    /// The chord with this platform's modifier names.
+    pub fn label(&self) -> String {
+        Shortcut::from(*self).label()
     }
 
+    /// Appends the portable spelling to `out`.
     pub fn write_display(&self, out: &mut String) {
         self.write(out, false);
     }
@@ -217,16 +217,15 @@ impl Chord {
         use ChordKey::*;
         let (c, s, a) = (self.ctrl, self.shift, self.alt);
         if a {
-            return (cfg!(target_os = "macos") && !c && matches!(self.key, Left | Right))
-                .then_some("Move by word (Shift extends the selection)");
+            return (MAC && !c && matches!(self.key, Left | Right)).then_some("Move by word (Shift extends the selection)");
         }
         Some(match self.key {
-            Left | Right if c && cfg!(target_os = "macos") => "Move to a line edge (Shift extends the selection)",
+            Left | Right if c && MAC => "Move to a line edge (Shift extends the selection)",
             Left | Right if c => "Move by word (Shift extends the selection)",
             Left | Right => "Move by character (Shift extends the selection)",
-            Up | Down if c && cfg!(target_os = "macos") => "First / last line (Shift extends the selection)",
+            Up | Down if c && MAC => "First / last line (Shift extends the selection)",
             Up | Down if !c => "Move by line (Shift extends the selection)",
-            Home | End if c => "First / last line (Shift extends the selection)",
+            Home | End if c || MAC => "First / last line (Shift extends the selection)",
             Home | End => "Line start / end (Shift extends the selection)",
             PageUp | PageDown if !c => "Page up / down (Shift extends the selection)",
             Char('c') if c && !s => "Copy the selection, or the line",
@@ -281,7 +280,7 @@ impl Shortcut {
         })
     }
 
-    /// As every hint shows it: the chord, or both with a space between (`g d`).
+    /// The portable spelling used in settings. A space separates two chords.
     pub fn display(&self) -> String {
         let mut out = String::new();
         self.write_display(&mut out);
@@ -290,24 +289,26 @@ impl Shortcut {
 
     /// The shortcut as shown to the user, with this platform's modifier names.
     pub fn label(&self) -> String {
-        let mut out = String::new();
+        let mut out = String::with_capacity(16);
         self.write_label(&mut out);
         out
     }
 
+    /// Appends the platform-specific label to `out`.
     pub fn write_label(&self, out: &mut String) {
-        self.first.write_label(out);
-        if let Some(then) = self.then {
-            out.push(' ');
-            then.write_label(out);
-        }
+        self.write(out, MAC);
     }
 
+    /// Appends the portable spelling to `out`.
     pub fn write_display(&self, out: &mut String) {
-        self.first.write_display(out);
+        self.write(out, false);
+    }
+
+    fn write(&self, out: &mut String, mac: bool) {
+        self.first.write(out, mac);
         if let Some(then) = self.then {
             out.push(' ');
-            then.write_display(out);
+            then.write(out, mac);
         }
     }
 }
@@ -482,9 +483,7 @@ static VS_CODE: [(&str, Command); 32] = [
     ("Escape", C::Escape),
 ];
 
-/// IntelliJ's Windows/Linux keymap: F7 / Shift+F7 differences, Alt+Left/Right files in the
-/// diff viewer, Ctrl+Alt+Left/Right back and forward, F4 jump to source, Ctrl+K commit,
-/// Ctrl+Shift+Minus / Equal collapse and expand all.
+/// JetBrains shortcuts leave Option+arrows available for word movement on macOS.
 static JETBRAINS: [(&str, Command); 32] = [
     ("Down", C::CursorDown),
     ("Up", C::CursorUp),

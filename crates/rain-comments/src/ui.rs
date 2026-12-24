@@ -419,8 +419,8 @@ impl<'t, S: 'static> ThreadCard<'t, S> {
         self.avatars.and_then(|f| f(author))
     }
 
-    /// Shows the inline reply composer bound to `edit`; its Ctrl+Enter sends
-    /// [`CardAction::Reply`] and Esc [`CardAction::CancelReply`].
+    /// Binds the reply editor to `edit`. Cmd+Enter on macOS or Ctrl+Enter elsewhere sends
+    /// [`CardAction::Reply`]. Esc sends [`CardAction::CancelReply`].
     pub fn reply_composer(mut self, edit: &TextEdit, access: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static) -> Self {
         self.reply = Some((edit.clone(), Rc::new(access)));
         self
@@ -1173,11 +1173,11 @@ type CancelFn<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 type ModeFn<S> = Rc<dyn Fn(&mut S, ComposerMode, &mut Tx)>;
 type KindFn<S> = Rc<dyn Fn(&mut S, ThreadKind, &mut Tx)>;
 
-/// A comment box: the anchor it comments on, the selected text, and a growing text area.
-/// Enter adds a line, Ctrl+Enter submits the trimmed text (and clears the box), Esc cancels.
-/// Unfocused, it leaves every key to the window (`j`/`k` move the diff); focused, it keeps them.
-/// Given a [`ComposerMode`] it shows the Comment | Question tabs (Ctrl+1/2), the type picker and
-/// blocking toggle in Comment mode, `+ suggestion`, `⤢` and Send.
+/// An expanding editor that shows the comment's anchor and selected text.
+/// Enter adds a line. Cmd+Enter on macOS or Ctrl+Enter elsewhere submits the trimmed text
+/// and clears the editor. Esc cancels. Only the focused editor handles keyboard input.
+/// Setting a [`ComposerMode`] adds Comment and Question tabs. Comment mode also offers a
+/// type picker, a blocking toggle and a suggestion action.
 pub struct Composer<S> {
     edit: TextEdit,
     access: EditAccess<S>,
@@ -1363,8 +1363,7 @@ impl<S: 'static> Composer<S> {
         };
         let key_send = send.clone();
         let cancel = self.on_cancel.clone();
-        let mode_fn = self.on_mode.clone();
-        let has_mode = self.mode.is_some();
+        let mode_fn = self.mode.and(self.on_mode.clone());
         let placeholder = self.placeholder.clone().unwrap_or_else(|| match shown_mode {
             Some(ComposerMode::Question) => format!("Ask a question… Claude answers here ({PRIMARY}+Enter to send, Esc keeps a draft)"),
             Some(ComposerMode::Comment) => format!("Comment… @claude asks Claude ({PRIMARY}+Enter to send, Esc keeps a draft)"),
@@ -1382,23 +1381,25 @@ impl<S: 'static> Composer<S> {
             .on_edit(move |s: &mut S| access(s))
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let chord = ev.mods.ctrl || ev.mods.cmd;
-                let digit = match &ev.key {
-                    Key::Command('1') => Some(ComposerMode::Comment),
-                    Key::Command('2') => Some(ComposerMode::Question),
-                    Key::Text(t) if t == "1" => Some(ComposerMode::Comment),
-                    Key::Text(t) if t == "2" => Some(ComposerMode::Question),
-                    _ => None,
-                };
                 if chord
-                    && has_mode
                     && !ev.mods.alt
                     && !ev.mods.shift
-                    && let Some(mode) = digit
+                    && let Some(set_mode) = &mode_fn
                 {
-                    if let Some(f) = &mode_fn {
-                        f(s, mode, tx);
+                    let digit = match &ev.key {
+                        Key::Command(c) => Some(*c),
+                        Key::Text(t) => t.parse().ok(),
+                        _ => None,
+                    };
+                    if let Some(digit @ ('1' | '2')) = digit {
+                        let mode = if digit == '1' {
+                            ComposerMode::Comment
+                        } else {
+                            ComposerMode::Question
+                        };
+                        set_mode(s, mode, tx);
+                        return true;
                     }
-                    return true;
                 }
                 match &ev.key {
                     Key::Enter if chord && !ev.mods.alt => {
@@ -1604,7 +1605,7 @@ static EXPAND: rune::Icon = rune::Icon {
     body: r#"<path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-/// `Comment Ctrl+1 | Question Ctrl+2` on the well.
+/// The mode switch shows the local shortcuts for switching between comment and question.
 fn mode_switch<S: 'static>(k: &Kit, m: ComposerMode, on_mode: Option<ModeFn<S>>) -> El {
     let mut seg = row()
         .key("mode-tabs")

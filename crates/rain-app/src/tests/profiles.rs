@@ -188,10 +188,6 @@ fn vim_motions_answer_only_in_the_vim_profile() {
     assert!(crate::palette::entries(&rt.state).iter().any(|e| e.kind == "Motion"));
 }
 
-fn shortcut_label(s: &str) -> String {
-    rain_core::keymap::Shortcut::parse(s).map_or_else(String::new, |k| k.label())
-}
-
 #[test]
 fn profile_switching_changes_lookups_and_every_hint() {
     let mut rt = rt_in(Profile::Vim, ViewLayout::Unified);

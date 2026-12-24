@@ -1000,7 +1000,6 @@ pub(super) fn artifact_composer(s: &App, d: &ArtifactDraft, k: &Kit) -> El {
         ComposerMode::Comment => (0, "A review comment on this part of the brief", "Comment…"),
         ComposerMode::Question => (1, "Claude answers here, as a reply", "Ask Claude…"),
     };
-    let send = if cfg!(target_os = "macos") { "Cmd+Enter" } else { "Ctrl+Enter" };
     let modes = SegmentedControl::new(&["Comment", "Question"], Some(i))
         .label("Mode")
         .on_pick(|s: &mut App, i, _: &mut Tx| s.set_artifact_mode(if i == 0 { ComposerMode::Comment } else { ComposerMode::Question }))
@@ -1014,7 +1013,7 @@ pub(super) fn artifact_composer(s: &App, d: &ArtifactDraft, k: &Kit) -> El {
             Composer::new(&s.brief.edit, |s: &mut App| &mut s.brief.edit)
                 .key("artifact-field")
                 .anchor_label(d.title.clone())
-                .placeholder(format!("{placeholder} ({send} to send, Esc to cancel)"))
+                .placeholder(format!("{placeholder} ({} to send, Esc to cancel)", crate::keys::SUBMIT_SHORTCUT))
                 .on_submit(|s: &mut App, body: String, _: &mut Tx| s.submit_artifact(body))
                 .on_cancel(|s: &mut App, _: &mut Tx| {
                     s.cancel_artifact();

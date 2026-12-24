@@ -113,7 +113,7 @@ File sync and replacement leave power-loss behavior of the parent directory to t
 - `rain-comments::an_older_snapshot_never_lands_after_a_newer_one`
 - `rain-comments::autosave_writes_after_the_debounce_and_on_drop`
 - `crates/rain-comments/src/store.rs:283` has `f.sync_all()`
-- `crates/rain-app/src/settings.rs:345` has `write_atomic`
+- `crates/rain-app/src/settings.rs:352` has `write_atomic`
 
 ## 6. A file Rain cannot read is kept, never saved over
 
@@ -279,7 +279,7 @@ highlight to show.
 - `rain-diffview::a_cut_line_says_how_much_is_not_drawn_and_a_normal_line_says_nothing`
 - `rain-diffview::the_current_match_past_the_cut_is_named_in_the_note`
 - `rain-diffview::comments_anchor_to_a_cut_line_and_a_span_past_the_cut_draws_nothing`
-- `crates/rain-diffview/src/state.rs:243` has `pub const LINE_CAP`
+- `crates/rain-diffview/src/state.rs:242` has `pub const LINE_CAP`
 
 ## 15. Two highlighters; the slow one never runs on the key-handling thread
 

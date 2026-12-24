@@ -118,7 +118,7 @@ pub struct Settings {
     /// The `Ctrl+P` picker's panel, as last dragged.
     #[serde(deserialize_with = "or_default")]
     pub picker_size: (f32, f32),
-    /// Preferred inline card width in points. When unset, the width follows the body font size.
+    /// Inline card width in points. `None` scales with the body font. Narrow panes keep the saved preference.
     #[serde(deserialize_with = "or_default", skip_serializing_if = "Option::is_none")]
     pub annotation_width: Option<f32>,
     /// Find in the diff matches fuzzily, not the text as typed.
@@ -346,7 +346,7 @@ impl Settings {
         self.annotation_width = self.annotation_width.filter(|&w| w.is_finite() && w >= ANNOTATION_MIN_WIDTH);
     }
 
-    /// Writes every key, atomically.
+    /// Atomically replaces the settings file, omitting unset preferences.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         rain_comments::store::write_atomic(path, &bytes)
@@ -455,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn annotation_width_defaults_persist_and_tolerates_bad_values() {
+    fn invalid_annotation_width_keeps_the_default_and_other_settings() {
         assert!(!serde_json::to_string(&Settings::default()).unwrap().contains("annotationWidth"));
         for width in ["null", "-8", "90", "1e300", r#""wide""#] {
             let s = Settings::parse(format!(r#"{{"annotationWidth": {width}, "sidebarWidth": 300}}"#).as_bytes()).unwrap();
@@ -615,7 +615,7 @@ mod tests {
         assert!(!text.contains("timeoutMs"), "an unset timeout is never written: {text}");
         let (km, problems) = old.keymap.build();
         assert!(problems.is_empty() && km.waiting_chord().is_none());
-        assert_eq!(km.hint(Command::Comment), "Ctrl+M");
+        assert_eq!(km.chord(Command::Comment).unwrap().display(), "Ctrl+M");
 
         let new = Settings::parse(br#"{"keymap": {"timeoutMs": 400, "overrides": {"reload": ["R", "g r"]}}}"#).unwrap();
         assert_eq!(new.keymap.timeout(), std::time::Duration::from_millis(400));
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(back, s);
         let (km, problems) = back.keymap.build();
         assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!(km.hint(Command::Comment), "Ctrl+M");
+        assert_eq!(km.chord(Command::Comment).unwrap().display(), "Ctrl+M");
         assert!(km.chords(Command::Ask).is_empty());
         assert_eq!(km.hint(Command::NextHunk), "F7");
 
@@ -667,7 +667,7 @@ mod tests {
         assert_eq!((odd.code_size, odd.keymap.profile), (CodeSize::L, Profile::Vim));
         let (km, problems) = odd.keymap.build();
         assert_eq!(problems.len(), 6, "{problems:?}");
-        assert_eq!(km.hint(Command::Picker), "Ctrl+Q");
+        assert_eq!(km.chord(Command::Picker).unwrap().display(), "Ctrl+Q");
         assert_eq!(km.hint(Command::Comment), "c", "an ignored entry leaves the default");
         assert_eq!(
             km.hint(Command::Reply),

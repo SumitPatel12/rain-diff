@@ -182,6 +182,7 @@ fn accept_hints_follow_the_profile() {
         (Profile::VsCode, "Ctrl+Z", "Ctrl+Enter"),
         (Profile::JetBrains, "Ctrl+Z", "Ctrl+Enter"),
     ] {
+        let [undo, viewed] = [undo, viewed].map(shortcut_label);
         rt.update(|s, _| {
             s.set_profile(p);
             if let Some((_, at)) = &mut s.board.snack {

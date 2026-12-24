@@ -98,6 +98,7 @@ fn ctrl_digits_switch_the_mode() {
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
     press(&mut rt, Key::Command('1'), ctrl());
     assert_eq!(rt.state.composer_ui.mode, ComposerMode::Comment);
+    assert_eq!(crate::view::hint_pairs(&rt.state)[0].0, shortcut_label("Ctrl+Enter"));
     assert!(rt.state.composer_edit.text.is_empty());
 }
 

@@ -79,7 +79,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
         if s.keymap_profile().vim_motions() {
             return fixed(&[("y", "yank · c comment · ? ask"), ("Esc", "leave visual")]);
         }
-        let mut v = fixed(&[("Ctrl+C", "copy")]);
+        let mut v = fixed(&[(crate::keys::COPY_SHORTCUT, "copy")]);
         v.extend([(Command::Comment, "comment"), (Command::Ask, "ask")].map(|(c, w)| (c.hint(), w.to_owned())));
         v.push(("Esc".into(), "clear".into()));
         return v.into_iter().filter(|(k, _)| !k.is_empty()).collect();
@@ -116,7 +116,7 @@ pub(crate) fn hint_pairs(s: &App) -> Vec<(String, String)> {
             .filter(|(k, _)| !k.is_empty())
             .collect();
     } else if s.composer.is_some() || s.reply_to.is_some() {
-        return fixed(&[("Ctrl+Enter", "send"), ("Esc", "keeps a draft")]);
+        return fixed(&[(crate::keys::SUBMIT_SHORTCUT, "send"), ("Esc", "keeps a draft")]);
     } else if s
         .focused_thread
         .as_deref()
@@ -215,16 +215,19 @@ pub(super) fn status_bar(s: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let k = &look.kit;
     let (_, r) = sr(k);
     let place = place(s);
-    let pairs: Vec<(String, String)> = hint_pairs(s).into_iter().take(2).collect();
-    let mut said: Vec<String> = place.iter().cloned().collect();
-    said.extend(pairs.iter().map(|(k, w)| format!("{k} {w}")));
-    let mut left = row()
-        .key("status-hints")
-        .label(said.join("  ·  "))
-        .gap(14.0)
-        .items_center()
-        .shrink()
-        .min_w(0.0);
+    let mut pairs = hint_pairs(s);
+    pairs.truncate(2);
+    let mut said = String::with_capacity(96);
+    said.push_str(place.as_deref().unwrap_or_default());
+    for (key, what) in &pairs {
+        if !said.is_empty() {
+            said.push_str("  ·  ");
+        }
+        said.push_str(key);
+        said.push(' ');
+        said.push_str(what);
+    }
+    let mut left = row().key("status-hints").label(said).gap(14.0).items_center().shrink().min_w(0.0);
     if let Some(p) = place {
         left = left.child(text(p).key("status-where").font(TYPE.small).color(k.c.text_base).a11y_hidden());
     }

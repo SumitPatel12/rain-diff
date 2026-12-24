@@ -12,6 +12,9 @@ use rune::{Key, KeyEvent, KeyPlatform, Tx};
 use crate::app::vim::vim_key_of;
 use crate::app::{App, Phase};
 
+pub(crate) const COPY_SHORTCUT: &str = if cfg!(target_os = "macos") { "Cmd+C" } else { "Ctrl+C" };
+pub(crate) const SUBMIT_SHORTCUT: &str = if cfg!(target_os = "macos") { "Cmd+Enter" } else { "Ctrl+Enter" };
+
 /// The first key of a two-key shortcut, with when it acts alone if it does.
 pub(crate) struct HeldKey {
     ev: KeyEvent,
@@ -38,7 +41,7 @@ impl KeyWait {
     }
 }
 
-/// The configurable chord, after built-in navigation has read the raw modifiers.
+/// Normalizes the primary modifier for saved shortcuts. Caret movement uses the raw event.
 fn chord_of(ev: &KeyEvent, platform: KeyPlatform) -> Option<Chord> {
     let m = ev.mods;
     let mac = platform == KeyPlatform::Mac;
@@ -156,15 +159,13 @@ impl App {
         self.raining() || self.shortcuts.recording.is_some()
     }
 
-    /// The keys every profile shares on the diff: cursor keys (Shift extends), Ctrl+A, and
-    /// Escape out of a Shift selection outside Vim. `None` leaves the key to the rest.
+    /// Handles built-in caret and selection commands before profile-specific shortcuts.
     fn universal_key(&mut self, ev: &KeyEvent, chord: Option<Chord>, tx: &mut Tx) -> Option<bool> {
         let platform = tx.key_platform();
         if !self.vim_live() {
             return None;
         }
         if let Some(k) = caret_of(ev, platform) {
-            self.active_mut().vim_cancel();
             return Some(self.active_mut().caret(k, ev.mods.shift, tx));
         }
         if ev.edit_command_on(platform) == Some('a') {
@@ -182,8 +183,7 @@ impl App {
         None
     }
 
-    /// Ctrl+C: the diff's line selection as before; else, with no text selected anywhere, the
-    /// visual selection or the cursor's line. False leaves it to a text selection.
+    /// Copies the selected lines or diff text, leaving native text selections to Rune.
     fn copy_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if self.active_mut().key(ev, tx) {
             return true;

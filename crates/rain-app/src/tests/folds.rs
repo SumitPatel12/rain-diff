@@ -213,13 +213,14 @@ fn fold_commands_answer_their_keys_and_show_them_in_the_menu_and_palette_per_pro
         let cmds = [Command::CollapseAllFiles, Command::ExpandAllFiles, Command::CollapseAllContext];
         let labels = ["Collapse all files", "Expand all files", "Collapse all context"];
         for ((c, label), key) in cmds.into_iter().zip(labels).zip(keys) {
+            let key = shortcut_label(key);
             let shown = menu_shortcut(&mut rt, label);
             assert_eq!(shown.as_deref().unwrap_or(""), key, "{p:?}: the menu's {label}");
             let hint = crate::palette::entries(&rt.state)
                 .into_iter()
                 .find(|e| e.item == crate::palette::Item::Cmd(c))
                 .map(|e| e.hint);
-            assert_eq!(hint.as_deref(), Some(key), "{p:?}: the palette's {label}");
+            assert_eq!(hint.as_deref(), Some(key.as_str()), "{p:?}: the palette's {label}");
         }
     }
 }

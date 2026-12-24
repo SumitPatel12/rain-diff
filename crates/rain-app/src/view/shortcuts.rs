@@ -123,7 +123,7 @@ fn conflict_bar(s: &App, k: &Kit) -> Option<El> {
             .child(
                 text(format!(
                     "{} is already {}. Give it to {}?",
-                    rain_core::keymap::Shortcut::from(c.chord).label(),
+                    c.chord.label(),
                     c.holder.label(),
                     c.cmd.label()
                 ))

@@ -20,6 +20,7 @@ pub enum Caret {
     WordRight,
     /// Next word end, as with Option+Right.
     WordEnd,
+    /// First non-blank grapheme, or column zero when already there.
     Home,
     /// Start of the line, before indentation.
     LineStart,
@@ -37,9 +38,9 @@ pub(super) fn caret_boundary(t: &str, col: usize) -> usize {
 }
 
 impl DiffState {
-    /// One cursor key; `extend` (Shift) grows the selection from where the cursor was. A plain
-    /// key holds a Shift selection until Esc or a click, and moves on in a visual mode `v`
-    /// started. With no cursor on screen the key only puts it there.
+    /// Moves the caret, placing it on the first visible code line if it was absent.
+    /// With `extend`, select the text between caret positions. A plain move keeps this
+    /// selection until Escape or a click. Vim visual mode keeps extending it instead.
     pub fn caret(&mut self, key: Caret, extend: bool, tx: &mut Tx) -> bool {
         self.pending = super::Pending::default();
         if !self.ensure_cursor(tx) {

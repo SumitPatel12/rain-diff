@@ -132,7 +132,11 @@ fn the_switch_turns_fuzzy_on_from_the_bar_the_keyboard_and_the_palette_and_is_re
     });
     settle(&mut rt);
     assert!(rt.state.find.hits.is_empty(), "exact: no line holds that text");
-    press(&mut rt, Key::Text("f".into()), alt());
+    if cfg!(target_os = "macos") {
+        press(&mut rt, Key::Command('f'), ctrl_shift());
+    } else {
+        press(&mut rt, Key::Text("f".into()), alt());
+    }
     assert!(!rt.state.find.hits.is_empty(), "switching searches the query again, fuzzily");
     assert!(tab_to(&mut rt, "find-fuzzy"), "Tab reaches it");
     press(&mut rt, Key::Enter, Mods::default());

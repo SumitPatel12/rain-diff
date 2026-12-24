@@ -277,6 +277,14 @@ pub(crate) fn story_rt() -> Runtime<App> {
     rt
 }
 
+fn shortcut_label(keys: &str) -> String {
+    if cfg!(target_os = "macos") {
+        keys.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+")
+    } else {
+        keys.to_owned()
+    }
+}
+
 pub(crate) fn ctrl() -> Mods {
     Mods {
         ctrl: !cfg!(target_os = "macos"),

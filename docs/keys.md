@@ -21,7 +21,7 @@ in development builds only (`--features design-mode`).
 | Left / Right | Move by character; at a line's end they go on to the next or previous line |
 | Ctrl+Left / Ctrl+Right (Windows and Linux) | Move to the previous / next word start |
 | Option+Left / Option+Right (macOS) | Move to the previous word start / next word end. Physical Control+Left / Right is also a word-start shortcut in the diff when macOS passes it to Rain |
-| Home / End (Windows and Linux) | First non-blank character (again: column 0) / end of the line |
+| Home / End (Windows and Linux) | First non-blank character / end of the line. Press Home again to reach column 0 |
 | Cmd+Left / Cmd+Right (macOS) | Start / end of the line |
 | Ctrl+Home / Ctrl+End (Windows and Linux), Cmd+Up / Cmd+Down or Home / End (macOS) | Start / end of the file |
 | PageUp / PageDown | Most of a page; the cursor moves with it and keeps its place on screen |
@@ -125,8 +125,8 @@ in the palette and on its button, and you can give it one.
 | Layout: auto, Go to Overview, Go to Changes, Copy all comments, Toggle theme | palette | palette | palette |
 
 The table uses Windows and Linux modifier names. On macOS, hints use Cmd and Option.
-Back and Forward use Cmd+[ and Cmd+] in every profile. JetBrains uses Cmd+PageUp and
-Cmd+PageDown for Previous and Next File. [JetBrains navigation shortcuts](https://www.jetbrains.com/guide/java/tutorials/reading-code/summary/)
+All three macOS profiles use `Cmd+[` and `Cmd+]` for [Back and Forward](navigation.md).
+The JetBrains profile uses Cmd+PageUp and Cmd+PageDown for Previous and Next File on macOS.
 
 Where the IDE has the action, the key is the IDE's: VS Code's Go to File (Ctrl+P), Show All
 Commands (Ctrl+Shift+P, F1), Find (Ctrl+F), Toggle Line Comment (Ctrl+/), inline chat (Ctrl+I),
@@ -191,8 +191,9 @@ picker and palette, plain Up and Down move through results. Modified arrows rema
 
 ## Overrides
 
-Overrides live in the settings file (`%LOCALAPPDATA%\Rain\settings.json`), and the shortcuts
-screen writes them for you:
+The shortcuts screen saves overrides in [settings.json](../README.md#settings).
+Rain writes Ctrl and Alt in that file on every platform so the same shortcuts work across
+machines. It also accepts Cmd and Option when you edit the file by hand.
 
 ```json
 "keymap": {

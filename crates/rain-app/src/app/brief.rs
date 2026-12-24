@@ -451,9 +451,10 @@ impl App {
         self.brief.composer = Some(ArtifactDraft { target, title, mode });
         self.brief.edit = TextEdit::default();
         self.brief.edit.focused = true;
+        let send = crate::keys::SUBMIT_SHORTCUT;
         self.status = match mode {
-            ComposerMode::Comment => "Comment · Ctrl+Enter sends · Esc cancels".into(),
-            ComposerMode::Question => "Question · Claude answers here · Ctrl+Enter sends".into(),
+            ComposerMode::Comment => format!("Comment · {send} sends · Esc cancels"),
+            ComposerMode::Question => format!("Question · Claude answers here · {send} sends"),
         };
     }
 

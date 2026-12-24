@@ -69,9 +69,11 @@ fn wired(s: &App, k: &Kit) -> El {
             editor = editor.preview(c.preview.clone());
         }
         if c.edit_of.is_some() {
-            let send = if cfg!(target_os = "macos") { "Cmd+Enter" } else { "Ctrl+Enter" };
             return editor
-                .placeholder(format!("Edit the message… ({send} to save, Esc to cancel)"))
+                .placeholder(format!(
+                    "Edit the message… ({} to save, Esc to cancel)",
+                    crate::keys::SUBMIT_SHORTCUT
+                ))
                 .build(k);
         }
         editor = editor.on_suggest(|s: &mut App, _: &mut Tx| s.insert_suggestion());
