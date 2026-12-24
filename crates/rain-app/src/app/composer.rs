@@ -141,12 +141,7 @@ impl App {
         };
         self.reset_composer_ui(mode);
         let title = artifact_title(&file_path, Some(&target));
-        let draft = self
-            .mirror
-            .drafts
-            .iter()
-            .find(|d| d.file_path == file_path && d.target.as_ref() == Some(&target))
-            .cloned();
+        let draft = self.artifact_draft(&file_path, &target).cloned();
         if let Some(d) = draft {
             self.restore_draft_kind(d.kind);
             let _ = self.composer_edit.paste(&d.text);
@@ -223,61 +218,11 @@ impl App {
         }
     }
 
-    /// Keeps the unsent text of an artifact composer; empty text drops it.
-    pub(crate) fn save_artifact_draft(&mut self, a: &ArtifactComposer, text: &str, kind: ThreadKind) {
-        let (path, target) = (a.file_path.clone(), a.target.clone());
-        let text = text.to_owned();
-        self.mutate(|s| {
-            let at = s
-                .drafts
-                .iter()
-                .position(|d| d.file_path == path && d.target.as_ref() == Some(&target));
-            match (at, text.is_empty()) {
-                (Some(i), true) => {
-                    s.drafts.remove(i);
-                }
-                (Some(i), false) => {
-                    s.drafts[i].text = text.clone();
-                    s.drafts[i].kind = Some(kind);
-                }
-                (None, true) => return,
-                (None, false) => s.drafts.push(Draft {
-                    file_path: path.clone(),
-                    text: text.clone(),
-                    kind: Some(kind),
-                    target: Some(target.clone()),
-                    ..Draft::default()
-                }),
-            }
-            s.version += 1;
-        });
-    }
-
-    pub(crate) fn take_artifact_draft(&mut self, a: &ArtifactComposer) {
-        let (path, target) = (a.file_path.clone(), a.target.clone());
-        self.mutate(|s| {
-            let before = s.drafts.len();
-            s.drafts.retain(|d| !(d.file_path == path && d.target.as_ref() == Some(&target)));
-            if s.drafts.len() != before {
-                s.version += 1;
-            }
-        });
-    }
-
-    /// Stamps the composer's kind on the code draft at `anchor`.
-    pub(crate) fn mark_draft_kind(&mut self, repo: &str, path: &str, anchor: rain_core::Anchor, kind: ThreadKind) {
-        let (repo, path) = (repo.to_owned(), path.to_owned());
-        self.mutate(|s| {
-            if let Some(d) = s
-                .drafts
-                .iter_mut()
-                .find(|d| d.repo == repo && d.file_path == path && d.anchor == anchor)
-                && d.kind != Some(kind)
-            {
-                d.kind = Some(kind);
-                s.version += 1;
-            }
-        });
+    pub(super) fn artifact_draft(&self, path: &str, target: &Target) -> Option<&Draft> {
+        self.mirror
+            .drafts
+            .iter()
+            .find(|d| d.repo.is_empty() && d.file_path == path && d.target.as_ref() == Some(target))
     }
 
     /// Records a change for `/api/events` readers; the window is the author.

@@ -411,38 +411,59 @@ pub fn is_viewed(s: &Session, repo: &str, file_path: &str, current_hash: &str) -
         .any(|v| v.repo == repo && v.file_path == file_path && v.diff_content_hash == current_hash)
 }
 
-/// Keeps one draft per anchor; empty text removes it.
+/// Updates the text of a draft at a code anchor. Empty text removes it.
 pub fn set_draft(s: &mut Session, repo: &str, file_path: &str, anchor: Anchor, text: &str) -> bool {
-    let pos = s
-        .drafts
-        .iter()
-        .position(|d| d.repo == repo && d.file_path == file_path && d.anchor == anchor);
-    match (pos, text.trim().is_empty()) {
+    let pos = draft_position(s, repo, file_path, anchor);
+    let mut draft = match pos {
+        Some(i) => s.drafts[i].clone(),
+        None => Draft {
+            repo: repo.to_owned(),
+            file_path: file_path.to_owned(),
+            anchor,
+            ..Draft::default()
+        },
+    };
+    draft.text = text.to_owned();
+    save_draft_at(s, pos, draft)
+}
+
+/// Stores a draft at its code anchor or artifact target. Empty text removes it.
+pub fn save_draft(s: &mut Session, draft: Draft) -> bool {
+    let pos = s.drafts.iter().position(|d| {
+        d.repo == draft.repo
+            && d.file_path == draft.file_path
+            && match &draft.target {
+                Some(target) => d.target.as_ref() == Some(target),
+                None => d.target.is_none() && d.anchor == draft.anchor,
+            }
+    });
+    save_draft_at(s, pos, draft)
+}
+
+fn save_draft_at(s: &mut Session, pos: Option<usize>, draft: Draft) -> bool {
+    match (pos, draft.text.trim().is_empty()) {
         (Some(i), true) => {
             s.drafts.remove(i);
         }
         (None, true) => return false,
-        (Some(i), false) if s.drafts[i].text == text => return false,
-        (Some(i), false) => s.drafts[i].text = text.to_owned(),
-        (None, false) => s.drafts.push(Draft {
-            repo: repo.to_owned(),
-            file_path: file_path.to_owned(),
-            anchor,
-            text: text.to_owned(),
-            ..Draft::default()
-        }),
+        (Some(i), false) if s.drafts[i] == draft => return false,
+        (Some(i), false) => s.drafts[i] = draft,
+        (None, false) => s.drafts.push(draft),
     }
     s.version += 1;
     true
 }
 
 pub fn take_draft(s: &mut Session, repo: &str, file_path: &str, anchor: Anchor) -> Option<String> {
-    let i = s
-        .drafts
-        .iter()
-        .position(|d| d.repo == repo && d.file_path == file_path && d.anchor == anchor)?;
+    let i = draft_position(s, repo, file_path, anchor)?;
     s.version += 1;
     Some(s.drafts.remove(i).text)
+}
+
+fn draft_position(s: &Session, repo: &str, file_path: &str, anchor: Anchor) -> Option<usize> {
+    s.drafts
+        .iter()
+        .position(|d| d.repo == repo && d.file_path == file_path && d.anchor == anchor)
 }
 
 /// The text an anchor covers in `file`, from the diff's own lines: whole lines joined by `\n`

@@ -444,7 +444,7 @@ impl App {
         let keep = self.current_key();
         // Its file index points into the old diff: keep the text as Esc does, before the swap.
         if self.composer.is_some() {
-            self.cancel_composer();
+            self.keep_composer_draft();
         }
         // Posted selections refer to the previous diff's file order.
         if let Some(posted) = self.composer_ui.posted.take()
@@ -929,14 +929,17 @@ impl App {
         if self.layout.top() == Some(Overlay::Map) && !self.diagram.lab_on && self.brief.composer.is_none() && self.close_map_pane() {
             return true;
         }
-        if self.layout.pop_layer().is_some() {
+        if let Some(layer) = self.layout.pop_layer() {
+            if layer == Overlay::Composer {
+                self.keep_composer_draft();
+            }
             return true;
         }
         if self.cancel_artifact() {
             return true;
         }
         if self.composer.is_some() {
-            self.cancel_composer();
+            self.keep_composer_draft();
             return true;
         }
         if self.reply_to.is_some() {

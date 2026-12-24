@@ -103,6 +103,51 @@ fn ctrl_digits_switch_the_mode() {
 }
 
 #[test]
+fn a_single_repo_draft_reopens_on_its_line_and_clearing_it_removes_it() {
+    let mut rt = on_a_line_of(repo_app(&scratch_repo(), Arc::new(Shared::default()), false));
+    let version = rt.state.mirror.version;
+    typed(&mut rt, "c  first");
+    press(&mut rt, Key::Escape, Mods::NONE);
+    assert!(live(&rt, "draft"));
+    assert_eq!(rt.state.mirror.version, version + 1, "one update saves the text and kind");
+    assert!(rt.state.mirror.drafts[0].repo.is_empty());
+    typed(&mut rt, "c");
+    assert_eq!(rt.state.composer_edit.text, "  first");
+    press(&mut rt, Key::Command('a'), ctrl());
+    press(&mut rt, Key::Backspace, Mods::NONE);
+    press(&mut rt, Key::Escape, Mods::NONE);
+    assert!(rt.state.shared.lock().drafts.is_empty());
+    assert!(!live(&rt, "draft"));
+}
+
+#[test]
+fn cancel_discards_the_comment_instead_of_saving_a_draft() {
+    let mut rt = on_a_line();
+    typed(&mut rt, "cdiscard me");
+    let version = rt.state.mirror.version;
+    click(&mut rt, "cancel-btn");
+    assert!(rt.state.composer.is_none());
+    assert_eq!(
+        rt.state.mirror.version, version,
+        "Cancel on a fresh comment leaves the session alone"
+    );
+    assert!(rt.state.shared.lock().drafts.is_empty());
+    assert!(!live(&rt, "draft"));
+
+    typed(&mut rt, "?save for later");
+    press(&mut rt, Key::Escape, Mods::NONE);
+    assert!(live(&rt, "draft"));
+    typed(&mut rt, "c");
+    assert_eq!(rt.state.composer_edit.text, "save for later");
+    assert_eq!(rt.state.composer_ui.mode, ComposerMode::Question);
+    typed(&mut rt, " or discard now");
+    click(&mut rt, "cancel-btn");
+    assert!(rt.state.composer.is_none());
+    assert!(rt.state.shared.lock().drafts.is_empty());
+    assert!(!live(&rt, "draft"));
+}
+
+#[test]
 fn drafts_survive_a_restart_with_their_mode_and_a_mark() {
     let dir = temp_dir();
     let launch = Launch {
@@ -488,7 +533,7 @@ fn comments_on_the_brief_and_map_nodes_use_the_same_composer() {
     assert!(!live(&rt, "overlay-composer"));
     assert_eq!(asks(&rt), 1);
 
-    rt.update(|s, _| {
+    let open_map = |s: &mut App, _: &mut rune::Tx| {
         s.comment_on_artifact(
             Target {
                 kind: TargetKind::Node,
@@ -498,7 +543,8 @@ fn comments_on_the_brief_and_map_nodes_use_the_same_composer() {
             },
             ComposerMode::Comment,
         )
-    });
+    };
+    rt.update(open_map);
     settle(&mut rt);
     typed(&mut rt, "odd edge");
     press(&mut rt, Key::Escape, Mods::default());
@@ -506,17 +552,7 @@ fn comments_on_the_brief_and_map_nodes_use_the_same_composer() {
     let d = rt.state.shared.lock().drafts.last().cloned().unwrap();
     assert_eq!(d.file_path, "@map");
     assert_eq!(d.text, "odd edge");
-    rt.update(|s, _| {
-        s.comment_on_artifact(
-            Target {
-                kind: TargetKind::Node,
-                node: Some("voucher-service".into()),
-                view: Some("architecture".into()),
-                ..Target::default()
-            },
-            ComposerMode::Comment,
-        )
-    });
+    rt.update(open_map);
     settle(&mut rt);
     assert_eq!(rt.state.composer_edit.text, "odd edge", "the artifact draft comes back");
     press(&mut rt, Key::Enter, ctrl());
@@ -525,6 +561,17 @@ fn comments_on_the_brief_and_map_nodes_use_the_same_composer() {
     assert_eq!(t.target.as_ref().and_then(|t| t.node.as_deref()), Some("voucher-service"));
     assert!(rt.state.shared.lock().drafts.is_empty());
     assert_eq!(App::thread_title(&t), "Map › node voucher-service");
+
+    rt.update(open_map);
+    settle(&mut rt);
+    typed(&mut rt, "another thought");
+    press(&mut rt, Key::Escape, Mods::NONE);
+    rt.update(open_map);
+    settle(&mut rt);
+    click(&mut rt, "cancel-btn");
+    let s = rt.state.shared.lock();
+    assert!(s.drafts.is_empty());
+    assert_eq!(s.threads.last(), Some(&t));
 }
 
 #[test]

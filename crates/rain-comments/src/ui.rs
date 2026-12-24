@@ -1173,11 +1173,9 @@ type CancelFn<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 type ModeFn<S> = Rc<dyn Fn(&mut S, ComposerMode, &mut Tx)>;
 type KindFn<S> = Rc<dyn Fn(&mut S, ThreadKind, &mut Tx)>;
 
-/// An expanding editor that shows the comment's anchor and selected text.
-/// Enter adds a line. Cmd+Enter on macOS or Ctrl+Enter elsewhere submits the trimmed text
-/// and clears the editor. Esc cancels. Only the focused editor handles keyboard input.
-/// Setting a [`ComposerMode`] adds Comment and Question tabs. Comment mode also offers a
-/// type picker, a blocking toggle and a suggestion action.
+/// An expanding editor that can show the comment's anchor and selected text.
+/// Enter adds a line. Cmd+Enter on macOS or Ctrl+Enter elsewhere submits and clears the text.
+/// Setting a [`ComposerMode`] adds Comment and Question tabs and controls for each mode.
 pub struct Composer<S> {
     edit: TextEdit,
     access: EditAccess<S>,
@@ -1191,6 +1189,7 @@ pub struct Composer<S> {
     rows: (usize, usize),
     on_submit: Option<SubmitFn<S>>,
     on_cancel: Option<CancelFn<S>>,
+    on_escape: Option<CancelFn<S>>,
     on_empty: Option<CancelFn<S>>,
     on_mode: Option<ModeFn<S>>,
     on_kind: Option<KindFn<S>>,
@@ -1222,6 +1221,7 @@ impl<S: 'static> Composer<S> {
             rows: (3, 12),
             on_submit: None,
             on_cancel: None,
+            on_escape: None,
             on_empty: None,
             on_mode: None,
             on_kind: None,
@@ -1281,8 +1281,15 @@ impl<S: 'static> Composer<S> {
         self
     }
 
+    /// Invoked by the Cancel button and, by default, by Escape in the editor.
     pub fn on_cancel(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_cancel = Some(Rc::new(f));
+        self
+    }
+
+    /// Handles Escape in the editor separately from the Cancel button.
+    pub fn on_escape(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.on_escape = Some(Rc::new(f));
         self
     }
 
@@ -1362,7 +1369,7 @@ impl<S: 'static> Composer<S> {
             })
         };
         let key_send = send.clone();
-        let cancel = self.on_cancel.clone();
+        let escape = self.on_escape.or_else(|| self.on_cancel.clone());
         let mode_fn = self.mode.and(self.on_mode.clone());
         let placeholder = self.placeholder.clone().unwrap_or_else(|| match shown_mode {
             Some(ComposerMode::Question) => format!("Ask a question… Claude answers here ({PRIMARY}+Enter to send, Esc keeps a draft)"),
@@ -1410,7 +1417,7 @@ impl<S: 'static> Composer<S> {
                         let _ = key_access(s).paste("\n");
                         true
                     }
-                    Key::Escape => match &cancel {
+                    Key::Escape => match &escape {
                         Some(f) => {
                             f(s, tx);
                             true
@@ -1439,7 +1446,6 @@ impl<S: 'static> Composer<S> {
         if look.shadow.a > 0.0 {
             e = e.shadow(6.0, 16.0, look.shadow);
         }
-        // Comment | Question · where · the kind (and Blocking for an issue) · ⤢
         let mut top = row().key("title").w_full().flex_wrap().gap(10.0).center_y();
         let mut has_top = false;
         if let Some(m) = shown_mode {

@@ -3,7 +3,7 @@
 
 use rain_comments::ui::mentions_claude;
 use rain_comments::{CardAction, ComposerMode, ops};
-use rain_core::{Anchor, AnchorState, Disposition, EventKind, TargetKind, Thread, ThreadKind};
+use rain_core::{Anchor, AnchorState, Disposition, Draft, EventKind, TargetKind, Thread, ThreadKind};
 use rain_diffview::{Annotation, LineRange, LineRef, SCROLL_KEY};
 use rune::{TextEdit, Tx};
 use serde_json::json;
@@ -97,17 +97,35 @@ impl App {
             .drafts
             .iter()
             .enumerate()
-            .filter(|(_, d)| !d.file_path.starts_with('@'))
             .filter_map(|(i, d)| {
-                let g = self.index_of(&rain_core::paths::join(&d.repo, &d.file_path)).or_else(|| {
-                    (self.repos.len() == 1)
-                        .then(|| self.index_of(&rain_core::paths::join(&self.repos[0].id, &d.file_path)))
-                        .flatten()
-                })?;
-                self.diff.files().get(g)?;
+                let g = self.file_of_draft(d)?;
                 (open != Some((g, d.anchor))).then(|| (g, d.anchor, format!("{}{i}", App::DRAFT_PREFIX)))
             })
             .collect()
+    }
+
+    fn file_of_draft(&self, d: &Draft) -> Option<usize> {
+        if d.target.is_some() {
+            return None;
+        }
+        let repo = match (d.repo.as_str(), self.repos.as_slice()) {
+            ("", [repo]) => repo.id.as_str(),
+            ("", [_, _, ..]) => return None,
+            (repo, _) => repo,
+        };
+        let file = if repo.is_empty() {
+            self.index_of(&d.file_path)
+        } else {
+            self.index_of(&rain_core::paths::join(repo, &d.file_path))
+        }?;
+        (self.diff.files()[file].path == d.file_path).then_some(file)
+    }
+
+    fn code_draft(&self, file: usize, anchor: Anchor) -> Option<&Draft> {
+        self.mirror
+            .drafts
+            .iter()
+            .find(|d| d.anchor == anchor && self.file_of_draft(d) == Some(file))
     }
 
     /// `c`: opens the composer for the selection or cursor line.
@@ -149,7 +167,7 @@ impl App {
 
     pub(crate) fn reset_composer_ui(&mut self, mode: ComposerMode) {
         if self.composer.is_some() || self.composer_ui.artifact.is_some() {
-            self.cancel_composer();
+            self.keep_composer_draft();
         }
         self.composer_ui.mode = mode;
         self.composer_ui.kind = ThreadKind::Comment;
@@ -212,13 +230,8 @@ impl App {
     /// Place the editor after the anchor's last line. New comments resume the draft
     /// for this exact selection. Edits start from the message supplied by the caller.
     pub fn open_composer(&mut self, file: usize, anchor: Anchor, preview: String, edit_of: Option<(String, String)>, tx: &mut Tx) {
-        let key = &self.keys[file];
         let draft = if edit_of.is_none() {
-            self.mirror
-                .drafts
-                .iter()
-                .find(|d| d.anchor == anchor && rain_core::paths::join(&d.repo, &d.file_path) == *key)
-                .map(|d| (d.text.clone(), d.kind))
+            self.code_draft(file, anchor).map(|d| (d.text.clone(), d.kind))
         } else {
             None
         };
@@ -355,27 +368,55 @@ impl App {
         let _ = self.composer_edit.paste(&body);
     }
 
-    /// Closes the composer, keeping unsent text as a draft.
+    /// Discards the unsent comment and closes the editor.
     pub fn cancel_composer(&mut self) {
-        let text = self.composer_edit.text.trim().to_owned();
-        let (kind, _) = self.composer_kind(&text);
-        if let Some(a) = self.composer_ui.artifact.take() {
-            self.save_artifact_draft(&a, &text, kind);
-        }
-        if let Some(c) = self.composer.take()
-            && !text.is_empty()
-            && c.edit_of.is_none()
-        {
-            let repo = self.repo_tag(c.file).to_owned();
-            let path = self.diff.files()[c.file].path.clone();
-            self.mutate(|s| ops::set_draft(s, &repo, &path, c.anchor, &text));
-            self.mark_draft_kind(&repo, &path, c.anchor, kind);
-        }
+        self.close_composer(false);
+    }
+
+    /// Closes the editor and keeps the unsent comment. Empty text removes an earlier draft.
+    pub fn keep_composer_draft(&mut self) {
+        self.close_composer(true);
+    }
+
+    fn close_composer(&mut self, keep_draft: bool) {
+        let code = self.composer.take();
+        let artifact = self.composer_ui.artifact.take();
         self.composer_ui.expanded = false;
         self.composer_ui.height = None;
         self.close_overlay(Overlay::Composer);
+        let text = if keep_draft && !self.composer_edit.text.trim().is_empty() {
+            std::mem::take(&mut self.composer_edit.text)
+        } else {
+            String::new()
+        };
         self.composer_edit = TextEdit::default();
-        self.rebuild_annotations();
+        let kind = (!text.is_empty()).then(|| self.composer_kind(&text).0);
+        let draft = if let Some(a) = artifact {
+            let previous = self.artifact_draft(&a.file_path, &a.target);
+            draft_changed(previous, &text, kind).then(|| Draft {
+                file_path: a.file_path,
+                target: Some(a.target),
+                text,
+                kind,
+                ..Draft::default()
+            })
+        } else if let Some(c) = code.as_ref().filter(|c| c.edit_of.is_none()) {
+            let previous = self.code_draft(c.file, c.anchor);
+            draft_changed(previous, &text, kind).then(|| Draft {
+                repo: previous.map_or_else(|| self.repo_tag(c.file), |d| &d.repo).to_owned(),
+                file_path: self.diff.files()[c.file].path.clone(),
+                anchor: c.anchor,
+                text,
+                kind,
+                ..Draft::default()
+            })
+        } else {
+            None
+        };
+        let changed = draft.is_some_and(|draft| self.mutate(|s| ops::save_draft(s, draft)));
+        if !changed && code.is_some() {
+            self.rebuild_annotations();
+        }
     }
 
     /// Sends the composer: a thread with its kind, target and snapshot; a Question also queues
@@ -389,12 +430,21 @@ impl App {
         };
         let id = if let Some(a) = self.composer_ui.artifact.take() {
             let snapshot = ops::artifact_snapshot(&self.mirror, &a.target);
-            self.take_artifact_draft(&a);
             let extra = ops::ThreadExtra {
                 target: Some(a.target.clone()),
                 ..extra
             };
-            self.mutate(|s| ops::add_thread_with(s, "", &a.file_path, Anchor::default(), &body, None, snapshot, extra))
+            self.mutate(|s| {
+                ops::save_draft(
+                    s,
+                    Draft {
+                        file_path: a.file_path.clone(),
+                        target: Some(a.target),
+                        ..Draft::default()
+                    },
+                );
+                ops::add_thread_with(s, "", &a.file_path, Anchor::default(), &body, None, snapshot, extra)
+            })
         } else {
             let Some(c) = self.composer.take() else { return };
             if let Some((t, m)) = c.edit_of {
@@ -405,12 +455,13 @@ impl App {
             let repo = self.repo_tag(c.file).to_owned();
             let f = &self.diff.files()[c.file];
             let path = f.path.clone();
+            let draft_repo = self.code_draft(c.file, c.anchor).map(|d| d.repo.clone());
             let snapshot = ops::snapshot_at(f, &c.anchor, &path).map(|mut s| {
                 s.language = rain_diffview::language(&path).map(str::to_owned);
                 s
             });
             let id = self.mutate(|s| {
-                ops::take_draft(s, &repo, &path, c.anchor);
+                ops::take_draft(s, draft_repo.as_deref().unwrap_or(&repo), &path, c.anchor);
                 let id = ops::add_thread_with(s, &repo, &path, c.anchor, &body, None, snapshot, extra);
                 ops::stamp_commit(s, &id);
                 id
@@ -771,6 +822,10 @@ impl App {
         tx.copy(text);
         self.status = format!("Copied {n} thread(s) for Claude");
     }
+}
+
+fn draft_changed(previous: Option<&Draft>, text: &str, kind: Option<ThreadKind>) -> bool {
+    previous.map_or_else(|| !text.is_empty(), |d| text.is_empty() || d.text != text || d.kind != kind)
 }
 
 /// A line thread still on its own line: neither outdated nor orphaned, nor about the whole file.

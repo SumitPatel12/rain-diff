@@ -45,6 +45,7 @@ fn wired(s: &App, k: &Kit) -> El {
         .rows(min_rows.min(max_rows), max_rows)
         .on_submit(|s: &mut App, body: String, _: &mut Tx| s.submit_composer(body))
         .on_cancel(|s: &mut App, _: &mut Tx| s.cancel_composer())
+        .on_escape(|s: &mut App, _: &mut Tx| s.keep_composer_draft())
         .on_empty(|s: &mut App, _: &mut Tx| s.nothing_to_send())
         .expandable(expanded, |s: &mut App, _: &mut Tx| s.toggle_composer_expansion())
         .look(super::diff::card_look(k));
